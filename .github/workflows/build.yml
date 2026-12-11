@@ -43,6 +43,28 @@ jobs:
       - name: Generate Android Project
         run: npx cap add android
 
+      - name: Enable audio autoplay in Android WebView
+        run: |
+          mkdir -p android/app/src/main/java/com/meei/app
+          cat > android/app/src/main/java/com/meei/app/MainActivity.java <<'EOF'
+          package com.meei.app;
+
+          import android.os.Bundle;
+          import android.webkit.WebView;
+          import com.getcapacitor.BridgeActivity;
+
+          public class MainActivity extends BridgeActivity {
+            @Override
+            public void onCreate(Bundle savedInstanceState) {
+              super.onCreate(savedInstanceState);
+              WebView webView = getBridge().getWebView();
+              if (webView != null) {
+                webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+              }
+            }
+          }
+          EOF
+
       - name: Sync Web App to Android
         run: npx cap sync android
 
