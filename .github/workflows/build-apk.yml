@@ -1,5 +1,8 @@
 name: Build Debug APK
 
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   push:
@@ -56,6 +59,18 @@ jobs:
         run: |
           npm run build
           npx cap sync android
+          mkdir -p android/app/src/main/res/values
+          cat << 'EOF' > android/app/src/main/res/values/styles.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+              </style>
+              <style name="AppTheme.NoActionBarLaunch" parent="Theme.AppCompat.NoActionBar">
+                  <item name="android:windowBackground">@android:color/black</item>
+              </style>
+          </resources>
+          EOF
 
       - name: Assemble Debug APK
         run: |
@@ -68,15 +83,12 @@ jobs:
         with:
           name: meei-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish APK to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-apk
+          name: MEEi Latest Debug APK
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
           
-         cat << 'EOF' > android/app/src/main/res/values/styles.xml
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-    </style>
-    <style name="AppTheme.NoActionBarLaunch" parent="Theme.AppCompat.NoActionBar">
-        <item name="android:windowBackground">@android:color/black</item>
-    </style>
-</resources>
-EOF
