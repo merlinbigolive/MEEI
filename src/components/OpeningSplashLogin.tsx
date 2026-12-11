@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
 import { RotateCcw } from 'lucide-react';
+import { SplashScreen } from '@capacitor/splash-screen';
 import { auth, googleProvider, OpeningAdRecord, syncUserProfile } from '../firebase';
 
 interface OpeningSplashLoginProps {
@@ -33,13 +34,25 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     videoEl.currentTime = 0;
     videoEl.muted = false;
     videoEl.volume = 1;
-    videoEl.play().catch(() => {
-      // Keep the intro visible with sound enabled; Android WebView autoplay
-      // is enabled in the native activity for the installed APK.
-    });
   }, [stage]);
 
-  const handleVideoError = () => setStage('login');
+  const handleVideoReady = () => {
+    // Keep the native Android launch screen over the WebView until the
+    // intro video is ready, then reveal and start the video immediately.
+    void SplashScreen.hide().catch(() => {});
+    const videoEl = videoRef.current;
+    if (!videoEl) return;
+    videoEl.muted = false;
+    videoEl.volume = 1;
+    videoEl.play().catch(() => {
+      // Android WebView autoplay is enabled in the native activity.
+    });
+  };
+
+  const handleVideoError = () => {
+    void SplashScreen.hide().catch(() => {});
+    setStage('login');
+  };
 
   const handleContinueWithGmail = async () => {
     setSigningIn(true);
@@ -77,6 +90,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           autoPlay
           playsInline
           preload="auto"
+          onCanPlay={handleVideoReady}
           onEnded={() => setStage('login')}
           onError={handleVideoError}
           className="w-full h-full object-cover"
