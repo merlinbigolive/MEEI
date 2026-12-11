@@ -35,13 +35,29 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Install Capacitor
-        run: npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/android @capacitor/cli
+        run: npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/android @capacitor/cli @capacitor/splash-screen
 
       - name: Build Web App
         run: npm run build
 
       - name: Generate Android Project
         run: npx cap add android
+
+      - name: Remove Android launch logo and use black launch background
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path('android/app/src/main/res/values/styles.xml')
+          s = p.read_text()
+          s = re.sub(
+              r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>)',
+              r'\1\n        <item name="windowSplashScreenBackground">#000000</item>\n        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>\n        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>',
+              s,
+              count=1
+          )
+          p.write_text(s)
+          PY
 
       - name: Enable audio autoplay in Android WebView
         run: |
