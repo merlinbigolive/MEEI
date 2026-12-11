@@ -27,32 +27,51 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   }, [initialStage]);
 
   useEffect(() => {
-    if (stage !== 'video') return;
-    const videoEl = videoRef.current;
-    if (!videoEl) return;
+    const splash = document.getElementById('mee-intro-splash');
+    const videoEl = document.getElementById('mee-intro-video') as HTMLVideoElement | null;
+    if (!splash || !videoEl) return;
 
-    videoEl.currentTime = 0;
+    if (stage !== 'video') {
+      splash.style.display = 'none';
+      return;
+    }
+
+    splash.style.display = 'flex';
+    videoRef.current = videoEl;
     videoEl.muted = false;
     videoEl.volume = 1;
+
+    const hideNativeSplash = () => {
+      void SplashScreen.hide().catch(() => {});
+    };
+    const handlePlaying = () => hideNativeSplash();
+    const handleEnded = () => {
+      splash.style.display = 'none';
+      setStage('login');
+    };
+    const handleError = () => {
+      hideNativeSplash();
+      splash.style.display = 'none';
+      setStage('login');
+    };
+
+    videoEl.addEventListener('playing', handlePlaying);
+    videoEl.addEventListener('ended', handleEnded);
+    videoEl.addEventListener('error', handleError);
+
+    // Static HTML starts loading and playing the video before React mounts.
+    if (!videoEl.paused && !videoEl.ended) {
+      hideNativeSplash();
+    } else {
+      void videoEl.play().then(hideNativeSplash).catch(() => {});
+    }
+
+    return () => {
+      videoEl.removeEventListener('playing', handlePlaying);
+      videoEl.removeEventListener('ended', handleEnded);
+      videoEl.removeEventListener('error', handleError);
+    };
   }, [stage]);
-
-  const handleVideoReady = () => {
-    // Keep the native Android launch screen over the WebView until the
-    // intro video is ready, then reveal and start the video immediately.
-    void SplashScreen.hide().catch(() => {});
-    const videoEl = videoRef.current;
-    if (!videoEl) return;
-    videoEl.muted = false;
-    videoEl.volume = 1;
-    videoEl.play().catch(() => {
-      // Android WebView autoplay is enabled in the native activity.
-    });
-  };
-
-  const handleVideoError = () => {
-    void SplashScreen.hide().catch(() => {});
-    setStage('login');
-  };
 
   const handleContinueWithGmail = async () => {
     setSigningIn(true);
@@ -82,22 +101,8 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   };
 
   if (stage === 'video') {
-    return (
-      <div className="fixed inset-0 z-50 w-screen h-dvh bg-black flex flex-col items-center justify-center overflow-hidden">
-        <video
-          ref={videoRef}
-          src={LOCAL_INTRO_VIDEO_SRC}
-          autoPlay
-          playsInline
-          preload="auto"
-          onLoadedData={handleVideoReady}
-          onEnded={() => setStage('login')}
-          onError={handleVideoError}
-          className="w-full h-full object-cover"
-        />
-
-      </div>
-    );
+    // The video is rendered in index.html so it can start before React loads.
+    return null;
   }
 
   return (
