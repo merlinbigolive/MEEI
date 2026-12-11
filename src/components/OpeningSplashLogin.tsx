@@ -38,13 +38,17 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
 
     splash.style.display = 'flex';
     videoRef.current = videoEl;
-    videoEl.muted = false;
+    // Start muted so Android WebView can begin autoplay without waiting for audio permission.
+    videoEl.muted = true;
     videoEl.volume = 1;
 
     const hideNativeSplash = () => {
       void SplashScreen.hide().catch(() => {});
     };
-    const handlePlaying = () => hideNativeSplash();
+    const handlePlaying = () => {
+      videoEl.muted = false;
+      hideNativeSplash();
+    };
     const handleEnded = () => {
       splash.style.display = 'none';
       setStage('login');
@@ -61,9 +65,13 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
 
     // Static HTML starts loading and playing the video before React mounts.
     if (!videoEl.paused && !videoEl.ended) {
+      videoEl.muted = false;
       hideNativeSplash();
     } else {
-      void videoEl.play().then(hideNativeSplash).catch(() => {});
+      void videoEl.play().then(() => {
+        videoEl.muted = false;
+        hideNativeSplash();
+      }).catch(() => {});
     }
 
     return () => {
