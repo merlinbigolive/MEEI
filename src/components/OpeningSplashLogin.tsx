@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
 import { RotateCcw } from 'lucide-react';
-import { SplashScreen } from '@capacitor/splash-screen';
 import { auth, googleProvider, OpeningAdRecord, syncUserProfile } from '../firebase';
 
 interface OpeningSplashLoginProps {
@@ -42,19 +41,14 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     videoEl.muted = true;
     videoEl.volume = 1;
 
-    const hideNativeSplash = () => {
-      void SplashScreen.hide().catch(() => {});
-    };
     const handlePlaying = () => {
       videoEl.muted = false;
-      hideNativeSplash();
     };
     const handleEnded = () => {
       splash.style.display = 'none';
       setStage('login');
     };
     const handleError = () => {
-      hideNativeSplash();
       splash.style.display = 'none';
       setStage('login');
     };
@@ -66,11 +60,9 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     // Static HTML starts loading and playing the video before React mounts.
     if (!videoEl.paused && !videoEl.ended) {
       videoEl.muted = false;
-      hideNativeSplash();
     } else {
       void videoEl.play().then(() => {
         videoEl.muted = false;
-        hideNativeSplash();
       }).catch(() => {});
     }
 
