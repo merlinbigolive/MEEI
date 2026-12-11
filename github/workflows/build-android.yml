@@ -32,9 +32,13 @@ jobs:
 
       - name: Detect build output directory and sync Capacitor Android
         run: |
-          WEB_DIR="dist"
-          if [ ! -d "dist" ] && [ -d "build" ]; then
+          if [ -d "dist" ]; then
+            WEB_DIR="dist"
+          elif [ -d "build" ]; then
             WEB_DIR="build"
+          else
+            echo "Error: Neither 'dist' nor 'build' directory was created by 'npm run build'."
+            exit 1
           fi
           echo "Using web directory: $WEB_DIR"
 
