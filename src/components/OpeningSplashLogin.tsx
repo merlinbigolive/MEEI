@@ -90,7 +90,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           autoPlay
           playsInline
           preload="auto"
-          onCanPlay={handleVideoReady}
+          onLoadedData={handleVideoReady}
           onEnded={() => setStage('login')}
           onError={handleVideoError}
           className="w-full h-full object-cover"
