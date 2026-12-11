@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
-import { ArrowRight, RotateCcw, Volume2, VolumeX } from 'lucide-react';
-import { INTRO_VIDEO_URL } from '../data/defaults';
+import { RotateCcw } from 'lucide-react';
 import { auth, googleProvider, OpeningAdRecord, syncUserProfile } from '../firebase';
 
 interface OpeningSplashLoginProps {
@@ -18,11 +17,8 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   initialStage = 'video',
 }) => {
   const [stage, setStage] = useState<'video' | 'login'>(initialStage);
-  const [muted, setMuted] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [videoSrc, setVideoSrc] = useState<string>(LOCAL_INTRO_VIDEO_SRC);
-  const [triedFallbackSrc, setTriedFallbackSrc] = useState<boolean>(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
@@ -35,25 +31,15 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     if (!videoEl) return;
 
     videoEl.currentTime = 0;
-    const playPromise = videoEl.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        // Agar device autoplay block kare toh muted ensure karke retry karein
-        videoEl.muted = true;
-        setMuted(true);
-        videoEl.play().catch(() => {});
-      });
-    }
-  }, [stage, videoSrc]);
+    videoEl.muted = false;
+    videoEl.volume = 1;
+    videoEl.play().catch(() => {
+      // Keep the intro visible with sound enabled; Android WebView autoplay
+      // is enabled in the native activity for the installed APK.
+    });
+  }, [stage]);
 
-  const handleVideoError = () => {
-    if (!triedFallbackSrc && INTRO_VIDEO_URL && INTRO_VIDEO_URL !== videoSrc) {
-      setTriedFallbackSrc(true);
-      setVideoSrc(INTRO_VIDEO_URL);
-      return;
-    }
-    setStage('login');
-  };
+  const handleVideoError = () => setStage('login');
 
   const handleContinueWithGmail = async () => {
     setSigningIn(true);
@@ -86,11 +72,9 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     return (
       <div className="fixed inset-0 z-50 w-screen h-dvh bg-black flex flex-col items-center justify-center overflow-hidden">
         <video
-          key={videoSrc}
           ref={videoRef}
-          src={videoSrc}
+          src={LOCAL_INTRO_VIDEO_SRC}
           autoPlay
-          muted={muted}
           playsInline
           preload="auto"
           onEnded={() => setStage('login')}
@@ -98,28 +82,6 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           className="w-full h-full object-cover"
         />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/30 pointer-events-none" />
-
-        <div className="absolute bottom-8 inset-x-6 pb-safe flex items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={() => setMuted((prev) => !prev)}
-            aria-label={muted ? 'Unmute intro video' : 'Mute intro video'}
-            className="min-w-[44px] min-h-[44px] px-3.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white flex items-center justify-center gap-2 text-xs font-medium hover:bg-black/75 transition-colors cursor-pointer"
-          >
-            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            <span>{muted ? 'Sound off' : 'Sound on'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setStage('login')}
-            className="min-h-[44px] px-5 rounded-full bg-white text-stone-950 font-semibold text-xs inline-flex items-center gap-1.5 shadow-lg hover:bg-stone-100 transition-colors cursor-pointer"
-          >
-            <span>Continue</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
       </div>
     );
   }
