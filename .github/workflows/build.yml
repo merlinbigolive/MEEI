@@ -1,4 +1,3 @@
-
 name: MEEI Android APK Build
 
 on:
@@ -56,15 +55,34 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           import re
-          p = Path('android/app/src/main/res/values/styles.xml')
-          s = p.read_text()
-          s = re.sub(
-              r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>)',
-              r'\1\n        <item name="windowSplashScreenBackground">#000000</item>\n        <item name="windowSplashScreenAnimatedIcon">@android:color/transparent</item>\n        <item name="postSplashScreenTheme">@style/AppTheme.NoActionBar</item>',
-              s,
-              count=1
-          )
-          p.write_text(s)
+
+          resource_dirs = [
+              Path('android/app/src/main/res/values'),
+              Path('android/app/src/main/res/values-v31'),
+          ]
+          for directory in resource_dirs:
+              p = directory / 'styles.xml'
+              if not p.exists():
+                  continue
+              s = p.read_text()
+              match = re.search(r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>)(.*?)(</style>)', s, re.S)
+              if not match:
+                  continue
+              opening, body, closing = match.groups()
+              items = {
+                  'windowSplashScreenBackground': '#000000',
+                  'windowSplashScreenAnimatedIcon': '@android:color/transparent',
+                  'postSplashScreenTheme': '@style/AppTheme.NoActionBar',
+              }
+              for name, value in items.items():
+                  pattern = rf'<item name="{name}">.*?</item>'
+                  item = f'<item name="{name}">{value}</item>'
+                  if re.search(pattern, body):
+                      body = re.sub(pattern, item, body)
+                  else:
+                      body += '\n        ' + item
+              s = s[:match.start()] + opening + body + closing + s[match.end():]
+              p.write_text(s)
           PY
 
       - name: Enable audio autoplay in Android WebView
@@ -104,4 +122,3 @@ jobs:
           name: MEEI-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
-          
