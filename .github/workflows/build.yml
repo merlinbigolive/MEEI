@@ -18,18 +18,10 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install Dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          elif [ -f package.json ]; then
-            npm install
-          else
-            echo "No package.json found"
-            exit 1
-          fi
+        run: npm install --legacy-peer-deps
 
       - name: Build Project
         run: npm run build
@@ -40,3 +32,4 @@ jobs:
           name: MEEI-Build
           path: dist/
           if-no-files-found: warn
+          
