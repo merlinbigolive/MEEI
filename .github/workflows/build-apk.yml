@@ -36,6 +36,7 @@ jobs:
       - name: Install dependencies and Capacitor Android
         run: |
           rm -f package-lock.json
+          npm pkg set overrides.esbuild="^0.28.0"
           npm install
           npm install @capacitor/core @capacitor/android
           npm install -D @capacitor/cli
@@ -60,3 +61,4 @@ jobs:
         with:
           name: meei-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          
