@@ -43,6 +43,8 @@ jobs:
         run: |
           ffmpeg -hide_banner -loglevel error -i public/intro.mp4 -map 0:v:0 -map 0:a? -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 23 -g 24 -keyint_min 24 -sc_threshold 0 -c:a aac -b:a 96k -movflags +faststart -y public/intro-optimized.mp4
           mv public/intro-optimized.mp4 public/intro.mp4
+          # A lightweight first-frame poster is displayed while WebView decodes video.
+          ffmpeg -hide_banner -loglevel error -ss 0.10 -i public/intro.mp4 -frames:v 1 -vf "scale=720:-2" -q:v 4 -y public/intro-poster.jpg
 
       - name: Build Web App
         run: npm run build
