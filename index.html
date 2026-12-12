@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <style>
       html, body, #root { width: 100%; min-height: 100%; margin: 0; background: #000; }
+      #meei-boot-intro { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; z-index: 2147483647; }
       body { overflow-x: hidden; }
     </style>
     <title>MEEi — Social Live Fun</title>
@@ -13,7 +14,7 @@
     <meta property="og:description" content="MEEi Social Live Fun — Live House, Reels, Creator Studio, IM, Virtual Gifts & Games." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" href="/intro.mp4" as="video" type="video/mp4" />
+    <link rel="preload" href="./intro.mp4" as="video" type="video/mp4" />
     <meta name="theme-color" content="#120F0D" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -26,6 +27,9 @@
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body>
+    <video id="meei-boot-intro" autoplay muted playsinline webkit-playsinline preload="auto" loop aria-hidden="true">
+      <source src="./intro.mp4" type="video/mp4" />
+    </video>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
