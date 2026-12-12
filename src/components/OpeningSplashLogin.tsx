@@ -208,9 +208,8 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     if (!el) return;
 
     try {
-      if (el.readyState === 0) {
-        el.load();
-      }
+      // Let the browser's initial preload continue; calling load() here can restart
+      // an already-started media request on Android WebView.
       if (el.currentTime > 0 && el.ended) {
         el.currentTime = 0;
       }
@@ -526,8 +525,13 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           muted={muted}
           playsInline
           preload="auto"
+          poster="/intro-poster.jpg"
+          fetchPriority="high"
           disablePictureInPicture
-          onLoadedMetadata={() => attemptVideoPlayback(videoRef.current, muted)}
+          onLoadedMetadata={() => {
+            hideNativeSplash();
+            attemptVideoPlayback(videoRef.current, muted);
+          }}
           onLoadedData={(e) => {
             setVideoReady(true);
             const video = e.currentTarget;
