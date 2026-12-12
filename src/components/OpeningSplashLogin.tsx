@@ -529,7 +529,8 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           fetchPriority="high"
           disablePictureInPicture
           onLoadedMetadata={() => {
-            hideNativeSplash();
+            // Metadata alone does not mean a frame is ready. Keep the native
+            // first-frame launch image visible until decoded video pixels exist.
             attemptVideoPlayback(videoRef.current, muted);
           }}
           onLoadedData={(e) => {
