@@ -1617,23 +1617,26 @@
         "updatedAt"
       ]
     },
-    "GiftCatalogItem": {
-      "title": "GiftCatalogItem",
-      "description": "Shared Gift Box item controlled by SA Admin and synced across MEEi Live House and Creator Live Studio.",
+    "VirtualGift": {
+      "title": "VirtualGift",
+      "description": "Big-screen virtual gift managed exclusively by Main Admin with Firebase Storage thumbnail and Lottie/MP4/WebP animation assets.",
       "type": "object",
       "properties": {
         "giftId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "name": { "type": "string", "maxLength": 60 },
-        "emoji": { "type": "string", "maxLength": 16 },
-        "artType": { "type": "string", "maxLength": 24 },
-        "category": { "type": "string", "enum": ["Event", "Hot", "Lucky", "SVIP", "Customized", "Free"], "maxLength": 24 },
-        "price": { "type": "number" },
-        "xp": { "type": "string", "maxLength": 32 },
-        "badge": { "type": "string", "maxLength": 24 },
-        "badgeType": { "type": "string", "maxLength": 16 },
-        "owner": { "type": "string", "maxLength": 60 },
-        "enabled": { "type": "boolean" },
-        "addedByEmail": { "type": "string", "maxLength": 180 },
+        "name": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["Big Screen", "Luxury", "SVIP", "Event"] },
+        "diamondPrice": { "type": "integer" },
+        "beansReward": { "type": "integer" },
+        "thumbnailUrl": { "type": "string", "maxLength": 1500 },
+        "thumbnailPath": { "type": "string", "maxLength": 500 },
+        "animationUrl": { "type": "string", "maxLength": 1500 },
+        "animationPath": { "type": "string", "maxLength": 500 },
+        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "none"] },
+        "durationSeconds": { "type": "integer" },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "integer" },
+        "createdByEmail": { "type": "string", "maxLength": 180 },
+        "createdAtMs": { "type": "number" },
         "updatedAtMs": { "type": "number" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -1641,17 +1644,68 @@
       "required": [
         "giftId",
         "name",
-        "emoji",
-        "artType",
         "category",
-        "price",
-        "xp",
-        "enabled",
-        "addedByEmail",
+        "diamondPrice",
+        "beansReward",
+        "thumbnailUrl",
+        "animationType",
+        "durationSeconds",
+        "isActive",
+        "sortOrder",
+        "createdByEmail",
+        "createdAtMs",
         "updatedAtMs",
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserWallet": {
+      "title": "UserWallet",
+      "description": "User Diamond and Host Beans balance updated atomically during gift transactions.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "diamondBalance": { "type": "integer" },
+        "beansBalance": { "type": "integer" },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "diamondBalance", "beansBalance", "updatedAtMs", "updatedAt"]
+    },
+    "GiftTransaction": {
+      "title": "GiftTransaction",
+      "description": "Immutable atomic gift ledger entry recording sender Diamonds spent and host Beans credited.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "maxLength": 128 },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "hostUid": { "type": "string", "maxLength": 128 },
+        "hostName": { "type": "string", "maxLength": 80 },
+        "giftId": { "type": "string", "maxLength": 128 },
+        "giftName": { "type": "string", "maxLength": 80 },
+        "qty": { "type": "integer" },
+        "diamondsSpent": { "type": "integer" },
+        "beansEarned": { "type": "integer" },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "roomType": { "type": "string", "enum": ["live_house", "creator_studio"] },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["txId", "senderUid", "hostUid", "giftId", "qty", "diamondsSpent", "beansEarned", "roomId", "createdAtMs"]
+    },
+    "RoomGiftEvent": {
+      "title": "RoomGiftEvent",
+      "description": "Real-time room broadcast event triggering queued full-screen gift playback.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128 },
+        "roomId": { "type": "string", "maxLength": 128 },
+        "senderUid": { "type": "string", "maxLength": 128 },
+        "giftId": { "type": "string", "maxLength": 128 },
+        "qty": { "type": "integer" },
+        "createdAtMs": { "type": "number" }
+      },
+      "required": ["eventId", "roomId", "senderUid", "giftId", "qty", "createdAtMs"]
     },
     "SvipActionRequest": {
       "title": "SvipActionRequest",
@@ -2062,9 +2116,21 @@
       "schema": { "$ref": "#/entities/OpeningAd" },
       "description": "User-submitted full-size App Opening Ads moderated by SA Admin."
     },
-    "/giftCatalog/{giftId}": {
-      "schema": { "$ref": "#/entities/GiftCatalogItem" },
-      "description": "Admin-managed shared Gift Box synced across Live House and Creator Studio."
+    "/virtual_gifts/{giftId}": {
+      "schema": { "$ref": "#/entities/VirtualGift" },
+      "description": "Main Admin Big-Screen Virtual Gift catalog synced to Live House and Creator Studio."
+    },
+    "/wallets/{userId}": {
+      "schema": { "$ref": "#/entities/UserWallet" },
+      "description": "User Diamond & Beans wallet balances."
+    },
+    "/gift_transactions/{txId}": {
+      "schema": { "$ref": "#/entities/GiftTransaction" },
+      "description": "Immutable atomic virtual gift transaction ledger."
+    },
+    "/roomGiftEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/RoomGiftEvent" },
+      "description": "Real-time room broadcast events for full-screen gift animations."
     },
     "/svipActionRequests/{reqId}": {
       "schema": { "$ref": "#/entities/SvipActionRequest" },

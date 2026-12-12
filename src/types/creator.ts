@@ -250,3 +250,75 @@ export interface JobApplicationRecord {
   updatedAtMs: number;
 }
 
+export type VirtualGiftCategory = 'Big Screen' | 'Luxury' | 'SVIP' | 'Event';
+
+export type VirtualGiftAnimationType = 'lottie' | 'mp4' | 'webp' | 'none';
+
+export interface VirtualGiftRecord {
+  giftId: string;
+  name: string;
+  category: VirtualGiftCategory;
+  diamondPrice: number;
+  beansReward: number;
+  thumbnailUrl: string;
+  thumbnailPath?: string;
+  animationUrl?: string;
+  animationPath?: string;
+  animationType: VirtualGiftAnimationType;
+  durationSeconds: number;
+  isActive: boolean;
+  sortOrder: number;
+  createdByEmail: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface UserWalletRecord {
+  uid: string;
+  diamondBalance: number;
+  beansBalance: number;
+  updatedAtMs: number;
+}
+
+export interface GiftTransactionRecord {
+  txId: string;
+  senderUid: string;
+  senderName: string;
+  hostUid: string;
+  hostName: string;
+  giftId: string;
+  giftName: string;
+  thumbnailUrl: string;
+  animationUrl?: string;
+  animationType: VirtualGiftAnimationType;
+  durationSeconds: number;
+  diamondPrice: number;
+  diamondsSpent: number;
+  beansReward: number;
+  beansEarned: number;
+  qty: number;
+  roomId: string;
+  roomType: 'live_house' | 'creator_studio';
+  createdAtMs: number;
+}
+
+export interface RoomGiftEventRecord {
+  eventId: string;
+  roomId: string;
+  roomType: 'live_house' | 'creator_studio';
+  senderUid: string;
+  senderName: string;
+  hostUid: string;
+  hostName: string;
+  giftId: string;
+  giftName: string;
+  thumbnailUrl: string;
+  animationUrl?: string;
+  animationType: VirtualGiftAnimationType;
+  durationSeconds: number;
+  qty: number;
+  diamondsSpent: number;
+  beansEarned: number;
+  createdAtMs: number;
+}
+

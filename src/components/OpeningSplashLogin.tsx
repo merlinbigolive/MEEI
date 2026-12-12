@@ -1,7 +1,21 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { signInWithPopup } from 'firebase/auth';
-import { RotateCcw } from 'lucide-react';
+import {
+  ArrowRight,
+  ExternalLink,
+  Link2,
+  Play,
+  RotateCcw,
+  Sparkles,
+  UserCheck,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { INTRO_VIDEO_URL } from '../data/defaults';
 import { auth, googleProvider, OpeningAdRecord, syncUserProfile } from '../firebase';
+import { getCountryNameByCode } from '../data/countries';
+import { loadOpeningAdBlobUrl } from '../utils/openingAdMedia';
+import { isValidHttpsUrl, pickNextOpeningAdFromPool } from '../utils/pricing';
 
 interface OpeningSplashLoginProps {
   onComplete: () => void;
@@ -10,68 +24,266 @@ interface OpeningSplashLoginProps {
   onOpenAdPublisherProfile?: (ad: OpeningAdRecord) => void;
 }
 
-const LOCAL_INTRO_VIDEO_SRC = '/intro.mp4';
-
 export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   onComplete,
   initialStage = 'video',
+  approvedOpeningAds = [],
+  onOpenAdPublisherProfile,
 }) => {
   const [stage, setStage] = useState<'video' | 'login'>(initialStage);
+  const [muted, setMuted] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [skipSecondsLeft, setSkipSecondsLeft] = useState<number>(4);
+  const [adMediaUrl, setAdMediaUrl] = useState<string>('');
+  const [websitePreviewAd, setWebsitePreviewAd] = useState<OpeningAdRecord | null>(null);
+  const [needsTapToPlay, setNeedsTapToPlay] = useState(false);
+  const [videoReady, setVideoReady] = useState(false);
+
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hasPlayedAdvanceRef = useRef(false);
 
+  const adsKey = approvedOpeningAds.map((a) => `${a.adId}:${a.slotNumber || 1}`).join('|');
+  const activeOpeningAd = useMemo(
+    () => pickNextOpeningAdFromPool(approvedOpeningAds),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [adsKey]
+  );
+  const hasActivePaidAd = Boolean(activeOpeningAd && adMediaUrl);
+
+  const goToLoginStage = useCallback(() => {
+    setWebsitePreviewAd(null);
+    setStage('login');
+  }, []);
+
+  // Load Opening Ad media blob or data URL if approved ad exists
   useEffect(() => {
-    setStage(initialStage);
-  }, [initialStage]);
+    let cancelled = false;
+    let objectUrl: string | null = null;
 
-  useEffect(() => {
-    const splash = document.getElementById('mee-intro-splash');
-    const videoEl = document.getElementById('mee-intro-video') as HTMLVideoElement | null;
-    if (!splash || !videoEl) return;
-
-    if (stage !== 'video') {
-      splash.style.display = 'none';
+    if (!activeOpeningAd) {
+      setAdMediaUrl('');
       return;
     }
 
-    splash.style.display = 'flex';
-    videoRef.current = videoEl;
-    // Start muted so Android WebView can begin autoplay without waiting for audio permission.
-    videoEl.muted = true;
-    videoEl.volume = 1;
-
-    const handlePlaying = () => {
-      videoEl.muted = false;
-    };
-    const handleEnded = () => {
-      splash.style.display = 'none';
-      setStage('login');
-    };
-    const handleError = () => {
-      splash.style.display = 'none';
-      setStage('login');
-    };
-
-    videoEl.addEventListener('playing', handlePlaying);
-    videoEl.addEventListener('ended', handleEnded);
-    videoEl.addEventListener('error', handleError);
-
-    // Static HTML starts loading and playing the video before React mounts.
-    if (!videoEl.paused && !videoEl.ended) {
-      videoEl.muted = false;
-    } else {
-      void videoEl.play().then(() => {
-        videoEl.muted = false;
-      }).catch(() => {});
-    }
+    loadOpeningAdBlobUrl(activeOpeningAd.mediaKey)
+      .then((blobUrl) => {
+        if (cancelled) {
+          if (blobUrl) URL.revokeObjectURL(blobUrl);
+          return;
+        }
+        if (blobUrl) {
+          objectUrl = blobUrl;
+          setAdMediaUrl(blobUrl);
+        } else {
+          setAdMediaUrl(activeOpeningAd.previewDataUrl || '');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setAdMediaUrl(activeOpeningAd.previewDataUrl || '');
+        }
+      });
 
     return () => {
-      videoEl.removeEventListener('playing', handlePlaying);
-      videoEl.removeEventListener('ended', handleEnded);
-      videoEl.removeEventListener('error', handleError);
+      cancelled = true;
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
     };
-  }, [stage]);
+  }, [activeOpeningAd?.adId, activeOpeningAd?.mediaKey, activeOpeningAd?.previewDataUrl]);
+
+  // 4-Second Skip Countdown strictly for Paid Opening Ad
+  useEffect(() => {
+    if (stage !== 'video' || !hasActivePaidAd || websitePreviewAd) return;
+    setSkipSecondsLeft(4);
+    const interval = window.setInterval(() => {
+      setSkipSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [stage, hasActivePaidAd, activeOpeningAd?.adId, websitePreviewAd]);
+
+  // Helper to force APK / Android WebView / iOS / Web autoplay reliably
+  const attemptVideoPlayback = useCallback((el: HTMLVideoElement | null, isMuted: boolean) => {
+    if (!el) return;
+    try {
+      // Android WebView & iOS require DOM properties + attributes set explicitly before play()
+      el.defaultMuted = isMuted;
+      el.muted = isMuted;
+      el.playsInline = true;
+      el.setAttribute('playsinline', 'true');
+      el.setAttribute('webkit-playsinline', 'true');
+      el.setAttribute('autoplay', 'true');
+      if (isMuted) {
+        el.setAttribute('muted', '');
+      } else {
+        el.removeAttribute('muted');
+      }
+
+      const playPromise = el.play();
+      if (playPromise && typeof playPromise.then === 'function') {
+        playPromise
+          .then(() => {
+            setNeedsTapToPlay(false);
+          })
+          .catch(() => {
+            // If unmuted autoplay was blocked by WebView, immediately retry muted
+            if (!isMuted) {
+              el.defaultMuted = true;
+              el.muted = true;
+              el.setAttribute('muted', '');
+              setMuted(true);
+              el.play().catch(() => setNeedsTapToPlay(true));
+            } else {
+              setNeedsTapToPlay(true);
+            }
+          });
+      }
+    } catch {
+      setNeedsTapToPlay(true);
+    }
+  }, []);
+
+  const attachIntroVideoRef = useCallback(
+    (node: HTMLVideoElement | null) => {
+      videoRef.current = node;
+      if (node) {
+        node.defaultMuted = true;
+        node.muted = muted;
+        node.playsInline = true;
+        node.setAttribute('playsinline', 'true');
+        node.setAttribute('webkit-playsinline', 'true');
+        node.setAttribute('muted', '');
+      }
+    },
+    [muted]
+  );
+
+  // Resolve local MP4 source for both HTTP/HTTPS and file:// Android WebView
+  const resolvedIntroUrl = useMemo(() => {
+    if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
+      return `.${INTRO_VIDEO_URL}`;
+    }
+    return INTRO_VIDEO_URL;
+  }, []);
+
+  // Main splash playback lifecycle + Android APK stall/blocker watchdog
+  useEffect(() => {
+    if (stage !== 'video' || websitePreviewAd) return;
+    hasPlayedAdvanceRef.current = false;
+    setNeedsTapToPlay(false);
+
+    if (hasActivePaidAd && activeOpeningAd?.mediaKind === 'photo') {
+      setVideoReady(true);
+      const autoTimer = window.setTimeout(() => {
+        goToLoginStage();
+      }, 9000);
+      return () => window.clearTimeout(autoTimer);
+    }
+
+    const el = videoRef.current;
+    if (!el) return;
+
+    try {
+      if (el.readyState === 0) {
+        el.load();
+      }
+      if (el.currentTime > 0 && el.ended) {
+        el.currentTime = 0;
+      }
+    } catch {
+      // ignore reset errors before metadata loads
+    }
+
+    attemptVideoPlayback(el, muted);
+
+    const retryPlayback = () => {
+      if (stage === 'video' && !websitePreviewAd) {
+        attemptVideoPlayback(videoRef.current, muted);
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        retryPlayback();
+      }
+    };
+
+    window.addEventListener('focus', retryPlayback);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    // Retry quickly in case APK WebView finishes mounting after paint
+    const retry1 = window.setTimeout(retryPlayback, 180);
+    const retry2 = window.setTimeout(retryPlayback, 700);
+
+    // Safety watchdog: only recover if video completely failed to start after 8.5s
+    const stallWatchdog = window.setTimeout(() => {
+      const currentEl = videoRef.current;
+      if (!currentEl) return;
+      const isProgressing =
+        hasPlayedAdvanceRef.current || (!currentEl.paused && currentEl.currentTime > 0.15);
+      if (!isProgressing) {
+        if (currentEl.readyState >= 2) {
+          attemptVideoPlayback(currentEl, true);
+          window.setTimeout(() => {
+            if (!hasPlayedAdvanceRef.current && videoRef.current?.paused) {
+              goToLoginStage();
+            }
+          }, 2200);
+        } else {
+          goToLoginStage();
+        }
+      }
+    }, 8500);
+
+    return () => {
+      window.removeEventListener('focus', retryPlayback);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.clearTimeout(retry1);
+      window.clearTimeout(retry2);
+      window.clearTimeout(stallWatchdog);
+    };
+  }, [
+    stage,
+    hasActivePaidAd,
+    activeOpeningAd?.adId,
+    activeOpeningAd?.mediaKind,
+    adMediaUrl,
+    websitePreviewAd,
+    attemptVideoPlayback,
+    goToLoginStage,
+    muted,
+  ]);
+
+  // Keep DOM muted state synchronized when user toggles Sound button
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = muted;
+    el.defaultMuted = muted;
+    if (muted) {
+      el.setAttribute('muted', '');
+    } else {
+      el.removeAttribute('muted');
+    }
+  }, [muted]);
+
+  const handleTapActiveAd = () => {
+    if (!activeOpeningAd) return;
+    if (
+      activeOpeningAd.destinationType === 'website' &&
+      isValidHttpsUrl(activeOpeningAd.targetWebsiteUrl || '')
+    ) {
+      videoRef.current?.pause();
+      setWebsitePreviewAd(activeOpeningAd);
+      return;
+    }
+    if (onOpenAdPublisherProfile) {
+      onOpenAdPublisherProfile(activeOpeningAd);
+      return;
+    }
+    onComplete();
+  };
 
   const handleContinueWithGmail = async () => {
     setSigningIn(true);
@@ -101,12 +313,260 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   };
 
   if (stage === 'video') {
-    // The video is rendered in index.html so it can start before React loads.
-    return null;
+    // Paid Opening Ad View (keeps 4-second Skip Ad countdown strictly for paid ads)
+    if (hasActivePaidAd && activeOpeningAd) {
+      const isPhotoOpeningAd = activeOpeningAd.mediaKind === 'photo';
+      const canSkip = skipSecondsLeft === 0;
+      const isWebsiteDest =
+        activeOpeningAd.destinationType === 'website' &&
+        isValidHttpsUrl(activeOpeningAd.targetWebsiteUrl || '');
+
+      return (
+        <div className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center overflow-hidden">
+          <div
+            role="button"
+            tabIndex={0}
+            aria-label={isWebsiteDest ? 'Visit sponsor website' : 'Open sponsor profile'}
+            onClick={handleTapActiveAd}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') handleTapActiveAd();
+            }}
+            className="w-full h-full cursor-pointer"
+          >
+            {isPhotoOpeningAd ? (
+              <img
+                src={adMediaUrl}
+                alt={activeOpeningAd.title || 'MEEi Opening Ad'}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <video
+                key={adMediaUrl}
+                ref={attachIntroVideoRef}
+                src={adMediaUrl}
+                autoPlay
+                muted={muted}
+                playsInline
+                preload="auto"
+                onLoadedData={() => {
+                  setVideoReady(true);
+                  attemptVideoPlayback(videoRef.current, muted);
+                }}
+                onCanPlay={() => {
+                  setVideoReady(true);
+                  attemptVideoPlayback(videoRef.current, muted);
+                }}
+                onTimeUpdate={(e) => {
+                  if (e.currentTarget.currentTime > 0.1) {
+                    hasPlayedAdvanceRef.current = true;
+                  }
+                }}
+                onEnded={goToLoginStage}
+                onError={() => {
+                  setAdMediaUrl('');
+                }}
+                className="w-full h-full object-cover"
+              />
+            )}
+          </div>
+
+          <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/45 pointer-events-none" />
+
+          {/* Top Sponsored & 4-Second Skip Bar (Paid Opening Ad only) */}
+          <div className="absolute top-6 inset-x-5 pt-safe flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={handleTapActiveAd}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-[#f5d680]/45 text-white text-[11px] font-bold max-w-[68%] cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#f5d680] shrink-0" />
+              <span className="truncate">
+                Slot #{activeOpeningAd.slotNumber || 1} · {activeOpeningAd.title} (
+                {activeOpeningAd.scopeType === 'global'
+                  ? 'Global'
+                  : activeOpeningAd.countries
+                      .slice(0, 2)
+                      .map((c) => getCountryNameByCode(c))
+                      .join(', ')}
+                )
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={!canSkip}
+              onClick={() => canSkip && goToLoginStage()}
+              className={`min-h-[38px] px-4 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg transition-all ${
+                canSkip
+                  ? 'bg-gradient-to-r from-[#f6d365] to-[#d49635] text-[#221107] hover:brightness-105 cursor-pointer'
+                  : 'bg-black/65 backdrop-blur-md border border-white/25 text-white/80 cursor-not-allowed'
+              }`}
+            >
+              <span>{canSkip ? 'Skip Ad' : `Skip in ${skipSecondsLeft}s`}</span>
+              {canSkip && <ArrowRight className="w-3.5 h-3.5" />}
+            </button>
+          </div>
+
+          <div className="absolute bottom-8 inset-x-6 pb-safe flex items-center justify-between gap-3">
+            {!isPhotoOpeningAd ? (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setMuted((prev) => !prev);
+                }}
+                aria-label={muted ? 'Unmute opening ad video' : 'Mute opening ad video'}
+                className="min-w-[44px] min-h-[44px] px-3.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white flex items-center justify-center gap-2 text-xs font-medium hover:bg-black/75 transition-colors cursor-pointer"
+              >
+                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                <span>{muted ? 'Sound off' : 'Sound on'}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleTapActiveAd}
+                className="px-3.5 py-2.5 rounded-full bg-black/65 backdrop-blur-md border border-[#f5d680]/45 text-[#fff0b8] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                {isWebsiteDest ? <Link2 className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
+                <span>{isWebsiteDest ? 'Tap to Visit Website' : 'Tap to View Profile'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleTapActiveAd}
+              className="min-h-[44px] px-4 rounded-full bg-gradient-to-r from-[#f6d365] to-[#d49635] text-[#221107] font-extrabold text-xs inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
+            >
+              <span>{isWebsiteDest ? 'Visit Link' : 'Open Profile'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {websitePreviewAd && websitePreviewAd.targetWebsiteUrl && (
+            <div
+              className="absolute inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5"
+              onClick={() => setWebsitePreviewAd(null)}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-xs rounded-3xl bg-[#171311] border border-[#E6B84C]/55 p-5 space-y-3.5 text-[#FBF6EF] shadow-2xl"
+              >
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#FFF0B8]">
+                  Sponsored Website Link
+                </div>
+                <h3 className="text-sm font-extrabold">{websitePreviewAd.title}</h3>
+                <p className="text-[11px] text-[#D8CFC4] break-all rounded-xl bg-[#100C0A] border border-white/10 p-2.5">
+                  {websitePreviewAd.targetWebsiteUrl}
+                </p>
+                <div className="flex flex-col gap-2">
+                  <a
+                    href={websitePreviewAd.targetWebsiteUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2.5 px-4 rounded-xl golden-shine-btn text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink className="w-4 h-4" />
+                    <span>Open Sponsor Website</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={goToLoginStage}
+                    className="w-full py-2 rounded-xl bg-[#241E1A] border border-white/15 text-xs font-bold text-[#D8CFC4] cursor-pointer"
+                  >
+                    Continue to App
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Default: Original MEEi Intro Video (plays directly with zero pre-video splash/logo screen, then opens Login)
+    return (
+      <div className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center overflow-hidden">
+        <video
+          key="meei-intro-video"
+          ref={attachIntroVideoRef}
+          autoPlay
+          muted={muted}
+          playsInline
+          preload="auto"
+          disablePictureInPicture
+          onLoadedMetadata={() => attemptVideoPlayback(videoRef.current, muted)}
+          onLoadedData={() => {
+            setVideoReady(true);
+            attemptVideoPlayback(videoRef.current, muted);
+          }}
+          onCanPlay={() => {
+            setVideoReady(true);
+            attemptVideoPlayback(videoRef.current, muted);
+          }}
+          onPlaying={() => {
+            setVideoReady(true);
+            setNeedsTapToPlay(false);
+          }}
+          onTimeUpdate={(e) => {
+            if (e.currentTarget.currentTime > 0.05) {
+              hasPlayedAdvanceRef.current = true;
+              setVideoReady(true);
+            }
+          }}
+          onEnded={goToLoginStage}
+          onError={() => {
+            goToLoginStage();
+          }}
+          className="relative z-10 w-full h-full object-cover bg-black"
+        >
+          <source src={resolvedIntroUrl} type="video/mp4" />
+          <source src={`.${INTRO_VIDEO_URL}`} type="video/mp4" />
+        </video>
+
+        {/* Only shown if OS/WebView blocks muted autoplay completely */}
+        {needsTapToPlay && (
+          <button
+            type="button"
+            onClick={() => attemptVideoPlayback(videoRef.current, true)}
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/50 text-white gap-3 cursor-pointer"
+          >
+            <span className="w-16 h-16 rounded-full bg-white/95 text-stone-950 flex items-center justify-center shadow-2xl">
+              <Play className="w-7 h-7 fill-current ml-0.5" />
+            </span>
+          </button>
+        )}
+
+        {videoReady && (
+          <>
+            <div className="absolute inset-0 z-10 bg-gradient-to-t from-black/65 via-transparent to-transparent pointer-events-none" />
+            <div className="absolute bottom-8 inset-x-6 pb-safe z-30 flex items-center justify-between gap-4">
+              <button
+                type="button"
+                onClick={() => setMuted((prev) => !prev)}
+                aria-label={muted ? 'Unmute intro video' : 'Mute intro video'}
+                className="min-w-[44px] min-h-[44px] px-3.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white flex items-center justify-center gap-2 text-xs font-medium hover:bg-black/75 transition-colors cursor-pointer"
+              >
+                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+                <span>{muted ? 'Sound off' : 'Sound on'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={goToLoginStage}
+                className="min-h-[44px] px-5 rounded-full bg-white text-stone-950 font-semibold text-xs inline-flex items-center gap-1.5 shadow-lg hover:bg-stone-100 transition-colors cursor-pointer"
+              >
+                <span>Continue</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    );
   }
 
   return (
-    <div className="fixed inset-0 z-50 w-screen h-dvh bg-white text-stone-950 flex flex-col items-center justify-between px-6 py-10 pt-safe pb-safe overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-white text-stone-950 flex flex-col items-center justify-between px-6 py-10 pt-safe pb-safe overflow-y-auto">
       <div className="w-full max-w-sm flex justify-end">
         <button
           type="button"
@@ -114,7 +574,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-xs font-medium text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>Replay intro</span>
+          <span>{hasActivePaidAd ? 'Replay opening ad' : 'Replay intro'}</span>
         </button>
       </div>
 
@@ -174,4 +634,3 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     </div>
   );
 };
-        

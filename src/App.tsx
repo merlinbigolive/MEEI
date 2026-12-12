@@ -33,6 +33,8 @@ import {
   MessageNotificationSettings,
   MobileTab,
   UserPrivacySettings,
+  UserWalletRecord,
+  VirtualGiftRecord,
   WorkspaceView,
 } from './types/creator';
 import {
@@ -50,6 +52,7 @@ import {
   CountryAdminMessageRecord,
   createSystemNotification,
   createVipSubscription,
+  creditWalletDiamonds,
   DEFAULT_ADMIN_BANNER,
   DEFAULT_LEGAL_POLICIES,
   DEFAULT_LIVE_HOUSE_MARQUEE,
@@ -84,7 +87,6 @@ import {
   saveUserAppearancePreference,
   saveUserPrivacySettings,
   saveUserThemePreference,
-  SharedGiftRecord,
   submitAdPromotion,
   submitOpeningAd,
   submitPremiumApplication,
@@ -115,8 +117,9 @@ import {
   subscribeToSaRoles,
   subscribeToSaSvipGrants,
   subscribeToSaWalletCredits,
-  subscribeToSharedGiftCatalog,
   subscribeToStreamPopupMarquee,
+  subscribeToUserWallet,
+  subscribeToVirtualGifts,
   subscribeToSystemNotifications,
   subscribeToUserAdPromotions,
   subscribeToUserFollows,
@@ -152,6 +155,7 @@ import {
 } from './components/PWAInstallControl';
 import { buildStandaloneHtml } from './utils/codeGenerators';
 import { calculateWithGst } from './utils/pricing';
+import { downloadCompleteSourceZip } from './utils/downloadSourceZip';
 
 const STORAGE_KEY = 'creatorkit_mobile_studio_v1';
 const THEME_STORAGE_KEY = 'meei_selected_theme_v1';
@@ -249,7 +253,13 @@ export default function App() {
   const [userOpeningAds, setUserOpeningAds] = useState<OpeningAdRecord[]>([]);
   const [approvedOpeningAds, setApprovedOpeningAds] = useState<OpeningAdRecord[]>([]);
   const [allOpeningAds, setAllOpeningAds] = useState<OpeningAdRecord[]>([]);
-  const [sharedGifts, setSharedGifts] = useState<SharedGiftRecord[]>([]);
+  const [virtualGifts, setVirtualGifts] = useState<VirtualGiftRecord[]>([]);
+  const [userWallet, setUserWallet] = useState<UserWalletRecord>({
+    uid: '',
+    diamondBalance: 2500,
+    beansBalance: 0,
+    updatedAtMs: 0,
+  });
   const [svipRequests, setSvipRequests] = useState<SvipActionRequestRecord[]>([]);
   const [allSvipRequests, setAllSvipRequests] = useState<SvipActionRequestRecord[]>([]);
   const [saMarquee, setSaMarquee] = useState<SaMarqueeConfig>(DEFAULT_SA_MARQUEE);
@@ -402,8 +412,9 @@ export default function App() {
       (ads) => setApprovedOpeningAds(ads),
       () => {}
     );
-    const unsubSharedGifts = subscribeToSharedGiftCatalog(
-      (gifts) => setSharedGifts(gifts),
+    const unsubVirtualGifts = subscribeToVirtualGifts(
+      { activeOnly: false },
+      (gifts) => setVirtualGifts(gifts),
       () => {}
     );
     const unsubMarquee = subscribeToSaMarquee(
@@ -449,7 +460,7 @@ export default function App() {
 
     return () => {
       unsubApprovedOpening();
-      unsubSharedGifts();
+      unsubVirtualGifts();
       unsubMarquee();
       unsubLiveHouseMarquee();
       unsubStreamPopupMarquee();
@@ -491,6 +502,7 @@ export default function App() {
 
   useEffect(() => {
     let unsubPerks: (() => void) | undefined;
+    let unsubWallet: (() => void) | undefined;
     let unsubFollows: (() => void) | undefined;
     let unsubSysNotifs: (() => void) | undefined;
     let unsubBanner: (() => void) | undefined;
@@ -513,6 +525,10 @@ export default function App() {
       if (unsubPerks) {
         unsubPerks();
         unsubPerks = undefined;
+      }
+      if (unsubWallet) {
+        unsubWallet();
+        unsubWallet = undefined;
       }
       if (unsubFollows) {
         unsubFollows();
@@ -591,6 +607,11 @@ export default function App() {
         unsubPerks = subscribeToVipPerks(
           firebaseUser.uid,
           (perks) => setVipPerks(perks),
+          () => {}
+        );
+        unsubWallet = subscribeToUserWallet(
+          firebaseUser.uid,
+          (wallet) => setUserWallet(wallet),
           () => {}
         );
         unsubFollows = subscribeToUserFollows(
@@ -711,6 +732,12 @@ export default function App() {
       } else {
         setIsVipSubscribed(false);
         setVipPerks(null);
+        setUserWallet({
+          uid: '',
+          diamondBalance: 2500,
+          beansBalance: 0,
+          updatedAtMs: 0,
+        });
         setSystemNotifications([]);
         setPremiumApplications([]);
         setUserAdPromotions([]);
@@ -1231,6 +1258,9 @@ export default function App() {
       };
       setPurchasedDiamondCredits((prev) => [newCredit, ...prev]);
       if (activeUser) {
+        creditWalletDiamonds(activeUser.uid, pack.coins)
+          .then((updatedWallet) => setUserWallet(updatedWallet))
+          .catch(() => {});
         createSystemNotification({
           recipientUid: activeUser.uid,
           category: 'service',
@@ -1750,15 +1780,16 @@ export default function App() {
         </nav>
 
         <div className="flex items-center gap-2 shrink-0">
-          <a
-            href="/meei_complete_source_code.zip"
-            download="meei-complete-source-code.zip"
-            onClick={() => showToast('Downloading complete MEEi source code ZIP...')}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+          <button
+            type="button"
+            onClick={() => {
+              void downloadCompleteSourceZip(showToast);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Source ZIP</span>
-          </a>
+          </button>
 
           <button
             type="button"
@@ -1777,16 +1808,6 @@ export default function App() {
         </p>
 
         <div className="flex items-center gap-2.5">
-          {roleInfo.isMainAdmin && publicPreviewAsUser && (
-            <button
-              type="button"
-              onClick={() => setPublicPreviewAsUser(false)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-extrabold shadow-sm hover:bg-emerald-500 transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
-            >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Public Preview ON · Exit</span>
-            </button>
-          )}
           {isAdmin && (
             <button
               type="button"
@@ -1934,7 +1955,8 @@ export default function App() {
                   setOpeningAdModalOpen(true);
                 }}
                 onOpenAdminPanel={(tab) => openAdminPanel(tab || 'sa_hub')}
-                sharedGifts={sharedGifts}
+                virtualGifts={virtualGifts}
+                userWallet={user ? userWallet : undefined}
                 saMarquee={saMarquee}
                 liveHouseMarquee={liveHouseMarquee}
                 streamPopupMarquee={streamPopupMarquee}
@@ -2096,7 +2118,8 @@ export default function App() {
                 setOpeningAdModalOpen(true);
               }}
               onOpenAdminPanel={(tab) => openAdminPanel(tab || 'sa_hub')}
-              sharedGifts={sharedGifts}
+              virtualGifts={virtualGifts}
+              userWallet={user ? userWallet : undefined}
               saMarquee={saMarquee}
               liveHouseMarquee={liveHouseMarquee}
               streamPopupMarquee={streamPopupMarquee}
@@ -2331,7 +2354,7 @@ export default function App() {
           adminBanner={adminBanner}
           allAdPromotions={allAdPromotions}
           allOpeningAds={allOpeningAds}
-          sharedGifts={sharedGifts}
+          virtualGifts={virtualGifts}
           allSvipRequests={allSvipRequests}
           saMarquee={saMarquee}
           liveHouseMarquee={liveHouseMarquee}

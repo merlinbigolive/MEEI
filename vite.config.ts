@@ -15,10 +15,10 @@ export default defineConfig(() => {
         includeAssets: ['apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'CreatorKit Mobile Studio',
-          short_name: 'CreatorKit',
+          name: 'MEEi — Social Live Fun',
+          short_name: 'MEEi',
           description:
-            'Cross-platform iOS and Android Creator Bio & Storefront Builder.',
+            'MEEi Social Live Fun — Live House, Reels, Creator Studio, IM & Games.',
           theme_color: '#120F0D',
           background_color: '#120F0D',
           display: 'standalone',
@@ -46,9 +46,25 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          navigateFallbackDenylist: [/\.zip$/i, /^\/api\//],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,mp4}'],
           runtimeCaching: [
+            {
+              urlPattern: /\.mp4(\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'meei-splash-video-cache',
+                rangeRequests: true,
+                expiration: {
+                  maxEntries: 6,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200, 206],
+                },
+              },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

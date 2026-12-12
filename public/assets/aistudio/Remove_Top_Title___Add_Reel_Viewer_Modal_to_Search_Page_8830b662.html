@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MEEi — Premium Mobile Search</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Editorial typography, light surfaces, and subtle gold tokens */
+    :root {
+      --bg-canvas: #FFFFFF;
+      --bg-surface: #F8F7F4;
+      --ink-primary: #060606;
+      --ink-muted: #5A5852;
+      --border-hairline: #ECEAE4;
+      --gold-deep: #B88B1E;
+      --gold-base: #D4AF37;
+      --gold-bright: #F6E27A;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #EFECE6;
+      color: var(--ink-primary);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .display-tight {
+      letter-spacing: -0.03em;
+      color: var(--ink-primary);
+    }
+
+    .font-mono-tabular {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Animated golden shine rim along outer 9:16 mobile frame */
+    @keyframes goldRimFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .golden-rim-frame {
+      position: relative;
+      box-shadow:
+        0 24px 60px -15px rgba(6, 6, 6, 0.16),
+        0 0 0 1px rgba(212, 175, 55, 0.35);
+    }
+
+    .golden-rim-frame::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 2px;
+      background: linear-gradient(
+        130deg,
+        var(--gold-deep),
+        var(--gold-bright),
+        var(--gold-base),
+        #FFFDF5,
+        var(--gold-deep),
+        var(--gold-bright)
+      );
+      background-size: 300% 300%;
+      animation: goldRimFlow 6s ease infinite;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      z-index: 45;
+    }
+
+    .avatar-gold-ring {
+      background: linear-gradient(135deg, var(--gold-deep), var(--gold-bright), var(--gold-base));
+      padding: 2px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center sm:p-4">
+
+  <!-- Standalone 9:16 Mobile Search Frame (No Bottom Navigation) -->
+  <div class="golden-rim-frame relative w-full max-w-[430px] h-[100dvh] sm:h-[852px] bg-[#FFFFFF] sm:rounded-[38px] flex flex-col overflow-hidden text-[#060606]">
+
+    <!-- =====================================================================
+         1. TOP SEARCH BAR & FILTER CHIPS (No Top Title / Brand Name)
+         ===================================================================== -->
+    <header class="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#ECEAE4] px-3.5 pt-3 pb-2.5 space-y-2">
+      <!-- Instant Search Bar (User ID @handle / numeric ID, Name, Caption, Tag) -->
+      <div class="flex items-center gap-2">
+        <div class="flex-1 flex items-center gap-2 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] focus-within:border-[#D4AF37] px-3 py-2 transition min-w-0">
+          <i class="fa-solid fa-magnifying-glass text-xs text-[#5A5852]"></i>
+          <input
+            id="searchMainInput"
+            type="text"
+            oninput="handleSearchQuery()"
+            placeholder="Search User ID (@aarohi.live / 104829) or name..."
+            class="flex-1 bg-transparent text-xs font-bold text-[#060606] placeholder-[#5A5852] focus:outline-none min-w-0"
+          />
+          <button
+            type="button"
+            id="searchClearBtn"
+            onclick="clearSearchInput()"
+            aria-label="Clear Search"
+            class="hidden w-5 h-5 rounded-full bg-[#060606] text-[#FFFFFF] text-[10px] flex items-center justify-center shrink-0"
+          >
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onclick="cycleSortMode()"
+          aria-label="Toggle Sort Order"
+          class="h-9 px-2.5 rounded-2xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex items-center gap-1 text-[10px] font-extrabold text-[#060606] active:scale-95 transition shrink-0"
+        >
+          <i class="fa-solid fa-sliders text-[10px] text-[#B88B1E]"></i>
+          <span id="sortModeLabel">Top</span>
+        </button>
+
+        <button
+          type="button"
+          onclick="openSavedModal()"
+          aria-label="Saved Items"
+          class="relative w-9 h-9 rounded-2xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex items-center justify-center text-[#060606] active:scale-95 transition shrink-0"
+        >
+          <i class="fa-regular fa-bookmark text-xs font-bold"></i>
+          <span id="savedBadgeCount" class="hidden min-w-[16px] h-4 px-1 rounded-full bg-[#060606] text-[#F6E27A] text-[9px] font-mono-tabular font-extrabold flex items-center justify-center absolute -top-1 -right-1">0</span>
+        </button>
+      </div>
+
+      <!-- Quick Recent / Trending Search Chips -->
+      <div id="recentChipsRow" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" onclick="applyQuickChip('104829')" class="px-2.5 py-1 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-mono-tabular font-bold text-[#060606] shrink-0 transition">
+          104829
+        </button>
+        <button type="button" onclick="applyQuickChip('@aarohi.live')" class="px-2.5 py-1 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-bold text-[#060606] shrink-0 transition">
+          @aarohi.live
+        </button>
+        <button type="button" onclick="applyQuickChip('Meera')" class="px-2.5 py-1 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-bold text-[#060606] shrink-0 transition">
+          Meera
+        </button>
+        <button type="button" onclick="applyQuickChip('#Portrait')" class="px-2.5 py-1 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-bold text-[#060606] shrink-0 transition">
+          #Portrait
+        </button>
+        <button type="button" onclick="applyQuickChip('@ankit_109')" class="px-2.5 py-1 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-bold text-[#060606] shrink-0 transition">
+          @ankit_109
+        </button>
+      </div>
+
+      <!-- Category Filter Pills -->
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+        <button type="button" id="catPill-all" onclick="setCategoryFilter('all')" class="px-3 py-1 rounded-full bg-[#060606] text-[#FFFFFF] text-[11px] font-extrabold shrink-0 transition">
+          All
+        </button>
+        <button type="button" id="catPill-creators" onclick="setCategoryFilter('creators')" class="px-3 py-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold shrink-0 transition">
+          Creators &amp; IDs
+        </button>
+        <button type="button" id="catPill-reels" onclick="setCategoryFilter('reels')" class="px-3 py-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold shrink-0 transition">
+          Reels
+        </button>
+        <button type="button" id="catPill-portraits" onclick="setCategoryFilter('portraits')" class="px-3 py-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold shrink-0 transition">
+          Portrait Photos
+        </button>
+      </div>
+    </header>
+
+    <!-- =====================================================================
+         2. SCROLLABLE SEARCH RESULTS STREAM
+         ===================================================================== -->
+    <main id="searchScrollBody" class="flex-1 overflow-y-auto no-scrollbar bg-[#FFFFFF] pb-6">
+
+      <!-- Active Query Summary Strip -->
+      <div id="activeSearchBanner" class="hidden px-4 py-2 bg-[#F8F7F4] border-b border-[#ECEAE4] flex items-center justify-between gap-2">
+        <p id="activeSearchSummary" class="text-[11px] font-bold text-[#060606] truncate"></p>
+        <button type="button" onclick="clearSearchInput()" class="text-[11px] font-extrabold text-[#9A7214] shrink-0 hover:underline">
+          Reset
+        </button>
+      </div>
+
+      <!-- Creators & User IDs Matching Section -->
+      <section id="creatorsSection" class="px-3.5 py-3.5 border-b border-[#ECEAE4] bg-[#FFFFFF] space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold text-[#060606] display-tight">Creators &amp; User IDs</h2>
+          <span id="creatorsCountLabel" class="text-[10px] font-mono-tabular font-bold text-[#5A5852]">5 accounts</span>
+        </div>
+        <div id="creatorsResultsList" class="space-y-2"></div>
+      </section>
+
+      <!-- Top Vertical 9:16 Reels Strip -->
+      <section id="reelsSection" class="py-3.5 border-b border-[#ECEAE4] bg-[#FFFFFF] space-y-2.5">
+        <div class="px-3.5 flex items-center justify-between">
+          <h2 class="text-xs font-extrabold text-[#060606] display-tight flex items-center gap-1.5">
+            <i class="fa-solid fa-clapperboard text-[11px] text-[#B88B1E]"></i>
+            <span>Reels</span>
+          </h2>
+          <span id="reelsCountLabel" class="text-[10px] font-mono-tabular font-bold text-[#5A5852]">4 reels</span>
+        </div>
+        <div id="reelsStripList" class="px-3.5 flex gap-3 overflow-x-auto no-scrollbar"></div>
+      </section>
+
+      <!-- 3:4 Portrait Photo Posts Section -->
+      <section id="portraitsSection" class="px-3.5 pt-3.5 space-y-3.5 bg-[#FFFFFF]">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold text-[#060606] display-tight flex items-center gap-1.5">
+            <i class="fa-regular fa-image text-xs text-[#B88B1E]"></i>
+            <span>Portrait Photo Posts</span>
+          </h2>
+          <span id="portraitsCountLabel" class="text-[10px] font-mono-tabular font-bold text-[#5A5852]">3:4 Editorial</span>
+        </div>
+        <div id="portraitPostsList" class="space-y-4"></div>
+      </section>
+
+      <!-- Empty State When No Match Found -->
+      <div id="emptySearchState" class="hidden py-16 px-5 text-center space-y-2.5">
+        <div class="w-11 h-11 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] mx-auto flex items-center justify-center text-[#060606]">
+          <i class="fa-solid fa-magnifying-glass text-sm"></i>
+        </div>
+        <p class="text-xs font-extrabold text-[#060606] display-tight">No matching results found</p>
+        <p class="text-[11px] font-medium text-[#5A5852]">Try searching another User ID, @handle, name, or filter pill.</p>
+        <button type="button" onclick="resetSearchView()" class="px-4 py-1.5 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold">
+          Show All
+        </button>
+      </div>
+    </main>
+
+    <!-- =====================================================================
+         INTERACTIVE 9:16 REEL VIEWER MODAL
+         ===================================================================== -->
+    <div id="reelViewerModal" class="hidden fixed sm:absolute inset-0 z-50 bg-[#FFFFFF] text-[#060606] flex flex-col justify-between p-4">
+      <div class="flex items-center justify-between border-b border-[#ECEAE4] pb-2.5">
+        <div class="min-w-0">
+          <p id="reelModalTitle" class="text-xs font-extrabold text-[#060606] display-tight truncate"></p>
+          <p id="reelModalMeta" class="text-[10px] font-mono-tabular font-bold text-[#9A7214] truncate"></p>
+        </div>
+        <button type="button" onclick="closeReelViewer()" aria-label="Close Reel Viewer" class="w-8 h-8 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-center text-[#060606] shrink-0">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div class="relative my-auto w-full aspect-[9/16] max-h-[540px] rounded-3xl overflow-hidden border border-[#ECEAE4] bg-[#060606]">
+        <img id="reelModalImg" alt="Reel preview" class="w-full h-full object-cover" />
+        <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none"></div>
+        <div class="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[10px] font-mono-tabular font-extrabold">
+          <span id="reelModalViews"></span> views
+        </div>
+        <div class="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
+          <span id="reelModalCreator" class="text-xs font-extrabold text-white truncate"></span>
+          <div class="flex items-center gap-1.5">
+            <button type="button" id="reelModalPlayBtn" onclick="toggleActiveReelModalPlay()" class="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#060606] text-[11px] font-extrabold">
+              Pause
+            </button>
+            <button type="button" id="reelModalMuteBtn" onclick="toggleActiveReelModalMute()" class="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[11px] font-extrabold border border-[#D4AF37]/60">
+              Muted
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="stepReelViewer(-1)" class="py-2 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] text-xs font-extrabold text-[#060606]">
+          Previous Reel
+        </button>
+        <button type="button" onclick="stepReelViewer(1)" class="py-2 rounded-xl bg-[#060606] text-[#FFFFFF] text-xs font-extrabold">
+          Next Reel
+        </button>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         COMMENT DRAWER MODAL (For Portrait Photo Posts)
+         ===================================================================== -->
+    <div id="commentBackdrop" onclick="closeCommentModal()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="commentModal" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-3 shadow-2xl max-h-[70%] flex flex-col">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-center justify-between border-b border-[#ECEAE4] pb-2.5">
+        <h3 id="commentModalHeading" class="text-xs font-extrabold text-[#060606] display-tight">Comments</h3>
+        <button type="button" onclick="closeCommentModal()" class="w-7 h-7 rounded-full bg-[#F8F7F4] flex items-center justify-center text-[#060606]">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div id="commentThreadBox" class="flex-1 overflow-y-auto no-scrollbar space-y-2 py-1"></div>
+
+      <form onsubmit="submitSearchComment(event)" class="flex items-center gap-2 pt-2 border-t border-[#ECEAE4]">
+        <input
+          id="commentReplyInput"
+          type="text"
+          placeholder="Write a comment..."
+          class="flex-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] px-3.5 py-2 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none focus:border-[#D4AF37] min-w-0"
+        />
+        <button type="submit" class="px-4 py-2 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold shrink-0">
+          Post
+        </button>
+      </form>
+    </div>
+
+    <!-- =====================================================================
+         SAVED COLLECTION MODAL
+         ===================================================================== -->
+    <div id="savedBackdrop" onclick="closeSavedModal()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="savedModal" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-3 shadow-2xl max-h-[68%] flex flex-col">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-center justify-between border-b border-[#ECEAE4] pb-2">
+        <h3 class="text-xs font-extrabold text-[#060606] display-tight">Saved Portrait Posts</h3>
+        <button type="button" onclick="closeSavedModal()" class="text-xs font-bold text-[#5A5852]">Close</button>
+      </div>
+      <div id="savedItemsList" class="flex-1 overflow-y-auto no-scrollbar space-y-2 py-1"></div>
+    </div>
+
+    <!-- =====================================================================
+         CREATOR PROFILE QUICK-VIEW MODAL
+         ===================================================================== -->
+    <div id="creatorBackdrop" onclick="closeCreatorQuickView()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="creatorQuickModal" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-3 shadow-2xl">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-start justify-between gap-2">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-12 h-12 rounded-full avatar-gold-ring shrink-0">
+            <img id="cqAvatar" alt="Creator" class="w-full h-full rounded-full object-cover bg-[#F8F7F4]" />
+          </div>
+          <div class="min-w-0">
+            <p id="cqName" class="text-sm font-extrabold text-[#060606] display-tight truncate"></p>
+            <p id="cqIdLine" class="text-[11px] font-mono-tabular font-bold text-[#9A7214] truncate"></p>
+            <p id="cqCategory" class="text-[10px] font-bold text-[#5A5852]"></p>
+          </div>
+        </div>
+        <button type="button" onclick="closeCreatorQuickView()" class="w-8 h-8 rounded-full bg-[#F8F7F4] flex items-center justify-center text-[#060606]">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <p id="cqBio" class="text-xs font-medium text-[#060606] leading-relaxed bg-[#F8F7F4] border border-[#ECEAE4] rounded-2xl p-3"></p>
+
+      <div class="grid grid-cols-2 gap-2.5 text-center">
+        <div class="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5">
+          <p id="cqFollowers" class="text-xs font-extrabold font-mono-tabular text-[#060606]"></p>
+          <p class="text-[10px] font-semibold text-[#5A5852]">Followers</p>
+        </div>
+        <div class="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5">
+          <p id="cqPostsCount" class="text-xs font-extrabold font-mono-tabular text-[#060606]"></p>
+          <p class="text-[10px] font-semibold text-[#5A5852]">Featured Drops</p>
+        </div>
+      </div>
+
+      <div class="flex gap-2">
+        <button id="cqFollowBtn" type="button" class="flex-1 py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold transition"></button>
+        <button type="button" onclick="filterByCreatorHandle()" class="px-4 py-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-xs font-extrabold">
+          Filter Posts
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    /* =========================================================================
+       SEARCH PAGE DATA & STATE
+       ========================================================================= */
+    let currentCategory = 'all';
+    let sortModes = ['Top', 'Popular', 'ID'];
+    let sortModeIdx = 0;
+    let activeCommentPhotoId = null;
+    let quickViewCreatorId = null;
+
+    const fallbackImg = 'https://placehold.co/800x1066/F8F7F4/060606?text=MEEi+Search';
+
+    const creatorsList = [
+      {
+        id: 'c-1',
+        numericId: '104829',
+        handle: '@aarohi.live',
+        name: 'Aarohi Sharma',
+        category: 'Portrait & Live Host',
+        bio: 'Editorial 3:4 portraits, acoustic reels, and high-energy live sessions on MEEi.',
+        followers: 128400,
+        postsCount: 94,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=240&q=80'
+      },
+      {
+        id: 'c-2',
+        numericId: '884152',
+        handle: '@meera_art',
+        name: 'Meera Kapoor',
+        category: '3:4 Portrait Photographer',
+        bio: 'Natural daylight portraits, warm film tones, and curated studio collections.',
+        followers: 84200,
+        postsCount: 142,
+        following: true,
+        avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80'
+      },
+      {
+        id: 'c-3',
+        numericId: '884198',
+        handle: '@jeevraj_881',
+        name: 'Jeevraj Comedian',
+        category: 'Reels & Stage Creator',
+        bio: 'High-energy stage reels, expressive comedy clips, and community showcases.',
+        followers: 215600,
+        postsCount: 178,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=240&q=80'
+      },
+      {
+        id: 'c-4',
+        numericId: '884231',
+        handle: '@ankit_109',
+        name: 'Ankit Singhh',
+        category: 'Sound & Video Creator',
+        bio: 'Clean studio beats, rhythm edits, and vertical reels crafted for mobile.',
+        followers: 63900,
+        postsCount: 68,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80'
+      },
+      {
+        id: 'c-5',
+        numericId: '884305',
+        handle: '@tara_studio',
+        name: 'Tara Verma',
+        category: 'Editorial & Reels',
+        bio: 'Minimalist street frames, vertical reels, and visual storytelling.',
+        followers: 95100,
+        postsCount: 112,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80'
+      }
+    ];
+
+    const topReels = [
+      {
+        id: 'r-1',
+        title: 'Golden Stage Cut',
+        creator: 'Aarohi Sharma',
+        handle: '@aarohi.live',
+        numericId: '104829',
+        views: 943200,
+        playing: true,
+        muted: true,
+        thumb: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=720&q=80'
+      },
+      {
+        id: 'r-2',
+        title: 'Crowd Showcase Reel',
+        creator: 'Jeevraj Comedian',
+        handle: '@jeevraj_881',
+        numericId: '884198',
+        views: 1420000,
+        playing: false,
+        muted: true,
+        thumb: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=720&q=80'
+      },
+      {
+        id: 'r-3',
+        title: 'Studio Beat Drop',
+        creator: 'Ankit Singhh',
+        handle: '@ankit_109',
+        numericId: '884231',
+        views: 676500,
+        playing: false,
+        muted: true,
+        thumb: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&w=720&q=80'
+      },
+      {
+        id: 'r-4',
+        title: 'Morning Walk Frame',
+        creator: 'Tara Verma',
+        handle: '@tara_studio',
+        numericId: '884305',
+        views: 518900,
+        playing: false,
+        muted: true,
+        thumb: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=720&q=80'
+      }
+    ];
+
+    const portraitPosts = [
+      {
+        id: 'pp-1',
+        creatorId: 'c-2',
+        username: 'Meera Kapoor',
+        handle: '@meera_art',
+        numericId: '884152',
+        avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80',
+        photo: 'https://images.unsplash.com/photo-1531746020798-e6953c6e8e04?auto=format&fit=crop&w=900&q=80',
+        location: 'New Delhi · #Portrait',
+        following: true,
+        liked: false,
+        reposted: false,
+        saved: false,
+        likes: 18420,
+        reposts: 612,
+        caption: 'Soft afternoon portrait in crisp 3:4 framing with clean natural light.',
+        fullCaption: 'Soft afternoon portrait in crisp 3:4 framing with clean natural light and zero clutter #Portrait #MEEi.',
+        translated: 'Translated: Soft afternoon portrait in 3:4 framing with natural daylight.',
+        expanded: false,
+        isTranslated: false
+      },
+      {
+        id: 'pp-2',
+        creatorId: 'c-1',
+        username: 'Aarohi Sharma',
+        handle: '@aarohi.live',
+        numericId: '104829',
+        avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=240&q=80',
+        photo: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=900&q=80',
+        location: 'Mumbai · #Editorial',
+        following: false,
+        liked: false,
+        reposted: false,
+        saved: true,
+        likes: 24910,
+        reposts: 940,
+        caption: 'Backstage 3:4 portrait before tonight’s live session on MEEi.',
+        fullCaption: 'Backstage 3:4 portrait before tonight’s live session on MEEi #Editorial #LiveCreator.',
+        translated: 'Translated: Backstage 3:4 portrait ahead of tonight’s live broadcast.',
+        expanded: false,
+        isTranslated: false
+      },
+      {
+        id: 'pp-3',
+        creatorId: 'c-5',
+        username: 'Tara Verma',
+        handle: '@tara_studio',
+        numericId: '884305',
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+        photo: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=900&q=80',
+        location: 'Bengaluru · #Portrait',
+        following: false,
+        liked: false,
+        reposted: false,
+        saved: false,
+        likes: 15340,
+        reposts: 408,
+        caption: 'Clean monochrome-inspired street portrait framed in 3:4.',
+        fullCaption: 'Clean street portrait framed in 3:4 with sharp focus and balanced highlights #Portrait.',
+        translated: 'Translated: Clean street portrait framed in 3:4 with balanced highlights.',
+        expanded: false,
+        isTranslated: false
+      }
+    ];
+
+    const photoCommentsMap = {
+      'pp-1': [
+        { author: '@aarohi_live', text: 'So clean! That natural lighting is spot on.', time: '5m' },
+        { author: '@ankit_109', text: '3:4 framing looks super sharp.', time: '2m' }
+      ],
+      'pp-2': [
+        { author: '@meera_art', text: 'Ready for the live showcase!', time: '9m' }
+      ],
+      'pp-3': [
+        { author: '@jeevraj_881', text: 'Great composition.', time: '15m' }
+      ]
+    };
+
+    /* =========================================================================
+       SEARCH & FILTER HELPERS
+       ========================================================================= */
+    function getSearchTerm() {
+      return (document.getElementById('searchMainInput')?.value || '').trim().toLowerCase();
+    }
+
+    function matchesQuery(fields, term) {
+      if (!term) return true;
+      const cleanTerm = term.replace(/^[@#]/, '');
+      return fields.some(f => String(f || '').toLowerCase().includes(cleanTerm));
+    }
+
+    function formatCompactNumber(num) {
+      if (num >= 1000000) return `${(num / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+      if (num >= 1000) return `${(num / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+      return String(num);
+    }
+
+    function handleSearchQuery() {
+      const term = getSearchTerm();
+      document.getElementById('searchClearBtn').classList.toggle('hidden', !term);
+      renderSearchPage();
+    }
+
+    function clearSearchInput() {
+      const inp = document.getElementById('searchMainInput');
+      if (inp) inp.value = '';
+      document.getElementById('searchClearBtn').classList.add('hidden');
+      renderSearchPage();
+    }
+
+    function applyQuickChip(val) {
+      const inp = document.getElementById('searchMainInput');
+      inp.value = val;
+      document.getElementById('searchClearBtn').classList.remove('hidden');
+      renderSearchPage();
+    }
+
+    function setCategoryFilter(cat) {
+      currentCategory = cat;
+      ['all', 'creators', 'reels', 'portraits'].forEach(key => {
+        const pill = document.getElementById(`catPill-${key}`);
+        if (!pill) return;
+        pill.className = key === cat
+          ? 'px-3 py-1 rounded-full bg-[#060606] text-[#FFFFFF] text-[11px] font-extrabold shrink-0 transition'
+          : 'px-3 py-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold shrink-0 transition';
+      });
+      renderSearchPage();
+    }
+
+    function cycleSortMode() {
+      sortModeIdx = (sortModeIdx + 1) % sortModes.length;
+      document.getElementById('sortModeLabel').textContent = sortModes[sortModeIdx];
+      renderSearchPage();
+      showToast(`Sorted by ${sortModes[sortModeIdx]}`);
+    }
+
+    function resetSearchView() {
+      clearSearchInput();
+      setCategoryFilter('all');
+      sortModeIdx = 0;
+      document.getElementById('sortModeLabel').textContent = sortModes[0];
+      document.getElementById('searchScrollBody').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    /* =========================================================================
+       RENDER SECTIONS
+       ========================================================================= */
+    function renderSearchPage() {
+      const term = getSearchTerm();
+      const sortBy = sortModes[sortModeIdx];
+
+      const filteredCreators = creatorsList
+        .filter(c => matchesQuery([c.name, c.handle, c.numericId, c.category, c.bio], term))
+        .sort((a, b) => {
+          if (sortBy === 'Popular') return b.followers - a.followers;
+          if (sortBy === 'ID') return Number(a.numericId) - Number(b.numericId);
+          return 0;
+        });
+
+      const filteredReels = topReels
+        .filter(r => matchesQuery([r.title, r.creator, r.handle, r.numericId], term))
+        .sort((a, b) => {
+          if (sortBy === 'Popular') return b.views - a.views;
+          if (sortBy === 'ID') return Number(a.numericId) - Number(b.numericId);
+          return 0;
+        });
+
+      const filteredPortraits = portraitPosts
+        .filter(p => matchesQuery([p.username, p.handle, p.numericId, p.location, p.caption, p.fullCaption], term))
+        .sort((a, b) => {
+          if (sortBy === 'Popular') return b.likes - a.likes;
+          if (sortBy === 'ID') return Number(a.numericId) - Number(b.numericId);
+          return 0;
+        });
+
+      const showCreators = currentCategory === 'all' || currentCategory === 'creators';
+      const showReels = currentCategory === 'all' || currentCategory === 'reels';
+      const showPortraits = currentCategory === 'all' || currentCategory === 'portraits';
+
+      const creatorsSec = document.getElementById('creatorsSection');
+      const reelsSec = document.getElementById('reelsSection');
+      const portraitsSec = document.getElementById('portraitsSection');
+
+      creatorsSec.classList.toggle('hidden', !showCreators || filteredCreators.length === 0);
+      reelsSec.classList.toggle('hidden', !showReels || filteredReels.length === 0);
+      portraitsSec.classList.toggle('hidden', !showPortraits || filteredPortraits.length === 0);
+
+      const visibleTotal =
+        (showCreators ? filteredCreators.length : 0) +
+        (showReels ? filteredReels.length : 0) +
+        (showPortraits ? filteredPortraits.length : 0);
+
+      document.getElementById('emptySearchState').classList.toggle('hidden', visibleTotal > 0);
+
+      const banner = document.getElementById('activeSearchBanner');
+      if (term || currentCategory !== 'all') {
+        banner.classList.remove('hidden');
+        const queryPart = term ? `"${term}"` : 'All queries';
+        document.getElementById('activeSearchSummary').textContent =
+          `${visibleTotal} matches for ${queryPart} · ${currentCategory.toUpperCase()}`;
+      } else {
+        banner.classList.add('hidden');
+      }
+
+      document.getElementById('creatorsCountLabel').textContent = `${filteredCreators.length} accounts`;
+      document.getElementById('reelsCountLabel').textContent = `${filteredReels.length} reels`;
+      document.getElementById('portraitsCountLabel').textContent = `${filteredPortraits.length} posts · 3:4`;
+
+      renderCreatorsList(filteredCreators);
+      renderReelsStrip(filteredReels);
+      renderPortraitPosts(filteredPortraits);
+      updateSavedBadge();
+    }
+
+    function renderCreatorsList(list) {
+      const box = document.getElementById('creatorsResultsList');
+      box.innerHTML = '';
+
+      list.forEach(creator => {
+        const card = document.createElement('div');
+        card.className = 'p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-between gap-2.5';
+
+        card.innerHTML = `
+          <button type="button" onclick="openCreatorQuickView('${creator.id}')" class="flex items-center gap-2.5 min-w-0 flex-1 text-left">
+            <div class="w-10 h-10 rounded-full avatar-gold-ring shrink-0">
+              <img
+                src="${creator.avatar}"
+                onerror="this.src='${fallbackImg}'"
+                alt="${creator.name}"
+                class="w-full h-full rounded-full object-cover bg-[#FFFFFF]"
+              />
+            </div>
+            <div class="min-w-0">
+              <p class="text-xs font-extrabold text-[#060606] display-tight truncate">${creator.name}</p>
+              <p class="text-[10px] font-mono-tabular font-bold text-[#9A7214] truncate">
+                ${creator.handle} · ID: ${creator.numericId}
+              </p>
+              <p class="text-[10px] font-medium text-[#5A5852] truncate">
+                ${creator.category} · ${formatCompactNumber(creator.followers)} followers
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onclick="toggleCreatorFollow('${creator.id}')"
+            class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 transition ${
+              creator.following
+                ? 'bg-[#FFFFFF] border border-[#D4AF37]/70 text-[#060606]'
+                : 'bg-[#060606] text-[#FFFFFF]'
+            }"
+          >
+            ${creator.following ? 'Following' : 'Follow'}
+          </button>
+        `;
+        box.appendChild(card);
+      });
+    }
+
+    function renderReelsStrip(list) {
+      const strip = document.getElementById('reelsStripList');
+      strip.innerHTML = '';
+
+      list.forEach(reel => {
+        const card = document.createElement('div');
+        card.className = 'w-36 shrink-0 rounded-2xl border border-[#ECEAE4] bg-[#F8F7F4] overflow-hidden flex flex-col';
+
+        card.innerHTML = `
+          <div onclick="openReelViewer('${reel.id}')" class="cursor-pointer relative w-full aspect-[9/16] bg-[#060606] overflow-hidden">
+            <img
+              src="${reel.thumb}"
+              onerror="this.src='${fallbackImg}'"
+              alt="${reel.title}"
+              class="w-full h-full object-cover transition-transform duration-500 ${reel.playing ? 'scale-[1.03]' : 'scale-100 opacity-90'}"
+            />
+            <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none"></div>
+
+            <span class="px-2 py-0.5 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[9px] font-mono-tabular font-extrabold absolute top-2 left-2 flex items-center gap-1">
+              <i class="fa-solid fa-play text-[8px] text-[#B88B1E]"></i>
+              <span>${formatCompactNumber(reel.views)}</span>
+            </span>
+
+            <div onclick="event.stopPropagation()" class="absolute top-2 right-2 flex items-center gap-1">
+              <button
+                type="button"
+                onclick="toggleReelPlay('${reel.id}')"
+                aria-label="Play or Pause Reel"
+                class="w-6 h-6 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[9px] font-bold flex items-center justify-center"
+              >
+                <i class="fa-solid ${reel.playing ? 'fa-pause' : 'fa-play'}"></i>
+              </button>
+              <button
+                type="button"
+                onclick="toggleReelMute('${reel.id}')"
+                aria-label="Mute or Unmute Reel"
+                class="w-6 h-6 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[9px] font-bold flex items-center justify-center"
+              >
+                <i class="fa-solid ${reel.muted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i>
+              </button>
+            </div>
+
+            <div class="absolute bottom-2 inset-x-2 text-white">
+              <p class="text-[11px] font-extrabold text-white truncate">${reel.title}</p>
+              <p class="text-[9px] font-mono-tabular text-white/85 truncate">${reel.handle} · ${reel.numericId}</p>
+            </div>
+          </div>
+
+          <div class="px-2.5 py-1.5 bg-[#F8F7F4] flex items-center justify-between gap-1">
+            <span class="text-[10px] font-bold text-[#060606] truncate">${reel.creator}</span>
+            <span class="text-[9px] font-extrabold text-[#9A7214] shrink-0">${reel.playing ? 'Playing' : 'Paused'}</span>
+          </div>
+        `;
+        strip.appendChild(card);
+      });
+    }
+
+    function renderPortraitPosts(list) {
+      const container = document.getElementById('portraitPostsList');
+      container.innerHTML = '';
+
+      list.forEach(post => {
+        const article = document.createElement('article');
+        article.className = 'rounded-3xl bg-[#FFFFFF] border border-[#ECEAE4] overflow-hidden pb-3';
+
+        const cCount = (photoCommentsMap[post.id] || []).length;
+        const textShown = post.isTranslated
+          ? post.translated
+          : (post.expanded ? post.fullCaption : post.caption);
+
+        article.innerHTML = `
+          <!-- Header -->
+          <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <button type="button" onclick="openCreatorQuickView('${post.creatorId}')" class="flex items-center gap-2.5 min-w-0 text-left">
+              <div class="w-8 h-8 rounded-full avatar-gold-ring shrink-0">
+                <img
+                  src="${post.avatar}"
+                  onerror="this.src='${fallbackImg}'"
+                  alt="${post.username}"
+                  class="w-full h-full rounded-full object-cover bg-[#F8F7F4]"
+                />
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-[#060606] display-tight truncate">${post.username}</p>
+                <p class="text-[10px] font-mono-tabular font-bold text-[#5A5852] truncate">
+                  ${post.handle} · ID: ${post.numericId} · ${post.location}
+                </p>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onclick="togglePortraitFollow('${post.id}')"
+              class="px-3 py-1 rounded-xl text-[11px] font-extrabold shrink-0 transition ${
+                post.following
+                  ? 'bg-[#F8F7F4] border border-[#D4AF37]/70 text-[#060606]'
+                  : 'bg-[#060606] text-[#FFFFFF]'
+              }"
+            >
+              ${post.following ? 'Following' : 'Follow'}
+            </button>
+          </div>
+
+          <!-- 3:4 Portrait Photo -->
+          <div class="px-3.5">
+            <div class="w-full aspect-[3/4] rounded-2xl overflow-hidden bg-[#F8F7F4] border border-[#ECEAE4]">
+              <img
+                src="${post.photo}"
+                onerror="this.src='${fallbackImg}'"
+                alt="${post.username} portrait"
+                class="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+
+          <!-- Actions -->
+          <div class="px-3.5 pt-2.5 flex items-center justify-between text-[#060606]">
+            <div class="flex items-center gap-4 text-xs font-bold">
+              <button type="button" onclick="togglePortraitLike('${post.id}')" class="flex items-center gap-1.5 active:scale-95 transition">
+                <i class="${post.liked ? 'fa-solid fa-heart text-[#D4AF37]' : 'fa-regular fa-heart'} text-base"></i>
+                <span class="font-mono-tabular font-extrabold">${post.likes.toLocaleString()}</span>
+              </button>
+
+              <button type="button" onclick="openCommentModal('${post.id}')" class="flex items-center gap-1.5 active:scale-95 transition">
+                <i class="fa-regular fa-comment text-base"></i>
+                <span class="font-mono-tabular font-extrabold">${cCount}</span>
+              </button>
+
+              <button type="button" onclick="togglePortraitRepost('${post.id}')" class="flex items-center gap-1.5 active:scale-95 transition ${post.reposted ? 'text-[#9A7214]' : ''}">
+                <i class="fa-solid fa-repeat text-sm"></i>
+                <span class="font-mono-tabular font-extrabold">${post.reposts.toLocaleString()}</span>
+              </button>
+
+              <button type="button" onclick="sharePortraitPost('${post.id}')" aria-label="Share Portrait Post" class="active:scale-95 transition">
+                <i class="fa-regular fa-paper-plane text-base"></i>
+              </button>
+            </div>
+
+            <button type="button" onclick="togglePortraitSave('${post.id}')" aria-label="Bookmark Portrait Post" class="active:scale-95 transition">
+              <i class="${post.saved ? 'fa-solid fa-bookmark text-[#B88B1E]' : 'fa-regular fa-bookmark'} text-base"></i>
+            </button>
+          </div>
+
+          <!-- Caption, More/Less & Translation -->
+          <div class="px-3.5 pt-1.5 text-xs font-medium text-[#060606] leading-relaxed">
+            <span class="font-extrabold text-[#060606] mr-1">${post.handle}</span>
+            <span>${textShown}</span>
+            <button type="button" onclick="togglePortraitExpand('${post.id}')" class="text-[11px] font-extrabold text-[#5A5852] hover:text-[#060606] ml-1">
+              ${post.expanded ? 'less' : 'more'}
+            </button>
+            <button type="button" onclick="togglePortraitTranslate('${post.id}')" class="block text-[11px] font-bold text-[#9A7214] hover:underline mt-0.5">
+              ${post.isTranslated ? 'See original' : 'See translation'}
+            </button>
+          </div>
+        `;
+        container.appendChild(article);
+      });
+    }
+
+    /* =========================================================================
+       INTERACTIONS & MODALS
+       ========================================================================= */
+    function toggleCreatorFollow(creatorId) {
+      const c = creatorsList.find(x => x.id === creatorId);
+      if (!c) return;
+      c.following = !c.following;
+      c.followers += c.following ? 1 : -1;
+      portraitPosts.forEach(p => {
+        if (p.creatorId === creatorId) p.following = c.following;
+      });
+      renderSearchPage();
+      if (quickViewCreatorId === creatorId) openCreatorQuickView(creatorId);
+      showToast(c.following ? `Following ${c.name}` : `Unfollowed ${c.name}`);
+    }
+
+    function toggleReelPlay(reelId) {
+      const r = topReels.find(x => x.id === reelId);
+      if (!r) return;
+      r.playing = !r.playing;
+      renderReelsStrip(topReels.filter(x => matchesQuery([x.title, x.creator, x.handle, x.numericId], getSearchTerm())));
+      showToast(r.playing ? `Playing ${r.title}` : `Paused ${r.title}`);
+    }
+
+    function toggleReelMute(reelId) {
+      const r = topReels.find(x => x.id === reelId);
+      if (!r) return;
+      r.muted = !r.muted;
+      renderReelsStrip(topReels.filter(x => matchesQuery([x.title, x.creator, x.handle, x.numericId], getSearchTerm())));
+      showToast(r.muted ? 'Reel muted' : 'Reel audio on');
+    }
+
+    /* Interactive 9:16 Reel Viewer Modal */
+    let activeViewerReelIdx = 0;
+
+    function openReelViewer(reelId) {
+      const idx = topReels.findIndex(x => x.id === reelId);
+      activeViewerReelIdx = idx >= 0 ? idx : 0;
+      syncReelViewerModal();
+      document.getElementById('reelViewerModal').classList.remove('hidden');
+    }
+
+    function closeReelViewer() {
+      document.getElementById('reelViewerModal').classList.add('hidden');
+    }
+
+    function stepReelViewer(delta) {
+      activeViewerReelIdx = (activeViewerReelIdx + delta + topReels.length) % topReels.length;
+      syncReelViewerModal();
+    }
+
+    function syncReelViewerModal() {
+      const r = topReels[activeViewerReelIdx];
+      if (!r) return;
+      document.getElementById('reelModalTitle').textContent = r.title;
+      document.getElementById('reelModalMeta').textContent = `${r.handle} · User ID: ${r.numericId}`;
+      document.getElementById('reelModalViews').textContent = formatCompactNumber(r.views);
+      document.getElementById('reelModalCreator').textContent = r.creator;
+      const img = document.getElementById('reelModalImg');
+      img.src = r.thumb;
+      img.className = `w-full h-full object-cover transition-transform duration-500 ${r.playing ? 'scale-[1.03]' : 'scale-100 opacity-85'}`;
+      document.getElementById('reelModalPlayBtn').textContent = r.playing ? 'Pause' : 'Play';
+      document.getElementById('reelModalMuteBtn').textContent = r.muted ? 'Muted' : 'Audio On';
+    }
+
+    function toggleActiveReelModalPlay() {
+      const r = topReels[activeViewerReelIdx];
+      if (!r) return;
+      r.playing = !r.playing;
+      syncReelViewerModal();
+      renderReelsStrip(topReels.filter(x => matchesQuery([x.title, x.creator, x.handle, x.numericId], getSearchTerm())));
+    }
+
+    function toggleActiveReelModalMute() {
+      const r = topReels[activeViewerReelIdx];
+      if (!r) return;
+      r.muted = !r.muted;
+      syncReelViewerModal();
+      renderReelsStrip(topReels.filter(x => matchesQuery([x.title, x.creator, x.handle, x.numericId], getSearchTerm())));
+    }
+
+    function togglePortraitFollow(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      if (!p) return;
+      p.following = !p.following;
+      const c = creatorsList.find(x => x.id === p.creatorId);
+      if (c) c.following = p.following;
+      renderSearchPage();
+      showToast(p.following ? `Following ${p.handle}` : `Unfollowed ${p.handle}`);
+    }
+
+    function togglePortraitLike(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      if (!p) return;
+      p.liked = !p.liked;
+      p.likes += p.liked ? 1 : -1;
+      renderSearchPage();
+    }
+
+    function togglePortraitRepost(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      if (!p) return;
+      p.reposted = !p.reposted;
+      p.reposts += p.reposted ? 1 : -1;
+      renderSearchPage();
+      showToast(p.reposted ? 'Reposted portrait' : 'Repost removed');
+    }
+
+    function sharePortraitPost(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      showToast(`Shared ${p ? p.handle : 'portrait post'}`);
+    }
+
+    function togglePortraitSave(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      if (!p) return;
+      p.saved = !p.saved;
+      renderSearchPage();
+      showToast(p.saved ? 'Saved to collection' : 'Removed from saved');
+    }
+
+    function togglePortraitExpand(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      if (!p) return;
+      p.expanded = !p.expanded;
+      renderSearchPage();
+    }
+
+    function togglePortraitTranslate(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      if (!p) return;
+      p.isTranslated = !p.isTranslated;
+      renderSearchPage();
+    }
+
+    /* Comments Modal */
+    function openCommentModal(postId) {
+      const p = portraitPosts.find(x => x.id === postId);
+      if (!p) return;
+      activeCommentPhotoId = postId;
+      if (!photoCommentsMap[postId]) photoCommentsMap[postId] = [];
+      document.getElementById('commentModalHeading').textContent = `Comments · ${p.handle}`;
+      renderCommentThread();
+      document.getElementById('commentBackdrop').classList.remove('hidden');
+      document.getElementById('commentModal').classList.remove('hidden');
+    }
+
+    function closeCommentModal() {
+      activeCommentPhotoId = null;
+      document.getElementById('commentBackdrop').classList.add('hidden');
+      document.getElementById('commentModal').classList.add('hidden');
+    }
+
+    function renderCommentThread() {
+      const box = document.getElementById('commentThreadBox');
+      box.innerHTML = '';
+      const arr = photoCommentsMap[activeCommentPhotoId] || [];
+      if (!arr.length) {
+        box.innerHTML = '<p class="text-xs font-medium text-[#5A5852] text-center py-5">No comments yet.</p>';
+        return;
+      }
+      arr.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-start justify-between gap-2';
+        row.innerHTML = `
+          <div class="min-w-0">
+            <p class="text-[11px] font-extrabold text-[#060606]">${item.author}</p>
+            <p class="text-xs font-medium text-[#060606] break-words">${item.text}</p>
+          </div>
+          <span class="text-[10px] font-mono-tabular text-[#5A5852] shrink-0">${item.time}</span>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    function submitSearchComment(e) {
+      e.preventDefault();
+      if (!activeCommentPhotoId) return;
+      const inp = document.getElementById('commentReplyInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      photoCommentsMap[activeCommentPhotoId].push({
+        author: '@meei_viewer',
+        text: txt,
+        time: 'Now'
+      });
+      inp.value = '';
+      renderCommentThread();
+      renderSearchPage();
+    }
+
+    /* Saved Collection Modal */
+    function updateSavedBadge() {
+      const count = portraitPosts.filter(p => p.saved).length;
+      const badge = document.getElementById('savedBadgeCount');
+      if (!badge) return;
+      badge.textContent = String(count);
+      badge.classList.toggle('hidden', count === 0);
+    }
+
+    function openSavedModal() {
+      const box = document.getElementById('savedItemsList');
+      box.innerHTML = '';
+      const saved = portraitPosts.filter(p => p.saved);
+      if (!saved.length) {
+        box.innerHTML = '<p class="text-xs font-medium text-[#5A5852] text-center py-6">No saved portrait posts yet.</p>';
+      } else {
+        saved.forEach(p => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-between gap-2.5';
+          row.innerHTML = `
+            <div class="flex items-center gap-2.5 min-w-0">
+              <img src="${p.photo}" onerror="this.src='${fallbackImg}'" alt="${p.username}" class="w-11 h-14 rounded-xl object-cover shrink-0 border border-[#ECEAE4]" />
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-[#060606] truncate">${p.username}</p>
+                <p class="text-[10px] font-mono-tabular text-[#5A5852] truncate">${p.handle} · ID ${p.numericId}</p>
+                <p class="text-[11px] font-medium text-[#060606] truncate">${p.caption}</p>
+              </div>
+            </div>
+            <button type="button" onclick="togglePortraitSave('${p.id}'); openSavedModal();" class="text-[11px] font-extrabold text-[#9A7214] shrink-0">Remove</button>
+          `;
+          box.appendChild(row);
+        });
+      }
+      document.getElementById('savedBackdrop').classList.remove('hidden');
+      document.getElementById('savedModal').classList.remove('hidden');
+    }
+
+    function closeSavedModal() {
+      document.getElementById('savedBackdrop').classList.add('hidden');
+      document.getElementById('savedModal').classList.add('hidden');
+    }
+
+    /* Creator Quick-View Modal */
+    function openCreatorQuickView(creatorId) {
+      const c = creatorsList.find(x => x.id === creatorId);
+      if (!c) return;
+      quickViewCreatorId = creatorId;
+      document.getElementById('cqAvatar').src = c.avatar;
+      document.getElementById('cqName').textContent = c.name;
+      document.getElementById('cqIdLine').textContent = `${c.handle} · User ID: ${c.numericId}`;
+      document.getElementById('cqCategory').textContent = c.category;
+      document.getElementById('cqBio').textContent = c.bio;
+      document.getElementById('cqFollowers').textContent = formatCompactNumber(c.followers);
+      document.getElementById('cqPostsCount').textContent = String(c.postsCount);
+
+      const fBtn = document.getElementById('cqFollowBtn');
+      fBtn.textContent = c.following ? 'Following' : 'Follow Creator';
+      fBtn.onclick = () => toggleCreatorFollow(creatorId);
+
+      document.getElementById('creatorBackdrop').classList.remove('hidden');
+      document.getElementById('creatorQuickModal').classList.remove('hidden');
+    }
+
+    function closeCreatorQuickView() {
+      quickViewCreatorId = null;
+      document.getElementById('creatorBackdrop').classList.add('hidden');
+      document.getElementById('creatorQuickModal').classList.add('hidden');
+    }
+
+    function filterByCreatorHandle() {
+      const c = creatorsList.find(x => x.id === quickViewCreatorId);
+      closeCreatorQuickView();
+      if (!c) return;
+      applyQuickChip(c.handle);
+    }
+
+    /* Toast Helper */
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('searchToast');
+      document.getElementById('searchToastText').textContent = msg;
+      box.classList.remove('opacity-0', 'translate-y-2');
+      box.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.remove('opacity-100', 'translate-y-0');
+        box.classList.add('opacity-0', 'translate-y-2');
+      }, 2000);
+    }
+
+    /* Initial Render */
+    renderSearchPage();
+  </script>
+</body>
+</html>

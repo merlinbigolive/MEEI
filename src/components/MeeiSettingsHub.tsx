@@ -249,7 +249,7 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
                 {
                   id: 'edit_profile',
                   title: 'Edit Profile',
-                  subtitle: 'Name, tagline, bio, overlay & photos',
+                  subtitle: 'Name, tagline, bio, App Theme & photos',
                   icon: UserPen,
                 },
                 {
@@ -415,30 +415,86 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenAvatarCoverEditor();
-              }}
-              style={{
-                backgroundColor: theme.cardBg,
-                borderColor: theme.borderSubtle,
-                color: theme.textPrimary,
-              }}
-              className="w-full min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer"
-            >
-              Change Profile Photo or Cover Banner
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenAvatarCoverEditor();
+                }}
+                style={{
+                  backgroundColor: theme.cardBg,
+                  borderColor: theme.borderSubtle,
+                  color: theme.textPrimary,
+                }}
+                className="w-full min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer"
+              >
+                Change Profile Photo or Cover Banner
+              </button>
 
-            <button
-              type="submit"
-              disabled={savingProfile}
-              className="w-full min-h-[44px] rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-60"
-            >
-              {savingProfile ? 'Saving Profile...' : 'Save Profile Changes'}
-            </button>
-          </form>
+              {/* App Theme Selection inside User Edit Profile */}
+              <div
+                style={{ backgroundColor: theme.cardBg, borderColor: theme.borderSubtle }}
+                className="rounded-2xl border p-3.5 space-y-2.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span
+                    className="inline-flex items-center gap-1.5 text-xs font-extrabold"
+                    style={{ color: theme.textPrimary }}
+                  >
+                    <Palette className="w-3.5 h-3.5" style={{ color: theme.accentColor }} />
+                    <span>App Theme</span>
+                  </span>
+                  <span className="text-[11px] font-bold" style={{ color: theme.textMuted }}>
+                    {THEME_PRESETS[themeKey]?.name || THEME_PRESETS.espresso.name}
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {(['espresso', 'ivory', 'sapphire'] as const).map((k) => {
+                    const preset = THEME_PRESETS[k];
+                    const selected = themeKey === k;
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        onClick={() => onChangeThemeKey(k)}
+                        style={{
+                          backgroundColor: selected ? theme.elevBg : 'transparent',
+                          borderColor: selected ? theme.accentColor : theme.borderSubtle,
+                          color: theme.textPrimary,
+                        }}
+                        className="p-2 rounded-xl border text-left transition-all cursor-pointer"
+                      >
+                        <div className="flex items-center gap-1.5 mb-1">
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-black/20"
+                            style={{ backgroundColor: preset.canvasBg }}
+                          />
+                          <span
+                            className="w-3.5 h-3.5 rounded-full border border-black/20"
+                            style={{ backgroundColor: preset.accentColor }}
+                          />
+                        </div>
+                        <span className="block text-[11px] font-extrabold truncate">
+                          {k === 'espresso'
+                            ? 'Espresso'
+                            : k === 'ivory'
+                            ? 'Ivory White'
+                            : 'Sapphire'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingProfile}
+                className="w-full min-h-[44px] rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-60"
+              >
+                {savingProfile ? 'Saving Profile...' : 'Save Profile Changes'}
+              </button>
+            </form>
         )}
 
         {section === 'notifications' && (

@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MEEi — Premium Mobile Feed</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Core editorial typography & surface tokens */
+    :root {
+      --bg-canvas: #FFFFFF;
+      --bg-surface: #F8F7F4;
+      --ink-primary: #060606;
+      --ink-muted: #5A5852;
+      --border-hairline: #ECEAE4;
+      --gold-deep: #B88B1E;
+      --gold-base: #D4AF37;
+      --gold-bright: #F6E27A;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #EFECE6;
+      color: var(--ink-primary);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .display-tight {
+      letter-spacing: -0.03em;
+      color: var(--ink-primary);
+    }
+
+    .font-mono-tabular {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Subtle animated golden shine rim along outer frame */
+    @keyframes goldRimFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .golden-rim-frame {
+      position: relative;
+      box-shadow:
+        0 24px 60px -15px rgba(6, 6, 6, 0.16),
+        0 0 0 1px rgba(212, 175, 55, 0.35);
+    }
+
+    .golden-rim-frame::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 2px;
+      background: linear-gradient(
+        130deg,
+        var(--gold-deep),
+        var(--gold-bright),
+        var(--gold-base),
+        #FFFDF5,
+        var(--gold-deep),
+        var(--gold-bright)
+      );
+      background-size: 300% 300%;
+      animation: goldRimFlow 6s ease infinite;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      z-index: 45;
+    }
+
+    /* Crisp story ring */
+    .story-gold-ring {
+      background: linear-gradient(135deg, var(--gold-deep), var(--gold-bright), var(--gold-base));
+      padding: 2px;
+    }
+
+    /* Subtle live/active indicator pulse */
+    @keyframes subtlePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.65; transform: scale(1.12); }
+    }
+    .live-dot {
+      animation: subtlePulse 1.9s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center sm:p-4">
+
+  <!-- Standalone 9:16 Mobile Feed Frame -->
+  <div class="golden-rim-frame relative w-full max-w-[430px] h-[100dvh] sm:h-[852px] bg-[#FFFFFF] sm:rounded-[38px] flex flex-col overflow-hidden text-[#060606]">
+
+    <!-- =====================================================================
+         1. TOP APP BAR ('+' | 'MEEi' Filter Menu | Activity Bell/Heart)
+         ===================================================================== -->
+    <header class="sticky top-0 z-30 bg-[#FFFFFF]/95 backdrop-blur-md border-b border-[#ECEAE4] px-4 py-2.5 flex items-center justify-between">
+      <button
+        type="button"
+        onclick="openUploadModal()"
+        aria-label="Create New Post"
+        class="w-9 h-9 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex items-center justify-center text-[#060606] active:scale-95 transition"
+      >
+        <i class="fa-solid fa-plus text-sm font-bold"></i>
+      </button>
+
+      <!-- Brand Title + Filter Dropdown -->
+      <div class="relative">
+        <button
+          type="button"
+          onclick="toggleFeedFilterMenu()"
+          class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] transition"
+        >
+          <span class="text-[17px] font-extrabold display-tight leading-none">MEEi</span>
+          <span id="filterActiveLabel" class="text-[11px] font-bold text-[#9A7214]"></span>
+          <i id="filterChev" class="fa-solid fa-chevron-down text-[10px] text-[#060606] transition-transform"></i>
+        </button>
+
+        <div
+          id="feedFilterMenu"
+          class="hidden absolute left-1/2 -translate-x-1/2 mt-2 w-48 rounded-2xl bg-[#FFFFFF] border border-[#ECEAE4] shadow-xl py-1.5 z-40"
+        >
+          <button type="button" onclick="applyFeedFilter('all')" class="w-full px-3.5 py-2 text-left text-xs font-bold text-[#060606] hover:bg-[#F8F7F4] flex items-center justify-between">
+            <span>All</span>
+            <i id="fcheck-all" class="fa-solid fa-check text-[11px] text-[#B88B1E]"></i>
+          </button>
+          <button type="button" onclick="applyFeedFilter('following')" class="w-full px-3.5 py-2 text-left text-xs font-bold text-[#060606] hover:bg-[#F8F7F4] flex items-center justify-between">
+            <span>Following</span>
+            <i id="fcheck-following" class="fa-solid fa-check text-[11px] text-[#B88B1E] hidden"></i>
+          </button>
+          <button type="button" onclick="applyFeedFilter('ads')" class="w-full px-3.5 py-2 text-left text-xs font-bold text-[#060606] hover:bg-[#F8F7F4] flex items-center justify-between">
+            <span>Paid Ads</span>
+            <i id="fcheck-ads" class="fa-solid fa-check text-[11px] text-[#B88B1E] hidden"></i>
+          </button>
+          <button type="button" onclick="applyFeedFilter('media')" class="w-full px-3.5 py-2 text-left text-xs font-bold text-[#060606] hover:bg-[#F8F7F4] flex items-center justify-between">
+            <span>Reels &amp; Videos</span>
+            <i id="fcheck-media" class="fa-solid fa-check text-[11px] text-[#B88B1E] hidden"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Activity Notification Trigger -->
+      <button
+        type="button"
+        onclick="openActivityDrawer()"
+        aria-label="Activity Notifications"
+        class="relative w-9 h-9 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex items-center justify-center text-[#060606] active:scale-95 transition"
+      >
+        <i class="fa-regular fa-bell text-sm font-bold"></i>
+        <span id="unreadActivityDot" class="w-2 h-2 rounded-full bg-[#D4AF37] ring-2 ring-white absolute top-2 right-2"></span>
+      </button>
+    </header>
+
+    <!-- =====================================================================
+         2 & 3. SCROLLABLE FEED STREAM (Stories Strip + Paid Ads + Reels/Videos)
+         ===================================================================== -->
+    <main id="feedStreamScroll" class="flex-1 overflow-y-auto no-scrollbar bg-[#FFFFFF] pb-6">
+      <!-- Horizontal Stories Strip -->
+      <section aria-label="Stories" id="storiesBar" class="px-3.5 py-3 flex items-start gap-3.5 overflow-x-auto no-scrollbar border-b border-[#ECEAE4] bg-[#FFFFFF]"></section>
+
+      <!-- Active Filter Bar -->
+      <div id="filterStatusStrip" class="hidden px-4 py-2 bg-[#F8F7F4] border-b border-[#ECEAE4] flex items-center justify-between">
+        <span id="filterStatusText" class="text-[11px] font-bold text-[#060606]"></span>
+        <button type="button" onclick="applyFeedFilter('all')" class="text-[11px] font-extrabold text-[#9A7214] hover:underline">
+          Clear
+        </button>
+      </div>
+
+      <!-- Feed Posts Container -->
+      <section aria-label="Feed Posts" id="feedPostsContainer" class="divide-y divide-[#ECEAE4]"></section>
+    </main>
+
+    <!-- =====================================================================
+         TOAST BANNER
+         ===================================================================== -->
+    <div
+      id="feedToast"
+      class="pointer-events-none opacity-0 translate-y-2 transition-all duration-200 fixed sm:absolute bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#060606] text-[#FFFFFF] text-xs font-bold shadow-xl border border-[#D4AF37]/70 whitespace-nowrap"
+    >
+      <span id="feedToastMsg"></span>
+    </div>
+
+    <!-- =====================================================================
+         FULL-SCREEN STORY VIEWER MODAL (Progress + Prev/Next + Reply)
+         ===================================================================== -->
+    <div id="storyModal" class="hidden fixed sm:absolute inset-0 z-50 bg-[#FFFFFF] text-[#060606] flex flex-col justify-between p-4">
+      <div class="space-y-2.5">
+        <div class="grid grid-cols-5 gap-1" id="storySegmentsBar"></div>
+
+        <div class="flex items-center justify-between pt-1">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-full story-gold-ring">
+              <img id="storyModalImg" alt="Story creator" class="w-full h-full rounded-full object-cover bg-[#F8F7F4]" />
+            </div>
+            <div>
+              <p id="storyModalName" class="text-xs font-extrabold text-[#060606] display-tight"></p>
+              <p id="storyModalSub" class="text-[10px] font-semibold text-[#5A5852]"></p>
+            </div>
+          </div>
+
+          <button type="button" onclick="closeStoryModal()" aria-label="Close Story" class="w-8 h-8 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-center text-[#060606]">
+            <i class="fa-solid fa-xmark text-xs"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Story Media Stage -->
+      <div class="relative my-auto w-full aspect-[9/14] max-h-[510px] rounded-3xl overflow-hidden border border-[#ECEAE4] bg-[#F8F7F4] shadow-sm">
+        <img id="storyModalPhoto" alt="Story frame" class="w-full h-full object-cover" />
+        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-4 text-white">
+          <p id="storyModalHeadline" class="text-sm font-extrabold text-white display-tight"></p>
+          <p id="storyModalCaption" class="text-xs font-medium text-white/90 mt-0.5"></p>
+        </div>
+      </div>
+
+      <!-- Story Reply + Prev/Next -->
+      <div class="space-y-2">
+        <form onsubmit="sendStoryReply(event)" class="flex items-center gap-2">
+          <input
+            id="storyReplyInput"
+            type="text"
+            placeholder="Send a reply..."
+            class="flex-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] px-3.5 py-2 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none focus:border-[#D4AF37] min-w-0"
+          />
+          <button type="submit" class="px-4 py-2 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold shrink-0">
+            Send
+          </button>
+        </form>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="navigateStory(-1)" class="py-2 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] text-xs font-extrabold text-[#060606]">
+            Previous
+          </button>
+          <button type="button" onclick="navigateStory(1)" class="py-2 rounded-xl bg-[#060606] text-[#FFFFFF] text-xs font-extrabold">
+            Next
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         COMMENT DRAWER MODAL
+         ===================================================================== -->
+    <div id="commentDrawerBackdrop" onclick="closeCommentDrawer()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="commentDrawer" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-3 shadow-2xl max-h-[70%] flex flex-col">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-center justify-between border-b border-[#ECEAE4] pb-2.5">
+        <h3 id="commentDrawerTitle" class="text-xs font-extrabold text-[#060606] display-tight">Comments</h3>
+        <button type="button" onclick="closeCommentDrawer()" class="w-7 h-7 rounded-full bg-[#F8F7F4] flex items-center justify-center text-[#060606]">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div id="commentDrawerList" class="flex-1 overflow-y-auto no-scrollbar space-y-2 py-1"></div>
+
+      <form onsubmit="addPostComment(event)" class="flex items-center gap-2 pt-2 border-t border-[#ECEAE4]">
+        <input
+          id="commentDrawerInput"
+          type="text"
+          placeholder="Add a comment..."
+          class="flex-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] px-3.5 py-2 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none focus:border-[#D4AF37] min-w-0"
+        />
+        <button type="submit" class="px-4 py-2 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold shrink-0">
+          Post
+        </button>
+      </form>
+    </div>
+
+    <!-- =====================================================================
+         GALLERY UPLOAD MODAL (Publish Photo / Video Directly to Feed)
+         ===================================================================== -->
+    <div id="uploadModalBackdrop" onclick="closeUploadModal()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="uploadModal" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-3 shadow-2xl max-h-[88%] overflow-y-auto no-scrollbar">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-extrabold text-[#060606] display-tight">New Post</h2>
+        <button type="button" onclick="closeUploadModal()" class="w-8 h-8 rounded-full bg-[#F8F7F4] flex items-center justify-center text-[#060606]">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <!-- Gallery File Input -->
+      <div class="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-xs font-extrabold text-[#060606]">Gallery Media</p>
+            <p id="uploadFileNameLabel" class="text-[11px] font-medium text-[#5A5852] truncate">Choose a photo or video from device</p>
+          </div>
+          <label class="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold cursor-pointer flex items-center gap-1.5 shrink-0">
+            <i class="fa-solid fa-photo-film text-[11px]"></i>
+            <span>Browse</span>
+            <input
+              id="galleryFileInput"
+              type="file"
+              accept="image/*,video/*"
+              onchange="onGalleryFileChange(event)"
+              class="hidden"
+            />
+          </label>
+        </div>
+
+        <!-- Media Preview Box -->
+        <div class="w-full h-44 rounded-xl overflow-hidden bg-[#FFFFFF] border border-[#ECEAE4] flex items-center justify-center">
+          <img id="uploadPreviewImg" alt="Selected photo preview" class="hidden w-full h-full object-cover" />
+          <video id="uploadPreviewVideo" controls playsinline class="hidden w-full h-full object-cover bg-black"></video>
+          <img
+            id="uploadFallbackImg"
+            src="https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=900&q=80"
+            onerror="this.src='https://placehold.co/900x506/F8F7F4/060606?text=MEEi+Feed+Media'"
+            alt="Default studio media"
+            class="w-full h-full object-cover"
+          />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" id="upType-reel" onclick="setUploadType('reel')" class="py-1.5 rounded-xl bg-[#060606] text-[#FFFFFF] text-xs font-extrabold">
+            Reel
+          </button>
+          <button type="button" id="upType-video" onclick="setUploadType('video')" class="py-1.5 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#060606] text-xs font-extrabold">
+            Video
+          </button>
+        </div>
+      </div>
+
+      <!-- Caption & Hashtags -->
+      <div class="space-y-2">
+        <textarea
+          id="uploadCaptionInput"
+          rows="2"
+          placeholder="Write a caption..."
+          class="w-full rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3.5 py-2 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none focus:border-[#D4AF37]"
+        ></textarea>
+        <input
+          id="uploadHashtagsInput"
+          type="text"
+          placeholder="#MEEi #Reels #Creator"
+          class="w-full rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] px-3.5 py-2 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none focus:border-[#D4AF37]"
+        />
+      </div>
+
+      <button
+        type="button"
+        onclick="publishGalleryPost()"
+        class="w-full py-2.5 rounded-2xl bg-[#060606] hover:bg-neutral-800 text-[#F6E27A] text-xs font-extrabold border border-[#D4AF37]/60 transition"
+      >
+        Publish to Feed
+      </button>
+    </div>
+
+    <!-- =====================================================================
+         ACTIVITY DRAWER (Notifications)
+         ===================================================================== -->
+    <div id="activityBackdrop" onclick="closeActivityDrawer()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="activityDrawer" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-2.5 shadow-2xl">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-extrabold text-[#060606] display-tight">Activity</h3>
+        <button type="button" onclick="closeActivityDrawer()" class="text-xs font-bold text-[#5A5852]">Close</button>
+      </div>
+      <div class="space-y-2 text-xs">
+        <div class="p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-between">
+          <span class="font-bold text-[#060606]">Aarav liked your reel post</span>
+          <span class="text-[10px] font-mono-tabular text-[#5A5852]">3m</span>
+        </div>
+        <div class="p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-between">
+          <span class="font-bold text-[#060606]">Meera reposted your video</span>
+          <span class="text-[10px] font-mono-tabular text-[#5A5852]">18m</span>
+        </div>
+        <div class="p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-between">
+          <span class="font-bold text-[#060606]">Sponsored campaign analytics updated</span>
+          <span class="text-[10px] font-mono-tabular text-[#5A5852]">1h</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         SAVED BOOKMARKS SHEET
+         ===================================================================== -->
+    <div id="savedBackdrop" onclick="closeSavedDrawer()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="savedDrawer" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-2.5 shadow-2xl max-h-[65%] flex flex-col">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-extrabold text-[#060606] display-tight">Saved Posts</h3>
+        <button type="button" onclick="closeSavedDrawer()" class="text-xs font-bold text-[#5A5852]">Close</button>
+      </div>
+      <div id="savedPostsList" class="flex-1 overflow-y-auto no-scrollbar space-y-2 py-1"></div>
+    </div>
+
+  </div>
+
+  <script>
+    /* =========================================================================
+       STATE & CURATED FEED DATA
+       ========================================================================= */
+    let activeFilter = 'all';
+    let currentStoryIdx = 0;
+    let currentCommentPostId = null;
+    let uploadKind = 'reel';
+    let uploadedMedia = {
+      url: '',
+      type: 'reel',
+      fileName: ''
+    };
+
+    const stories = [
+      {
+        id: 's0',
+        name: 'Your story',
+        avatarImg: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+        isSelf: true,
+        ring: false,
+        live: false,
+        meta: 'Your story · Add update',
+        headline: 'Share Today’s Highlight',
+        caption: 'Tap + in the top bar to publish a photo, reel, or video from your gallery.',
+        photo: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=900&q=80'
+      },
+      {
+        id: 's1',
+        name: 'jeevraj_live',
+        avatarImg: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=240&q=80',
+        isSelf: false,
+        ring: true,
+        live: true,
+        meta: 'Live · Stage Session',
+        headline: 'Stage Highlight & Crowd Energy',
+        caption: 'Evening showcase reel with crisp audio and live community reactions.',
+        photo: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=900&q=80'
+      },
+      {
+        id: 's2',
+        name: 'aarohi_m',
+        avatarImg: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=240&q=80',
+        isSelf: false,
+        ring: true,
+        live: true,
+        meta: 'Live · Studio Session',
+        headline: 'Acoustic Set & Studio Cut',
+        caption: 'Warm golden-hour recording session on MEEi.',
+        photo: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=900&q=80'
+      },
+      {
+        id: 's3',
+        name: 'ankit.singhh_18',
+        avatarImg: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80',
+        isSelf: false,
+        ring: true,
+        live: false,
+        meta: '22m ago · Sound',
+        headline: 'New Rhythm Arrangement',
+        caption: 'Previewing clean percussion layers from today’s session.',
+        photo: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&w=900&q=80'
+      },
+      {
+        id: 's4',
+        name: 'meera_art',
+        avatarImg: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80',
+        isSelf: false,
+        ring: true,
+        live: false,
+        meta: '1h ago · Editorial',
+        headline: 'Morning Light in the City',
+        caption: 'Clean natural tones and calm framing.',
+        photo: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=900&q=80'
+      }
+    ];
+
+    const feedPosts = [
+      {
+        id: 'p-reel-1',
+        kind: 'reel',
+        isAd: false,
+        username: 'jeevraj_comedian',
+        handle: '@jeevraj_881',
+        audio: 'jeevraj_comedian · Original audio',
+        avatarImg: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=240&q=80',
+        mediaImg: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=1080&q=80',
+        mediaUrl: '',
+        following: false,
+        liked: false,
+        reposted: false,
+        saved: false,
+        playing: true,
+        muted: true,
+        likes: 14280,
+        reposts: 842,
+        caption: 'Evening stage reel with crisp crowd atmosphere and clean framing.',
+        fullCaption: 'Evening stage reel with crisp crowd atmosphere and clean framing across MEEi public reels.',
+        translated: 'Translated: Evening stage reel with crisp crowd atmosphere and clean framing.',
+        expanded: false,
+        isTranslated: false,
+        badge: 'Reel'
+      },
+      {
+        id: 'p-ad-landscape',
+        kind: 'ad-landscape',
+        isAd: true,
+        username: 'zencastr',
+        handle: '@zencastr_hi',
+        audio: 'Sponsored · 16:9 Landscape',
+        avatarImg: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&w=240&q=80',
+        mediaImg: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=1280&q=80',
+        following: true,
+        liked: false,
+        reposted: false,
+        saved: false,
+        likes: 7545,
+        reposts: 466,
+        price: '$3.00',
+        caption: 'Talk in Hindi with a friend for 5 min. You both get $3.00. Then keep going for $2/hour.',
+        fullCaption: 'Talk in Hindi with a friend for 5 min. You both get $3.00. Then keep going for $2/hour on voice conversations.',
+        translated: 'Translated: 5-minute Hindi voice session offer with a $3.00 reward and $2/hour continuation.',
+        expanded: false,
+        isTranslated: false,
+        ctaLabel: 'Explore Offer'
+      },
+      {
+        id: 'p-video-1',
+        kind: 'video',
+        isAd: false,
+        username: 'ankit.singhh_18',
+        handle: '@ankit_109',
+        audio: 'Santosh Narayanan · TAPATAP...',
+        avatarImg: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80',
+        mediaImg: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&w=1080&q=80',
+        mediaUrl: '',
+        following: false,
+        liked: false,
+        reposted: false,
+        saved: false,
+        playing: false,
+        muted: true,
+        likes: 9812,
+        reposts: 215,
+        caption: 'Studio soundcheck and session clip. Toggle play/pause or audio mute anytime.',
+        fullCaption: 'Studio soundcheck and session clip. Toggle play/pause or audio mute anytime directly in the feed.',
+        translated: 'Translated: Studio soundcheck and session clip with play/pause and mute controls.',
+        expanded: false,
+        isTranslated: false,
+        badge: 'Video'
+      },
+      {
+        id: 'p-ad-vertical',
+        kind: 'ad-vertical',
+        isAd: true,
+        username: 'meei_studio',
+        handle: '@meei_official',
+        audio: 'Sponsored · 9:16 Vertical',
+        avatarImg: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+        mediaImg: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=900&q=80',
+        following: false,
+        liked: false,
+        reposted: false,
+        saved: false,
+        playing: true,
+        muted: true,
+        likes: 11920,
+        reposts: 530,
+        caption: '9:16 vertical spotlight campaign for creators launching new reels and video drops.',
+        fullCaption: '9:16 vertical spotlight campaign for creators launching new reels and video drops on MEEi.',
+        translated: 'Translated: 9:16 vertical campaign for creators sharing new reels and video drops.',
+        expanded: false,
+        isTranslated: false,
+        ctaLabel: 'Learn More'
+      }
+    ];
+
+    const commentsStore = {
+      'p-reel-1': [
+        { author: '@aarav_k', text: 'Super clean layout and sharp contrast.', time: '3m' },
+        { author: '@meera_art', text: 'Love this reel!', time: '1m' }
+      ],
+      'p-ad-landscape': [
+        { author: '@rohit_v', text: 'Clean card layout and clear details.', time: '11m' }
+      ],
+      'p-video-1': [
+        { author: '@vikram_b', text: 'Audio & preview controls feel effortless.', time: '7m' }
+      ],
+      'p-ad-vertical': [
+        { author: '@tara_s', text: '9:16 vertical framing looks super neat.', time: '14m' }
+      ]
+    };
+
+    const fallbackPhoto = 'https://placehold.co/960x540/F8F7F4/060606?text=MEEi+Feed';
+
+    /* =========================================================================
+       RENDER FUNCTIONS
+       ========================================================================= */
+    function renderFeedPage() {
+      renderStoriesBar();
+      renderFeedCards();
+    }
+
+    function renderStoriesBar() {
+      const bar = document.getElementById('storiesBar');
+      bar.innerHTML = '';
+
+      stories.forEach((st, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => openStoryModal(idx);
+        btn.className = 'flex flex-col items-center gap-1.5 shrink-0 w-16 group';
+
+        btn.innerHTML = `
+          <div class="relative w-14 h-14 rounded-full ${st.ring ? 'story-gold-ring' : 'p-[2px] bg-[#ECEAE4]'}">
+            <img
+              src="${st.avatarImg}"
+              onerror="this.src='https://placehold.co/120x120/F8F7F4/060606?text=M'"
+              alt="${st.name}"
+              class="w-full h-full rounded-full object-cover bg-[#F8F7F4]"
+            />
+            ${st.isSelf ? `
+              <span class="w-5 h-5 rounded-full bg-[#060606] text-[#F6E27A] border-2 border-[#FFFFFF] text-[10px] font-extrabold flex items-center justify-center absolute -bottom-0.5 -right-0.5">+</span>
+            ` : ''}
+            ${st.live ? `
+              <span class="px-1.5 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] border border-[#D4AF37]/80 text-[7px] font-extrabold uppercase tracking-wider absolute -bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-1 whitespace-nowrap">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#F6E27A] live-dot"></span>
+                <span>Live</span>
+              </span>
+            ` : ''}
+          </div>
+          <span class="text-[10px] font-bold text-[#060606] truncate w-full text-center">${st.name}</span>
+        `;
+        bar.appendChild(btn);
+      });
+    }
+
+    function renderFeedCards() {
+      const container = document.getElementById('feedPostsContainer');
+      container.innerHTML = '';
+
+      const filtered = feedPosts.filter(post => {
+        if (activeFilter === 'following') return post.following;
+        if (activeFilter === 'ads') return post.isAd;
+        if (activeFilter === 'media') return post.kind === 'reel' || post.kind === 'video';
+        return true;
+      });
+
+      const statusStrip = document.getElementById('filterStatusStrip');
+      const statusText = document.getElementById('filterStatusText');
+      if (activeFilter === 'all') {
+        statusStrip.classList.add('hidden');
+      } else {
+        statusStrip.classList.remove('hidden');
+        const map = {
+          following: 'Following',
+          ads: 'Paid Ads (16:9 & 9:16)',
+          media: 'Public Reels & Videos'
+        };
+        statusText.textContent = `Filter: ${map[activeFilter]}`;
+      }
+
+      if (!filtered.length) {
+        container.innerHTML = `
+          <div class="py-12 px-4 text-center space-y-2.5">
+            <p class="text-xs font-bold text-[#5A5852]">No posts in this view right now.</p>
+            <button type="button" onclick="applyFeedFilter('all')" class="px-4 py-1.5 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold">
+              Reset Filter
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach(post => {
+        const el = document.createElement('article');
+        el.className = 'bg-[#FFFFFF] pb-3.5';
+
+        const cCount = (commentsStore[post.id] || []).length;
+        const captionText = post.isTranslated
+          ? post.translated
+          : (post.expanded ? post.fullCaption : post.caption);
+
+        let mediaHtml = '';
+
+        if (post.kind === 'ad-landscape') {
+          /* 16:9 Landscape Paid Ad */
+          mediaHtml = `
+            <div class="px-3.5">
+              <div class="rounded-2xl border border-[#ECEAE4] bg-[#F8F7F4] overflow-hidden">
+                <div class="relative w-full aspect-video bg-[#060606] overflow-hidden">
+                  <img
+                    src="${post.mediaImg}"
+                    onerror="this.src='${fallbackPhoto}'"
+                    alt="${post.username} ad"
+                    class="w-full h-full object-cover"
+                  />
+                  <span class="px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/95 border border-[#D4AF37]/60 text-[10px] font-extrabold text-[#060606] absolute top-2.5 left-2.5">
+                    Sponsored
+                  </span>
+                  ${post.price ? `
+                    <span class="px-2.5 py-0.5 rounded-full bg-[#060606]/90 text-[#F6E27A] text-xs font-extrabold font-mono-tabular absolute top-2.5 right-2.5">
+                      ${post.price}
+                    </span>
+                  ` : ''}
+                </div>
+                <div class="px-3.5 py-2.5 bg-[#F8F7F4] flex items-center justify-between gap-3">
+                  <p class="text-xs font-bold text-[#060606] leading-snug line-clamp-2 flex-1">
+                    ${post.caption}
+                  </p>
+                  <button
+                    type="button"
+                    onclick="triggerAdAction('${post.id}')"
+                    class="px-3 py-1.5 rounded-xl bg-[#060606] hover:bg-neutral-800 text-[#F6E27A] text-[11px] font-extrabold shrink-0 transition"
+                  >
+                    ${post.ctaLabel}
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else if (post.kind === 'ad-vertical') {
+          /* 9:16 Vertical Paid Ad */
+          mediaHtml = `
+            <div class="px-11">
+              <div class="w-full aspect-[9/16] max-h-[370px] rounded-2xl border border-[#ECEAE4] bg-[#F8F7F4] overflow-hidden relative flex flex-col justify-between">
+                <img
+                  src="${post.mediaImg}"
+                  onerror="this.src='${fallbackPhoto}'"
+                  alt="${post.username} vertical ad"
+                  class="w-full h-full object-cover ${post.playing ? '' : 'opacity-85'}"
+                />
+                <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/25 pointer-events-none"></div>
+
+                <div class="absolute top-2.5 inset-x-2.5 flex items-center justify-between">
+                  <span class="px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/95 border border-[#D4AF37]/60 text-[10px] font-extrabold text-[#060606]">
+                    Sponsored
+                  </span>
+                  <div class="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onclick="toggleMediaPlay('${post.id}')"
+                      aria-label="Toggle Ad Preview"
+                      class="w-7 h-7 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[10px] font-bold flex items-center justify-center"
+                    >
+                      <i class="fa-solid ${post.playing ? 'fa-pause' : 'fa-play'}"></i>
+                    </button>
+                    <button
+                      type="button"
+                      onclick="toggleMediaMute('${post.id}')"
+                      aria-label="Toggle Ad Mute"
+                      class="w-7 h-7 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[10px] font-bold flex items-center justify-center"
+                    >
+                      <i class="fa-solid ${post.muted ? 'fa-volume-xmark' : 'fa-volume-high'}"></i>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="absolute bottom-2.5 inset-x-2.5 flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold text-white truncate">${post.username}</span>
+                  <button
+                    type="button"
+                    onclick="triggerAdAction('${post.id}')"
+                    class="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#060606] text-[11px] font-extrabold shrink-0 shadow-xs"
+                  >
+                    ${post.ctaLabel}
+                  </button>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          /* Public Reel or Video Post */
+          let visualContent = '';
+          if (post.mediaUrl && post.kind === 'video') {
+            visualContent = `<video id="media-${post.id}" src="${post.mediaUrl}" ${post.muted ? 'muted' : ''} loop playsinline ${post.playing ? 'autoplay' : ''} class="w-full h-full object-cover bg-black"></video>`;
+          } else if (post.mediaUrl) {
+            visualContent = `<img src="${post.mediaUrl}" alt="${post.username}" class="w-full h-full object-cover" />`;
+          } else {
+            visualContent = `
+              <img
+                src="${post.mediaImg}"
+                onerror="this.src='${fallbackPhoto}'"
+                alt="${post.username}"
+                class="w-full h-full object-cover transition-transform duration-500 ${post.playing ? 'scale-[1.02]' : 'scale-100'}"
+              />
+            `;
+          }
+
+          mediaHtml = `
+            <div class="relative w-full h-[265px] bg-[#F8F7F4] border-y border-[#ECEAE4] overflow-hidden">
+              ${visualContent}
+
+              <span class="px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/95 border border-[#ECEAE4] text-[10px] font-extrabold text-[#060606] absolute top-2.5 left-3">
+                ${post.badge}
+              </span>
+
+              <span class="px-2.5 py-1 rounded-full bg-[#FFFFFF]/95 border border-[#ECEAE4] text-[10px] font-bold text-[#060606] absolute bottom-2.5 left-3 max-w-[62%] truncate flex items-center gap-1.5">
+                <i class="fa-solid fa-music text-[9px] text-[#B88B1E]"></i>
+                <span class="truncate">${post.audio}</span>
+              </span>
+
+              <div class="absolute bottom-2.5 right-3 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onclick="toggleMediaPlay('${post.id}')"
+                  aria-label="Play or Pause"
+                  class="w-8 h-8 rounded-full bg-[#FFFFFF]/95 hover:bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-xs font-bold flex items-center justify-center transition"
+                >
+                  <i class="fa-solid ${post.playing ? 'fa-pause' : 'fa-play'} text-[10px]"></i>
+                </button>
+                <button
+                  type="button"
+                  onclick="toggleMediaMute('${post.id}')"
+                  aria-label="Mute or Unmute"
+                  class="w-8 h-8 rounded-full bg-[#FFFFFF]/95 hover:bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-xs font-bold flex items-center justify-center transition"
+                >
+                  <i class="fa-solid ${post.muted ? 'fa-volume-xmark' : 'fa-volume-high'} text-[10px]"></i>
+                </button>
+              </div>
+            </div>
+          `;
+        }
+
+        el.innerHTML = `
+          <!-- Header -->
+          <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="w-8 h-8 rounded-full story-gold-ring shrink-0">
+                <img
+                  src="${post.avatarImg}"
+                  onerror="this.src='https://placehold.co/80x80/F8F7F4/060606?text=M'"
+                  alt="${post.username}"
+                  class="w-full h-full rounded-full object-cover bg-[#F8F7F4]"
+                />
+              </div>
+              <div class="min-w-0">
+                <p class="text-xs font-extrabold text-[#060606] display-tight truncate">
+                  ${post.username}
+                  <span class="text-[10px] font-mono-tabular font-semibold text-[#5A5852] ml-0.5">${post.handle}</span>
+                </p>
+                <p class="text-[10px] font-medium text-[#5A5852] truncate">${post.audio}</p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onclick="toggleFollow('${post.id}')"
+              class="px-3 py-1 rounded-xl text-[11px] font-extrabold shrink-0 transition ${
+                post.following
+                  ? 'bg-[#F8F7F4] border border-[#D4AF37]/70 text-[#060606]'
+                  : 'bg-[#060606] text-[#FFFFFF]'
+              }"
+            >
+              ${post.following ? 'Following' : 'Follow'}
+            </button>
+          </div>
+
+          <!-- Media -->
+          ${mediaHtml}
+
+          <!-- Action Row -->
+          <div class="px-3.5 pt-2.5 flex items-center justify-between text-[#060606]">
+            <div class="flex items-center gap-4 text-xs font-bold">
+              <button type="button" onclick="toggleLike('${post.id}')" class="flex items-center gap-1.5 active:scale-95 transition">
+                <i class="${post.liked ? 'fa-solid fa-heart text-[#D4AF37]' : 'fa-regular fa-heart'} text-base"></i>
+                <span class="font-mono-tabular font-extrabold">${post.likes.toLocaleString()}</span>
+              </button>
+
+              <button type="button" onclick="openCommentDrawer('${post.id}')" class="flex items-center gap-1.5 active:scale-95 transition">
+                <i class="fa-regular fa-comment text-base"></i>
+                <span class="font-mono-tabular font-extrabold">${cCount}</span>
+              </button>
+
+              <button type="button" onclick="toggleRepost('${post.id}')" class="flex items-center gap-1.5 active:scale-95 transition ${post.reposted ? 'text-[#9A7214]' : ''}">
+                <i class="fa-solid fa-repeat text-sm"></i>
+                <span class="font-mono-tabular font-extrabold">${post.reposts.toLocaleString()}</span>
+              </button>
+
+              <button type="button" onclick="sharePost('${post.id}')" aria-label="Share" class="active:scale-95 transition">
+                <i class="fa-regular fa-paper-plane text-base"></i>
+              </button>
+            </div>
+
+            <button type="button" onclick="toggleBookmark('${post.id}')" aria-label="Bookmark" class="active:scale-95 transition">
+              <i class="${post.saved ? 'fa-solid fa-bookmark text-[#B88B1E]' : 'fa-regular fa-bookmark'} text-base"></i>
+            </button>
+          </div>
+
+          <!-- Caption, More/Less & Translation -->
+          <div class="px-3.5 pt-1.5 text-xs font-medium text-[#060606] leading-relaxed">
+            <span class="font-extrabold text-[#060606] mr-1">${post.username}</span>
+            <span>${captionText}</span>
+            <button type="button" onclick="toggleExpandCaption('${post.id}')" class="text-[11px] font-extrabold text-[#5A5852] hover:text-[#060606] ml-1">
+              ${post.expanded ? 'less' : 'more'}
+            </button>
+            <button type="button" onclick="toggleTranslateCaption('${post.id}')" class="block text-[11px] font-bold text-[#9A7214] hover:underline mt-0.5">
+              ${post.isTranslated ? 'See original' : 'See translation'}
+            </button>
+          </div>
+        `;
+
+        container.appendChild(el);
+      });
+    }
+
+    /* =========================================================================
+       INTERACTIONS & MODALS
+       ========================================================================= */
+    function scrollFeedTop() {
+      document.getElementById('feedStreamScroll').scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function toggleFeedFilterMenu() {
+      const menu = document.getElementById('feedFilterMenu');
+      const chev = document.getElementById('filterChev');
+      const open = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !open);
+      chev.classList.toggle('rotate-180', open);
+    }
+
+    function applyFeedFilter(mode) {
+      activeFilter = mode;
+      document.getElementById('feedFilterMenu').classList.add('hidden');
+      document.getElementById('filterChev').classList.remove('rotate-180');
+
+      const badgeMap = {
+        all: '',
+        following: '· Following',
+        ads: '· Ads',
+        media: '· Reels & Videos'
+      };
+      document.getElementById('filterActiveLabel').textContent = badgeMap[mode] || '';
+
+      ['all', 'following', 'ads', 'media'].forEach(k => {
+        const chk = document.getElementById(`fcheck-${k}`);
+        if (chk) chk.classList.toggle('hidden', k !== mode);
+      });
+
+      renderFeedCards();
+    }
+
+    function toggleFollow(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.following = !p.following;
+      renderFeedCards();
+      showToast(p.following ? `Following ${p.username}` : `Unfollowed ${p.username}`);
+    }
+
+    function toggleLike(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.liked = !p.liked;
+      p.likes += p.liked ? 1 : -1;
+      renderFeedCards();
+    }
+
+    function toggleRepost(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.reposted = !p.reposted;
+      p.reposts += p.reposted ? 1 : -1;
+      renderFeedCards();
+      showToast(p.reposted ? 'Reposted' : 'Repost removed');
+    }
+
+    function sharePost(id) {
+      const p = feedPosts.find(x => x.id === id);
+      showToast(`Shared ${p ? p.username : 'post'}`);
+    }
+
+    function toggleBookmark(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.saved = !p.saved;
+      renderFeedCards();
+      showToast(p.saved ? 'Saved post' : 'Removed from saved');
+    }
+
+    function toggleExpandCaption(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.expanded = !p.expanded;
+      renderFeedCards();
+    }
+
+    function toggleTranslateCaption(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.isTranslated = !p.isTranslated;
+      renderFeedCards();
+    }
+
+    function toggleMediaPlay(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.playing = !p.playing;
+      renderFeedCards();
+      const v = document.getElementById(`media-${id}`);
+      if (v) {
+        if (p.playing) v.play().catch(() => {});
+        else v.pause();
+      }
+      showToast(p.playing ? 'Playing preview' : 'Paused preview');
+    }
+
+    function toggleMediaMute(id) {
+      const p = feedPosts.find(x => x.id === id);
+      if (!p) return;
+      p.muted = !p.muted;
+      renderFeedCards();
+      showToast(p.muted ? 'Muted' : 'Audio on');
+    }
+
+    function triggerAdAction(id) {
+      const p = feedPosts.find(x => x.id === id);
+      showToast(`Opened ${p ? p.username : 'sponsored offer'}`);
+    }
+
+    /* Comment Drawer */
+    function openCommentDrawer(postId) {
+      const p = feedPosts.find(x => x.id === postId);
+      if (!p) return;
+      currentCommentPostId = postId;
+      if (!commentsStore[postId]) commentsStore[postId] = [];
+      document.getElementById('commentDrawerTitle').textContent = `Comments · ${p.username}`;
+      renderCommentDrawerList();
+      document.getElementById('commentDrawerBackdrop').classList.remove('hidden');
+      document.getElementById('commentDrawer').classList.remove('hidden');
+    }
+
+    function closeCommentDrawer() {
+      currentCommentPostId = null;
+      document.getElementById('commentDrawerBackdrop').classList.add('hidden');
+      document.getElementById('commentDrawer').classList.add('hidden');
+    }
+
+    function renderCommentDrawerList() {
+      const list = document.getElementById('commentDrawerList');
+      list.innerHTML = '';
+      const arr = commentsStore[currentCommentPostId] || [];
+      if (!arr.length) {
+        list.innerHTML = '<p class="text-xs font-medium text-[#5A5852] text-center py-5">No comments yet.</p>';
+        return;
+      }
+      arr.forEach(item => {
+        const row = document.createElement('div');
+        row.className = 'p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-start justify-between gap-2';
+        row.innerHTML = `
+          <div class="min-w-0">
+            <p class="text-[11px] font-extrabold text-[#060606]">${item.author}</p>
+            <p class="text-xs font-medium text-[#060606] break-words">${item.text}</p>
+          </div>
+          <span class="text-[10px] font-mono-tabular text-[#5A5852] shrink-0">${item.time}</span>
+        `;
+        list.appendChild(row);
+      });
+    }
+
+    function addPostComment(e) {
+      e.preventDefault();
+      if (!currentCommentPostId) return;
+      const inp = document.getElementById('commentDrawerInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      commentsStore[currentCommentPostId].push({
+        author: '@meei_creator',
+        text: txt,
+        time: 'Now'
+      });
+      inp.value = '';
+      renderCommentDrawerList();
+      renderFeedCards();
+    }
+
+    /* Gallery Upload Modal */
+    function openUploadModal() {
+      document.getElementById('uploadModalBackdrop').classList.remove('hidden');
+      document.getElementById('uploadModal').classList.remove('hidden');
+      syncUploadPreview();
+    }
+
+    function closeUploadModal() {
+      document.getElementById('uploadModalBackdrop').classList.add('hidden');
+      document.getElementById('uploadModal').classList.add('hidden');
+    }
+
+    function setUploadType(type) {
+      uploadKind = type;
+      document.getElementById('upType-reel').className = type === 'reel'
+        ? 'py-1.5 rounded-xl bg-[#060606] text-[#FFFFFF] text-xs font-extrabold'
+        : 'py-1.5 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#060606] text-xs font-extrabold';
+      document.getElementById('upType-video').className = type === 'video'
+        ? 'py-1.5 rounded-xl bg-[#060606] text-[#FFFFFF] text-xs font-extrabold'
+        : 'py-1.5 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#060606] text-xs font-extrabold';
+    }
+
+    function onGalleryFileChange(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const isVid = file.type.startsWith('video/');
+      uploadedMedia = {
+        url: URL.createObjectURL(file),
+        type: isVid ? 'video' : 'reel',
+        fileName: file.name
+      };
+      setUploadType(isVid ? 'video' : 'reel');
+      document.getElementById('uploadFileNameLabel').textContent = file.name;
+      syncUploadPreview();
+    }
+
+    function syncUploadPreview() {
+      const img = document.getElementById('uploadPreviewImg');
+      const vid = document.getElementById('uploadPreviewVideo');
+      const fb = document.getElementById('uploadFallbackImg');
+
+      img.classList.add('hidden');
+      vid.classList.add('hidden');
+      fb.classList.add('hidden');
+
+      if (uploadedMedia.url && uploadedMedia.type === 'video') {
+        vid.src = uploadedMedia.url;
+        vid.classList.remove('hidden');
+      } else if (uploadedMedia.url) {
+        img.src = uploadedMedia.url;
+        img.classList.remove('hidden');
+      } else {
+        fb.classList.remove('hidden');
+      }
+    }
+
+    function publishGalleryPost() {
+      const cap = document.getElementById('uploadCaptionInput').value.trim();
+      const tags = document.getElementById('uploadHashtagsInput').value.trim();
+      const fullText = [cap || 'Fresh post on MEEi feed', tags].filter(Boolean).join(' ');
+      const id = `p-${Date.now()}`;
+
+      feedPosts.unshift({
+        id,
+        kind: uploadKind,
+        isAd: false,
+        username: 'meei_creator',
+        handle: '@meei_001',
+        audio: `meei_creator · ${uploadedMedia.fileName || 'Original audio'}`,
+        avatarImg: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+        mediaImg: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=1080&q=80',
+        mediaUrl: uploadedMedia.url || '',
+        following: false,
+        liked: false,
+        reposted: false,
+        saved: false,
+        playing: true,
+        muted: true,
+        likes: 1,
+        reposts: 0,
+        caption: fullText,
+        fullCaption: fullText,
+        translated: `Translated: ${fullText}`,
+        expanded: false,
+        isTranslated: false,
+        badge: uploadKind === 'video' ? 'Video' : 'Reel'
+      });
+
+      commentsStore[id] = [];
+      applyFeedFilter('all');
+
+      document.getElementById('uploadCaptionInput').value = '';
+      document.getElementById('uploadHashtagsInput').value = '';
+      document.getElementById('galleryFileInput').value = '';
+      document.getElementById('uploadFileNameLabel').textContent = 'Choose a photo or video from device';
+      uploadedMedia = { url: '', type: 'reel', fileName: '' };
+
+      closeUploadModal();
+      scrollFeedTop();
+      showToast('Published to Feed');
+    }
+
+    /* Story Modal */
+    function openStoryModal(idx) {
+      currentStoryIdx = idx;
+      const st = stories[idx];
+      if (!st) return;
+
+      const segs = document.getElementById('storySegmentsBar');
+      segs.innerHTML = '';
+      stories.forEach((_, i) => {
+        const d = document.createElement('div');
+        d.className = `h-1 rounded-full ${i <= idx ? 'bg-[#060606]' : 'bg-[#ECEAE4]'}`;
+        segs.appendChild(d);
+      });
+
+      document.getElementById('storyModalImg').src = st.avatarImg;
+      document.getElementById('storyModalName').textContent = st.name;
+      document.getElementById('storyModalSub').textContent = st.meta;
+      document.getElementById('storyModalPhoto').src = st.photo;
+      document.getElementById('storyModalHeadline').textContent = st.headline;
+      document.getElementById('storyModalCaption').textContent = st.caption;
+      document.getElementById('storyModal').classList.remove('hidden');
+    }
+
+    function closeStoryModal() {
+      document.getElementById('storyModal').classList.add('hidden');
+    }
+
+    function navigateStory(delta) {
+      const next = (currentStoryIdx + delta + stories.length) % stories.length;
+      openStoryModal(next);
+    }
+
+    function sendStoryReply(e) {
+      e.preventDefault();
+      const inp = document.getElementById('storyReplyInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      const st = stories[currentStoryIdx];
+      inp.value = '';
+      showToast(`Sent reply to ${st ? st.name : 'story'}`);
+    }
+
+    /* Activity & Saved Sheets */
+    function openActivityDrawer() {
+      document.getElementById('unreadActivityDot').classList.add('hidden');
+      document.getElementById('activityBackdrop').classList.remove('hidden');
+      document.getElementById('activityDrawer').classList.remove('hidden');
+    }
+
+    function closeActivityDrawer() {
+      document.getElementById('activityBackdrop').classList.add('hidden');
+      document.getElementById('activityDrawer').classList.add('hidden');
+    }
+
+    function openSavedDrawer() {
+      const box = document.getElementById('savedPostsList');
+      box.innerHTML = '';
+      const saved = feedPosts.filter(p => p.saved);
+      if (!saved.length) {
+        box.innerHTML = '<p class="text-xs font-medium text-[#5A5852] text-center py-6">Tap the bookmark icon on any post to save it here.</p>';
+      } else {
+        saved.forEach(p => {
+          const row = document.createElement('div');
+          row.className = 'p-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-between gap-2';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <p class="text-xs font-extrabold text-[#060606]">${p.username}</p>
+              <p class="text-[11px] font-medium text-[#5A5852] truncate">${p.caption}</p>
+            </div>
+            <button type="button" onclick="toggleBookmark('${p.id}'); openSavedDrawer();" class="text-[11px] font-bold text-[#9A7214] shrink-0">Remove</button>
+          `;
+          box.appendChild(row);
+        });
+      }
+      document.getElementById('savedBackdrop').classList.remove('hidden');
+      document.getElementById('savedDrawer').classList.remove('hidden');
+    }
+
+    function closeSavedDrawer() {
+      document.getElementById('savedBackdrop').classList.add('hidden');
+      document.getElementById('savedDrawer').classList.add('hidden');
+    }
+
+    /* Toast Helper */
+    let toastTimer = null;
+    function showToast(msg) {
+      const toast = document.getElementById('feedToast');
+      document.getElementById('feedToastMsg').textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      toast.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2000);
+    }
+
+    /* Initial Render */
+    renderFeedPage();
+  </script>
+</body>
+</html>

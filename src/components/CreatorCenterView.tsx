@@ -615,56 +615,6 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                   <ArrowRight className="w-4 h-4 text-[#f5d680] shrink-0" />
                 </button>
               )}
-
-              {onChangeThemeKey && (
-                <div className="pt-2.5 border-t border-white/10 space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold text-[#FFF0B8]">
-                      <Palette className="w-3.5 h-3.5" />
-                      <span>App Theme (Synced to Profile)</span>
-                    </span>
-                    <span className="text-[10px] text-[#9E9387]">
-                      {THEME_PRESETS[activeThemeKey].name}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {(['espresso', 'ivory', 'sapphire'] as const).map((k) => {
-                      const preset = THEME_PRESETS[k];
-                      const selected = activeThemeKey === k;
-                      return (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => onChangeThemeKey(k)}
-                          className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
-                            selected
-                              ? 'border-[#E6B84C] bg-[#171311] shadow-sm'
-                              : 'border-white/10 bg-[#241E1A] hover:border-white/25'
-                          }`}
-                        >
-                          <div className="flex items-center gap-1 mb-1">
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-white/25"
-                              style={{ backgroundColor: preset.canvasBg }}
-                            />
-                            <span
-                              className="w-3.5 h-3.5 rounded-full border border-white/25"
-                              style={{ backgroundColor: preset.accentColor }}
-                            />
-                          </div>
-                          <p className="text-[10px] font-bold text-[#FBF6EF] truncate">
-                            {k === 'espresso'
-                              ? 'Espresso Gold'
-                              : k === 'ivory'
-                              ? 'Ivory Couture'
-                              : 'Sapphire Noir'}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
             </section>
 
             {/* 4 KPI Tiles */}

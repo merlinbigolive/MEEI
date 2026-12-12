@@ -1,34 +1,74 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  Ban,
+  Camera,
+  ChevronLeft,
+  Copy,
+  Crosshair,
+  Crown,
+  Flame,
+  Gem,
+  KeyRound,
+  Lock,
+  Menu,
+  Mic,
+  MicOff,
+  Pause,
+  Play,
+  Plus,
+  Radio,
+  RotateCw,
+  Send,
+  Share2,
+  Shield,
+  Sparkles,
+  Swords,
+  Timer,
+  Unlock,
+  UserCheck,
+  UserPlus,
+  Users,
+  UserX,
+  Video,
+  Wand2,
+  X,
+  Zap,
+} from 'lucide-react';
+import {
   boostPkInviteScore,
-  ChatDirectoryUserRecord,
   CreatorStudioMode,
   getDefaultUserPrivacySettings,
   getMeeiPublicId,
   hashPrivateRoomCode,
-  LiveRoomJoinRequestRecord,
   LiveRoomMessageRecord,
   LiveRoomRecord,
   OWN_COUNTRY_CODE,
+  PkInviteMode,
   PkInviteRecord,
-  respondLiveRoomJoinRequest,
   respondPkInvite,
   SaMarqueeConfig,
   SaModerationRecord,
-  sendLiveRoomJoinRequest,
   sendLiveRoomMessage,
   sendPkInvite,
-  SharedGiftRecord,
+  sendVirtualGiftTransaction,
   startLiveRoomSession,
-  subscribeToChatDirectory,
-  subscribeToLiveRoomJoinRequests,
   subscribeToLiveRoomMessages,
-  subscribeToPublicLiveRooms,
+  subscribeToRoomGiftEvents,
   subscribeToUserPkInvites,
   updateLiveRoomSession,
 } from '../firebase';
-import { UserPrivacySettings } from '../types/creator';
+import { DIAMOND_PACKS, calculateWithGst } from '../utils/pricing';
+import { THEME_PRESETS } from '../data/defaults';
+import {
+  CreatorTheme,
+  RoomGiftEventRecord,
+  UserPrivacySettings,
+  UserWalletRecord,
+  VirtualGiftRecord,
+} from '../types/creator';
+import { BigScreenGiftOverlay } from './BigScreenGiftOverlay';
+import { LiveGiftBox } from './LiveGiftBox';
 import { ResilientImage } from './ResilientImage';
 
 export type StudioScreenId =
@@ -40,13 +80,23 @@ export type StudioScreenId =
   | 'audio_room'
   | 'private_room';
 
+type StudioModeLabel = 'Live' | '1V1 PK' | 'Multi PK' | 'Audio Room' | 'Private Room';
+type SeatCountOption = 6 | 9 | 12;
+type MultiPkHostCount = 4 | 6;
+
 interface MeeiCreatorStudioProps {
   user: User | null;
   profileName: string;
   profileAvatar: string;
+  meeiPublicId?: string;
   initialScreen?: StudioScreenId;
   watchingRoom?: LiveRoomRecord | null;
-  sharedGifts?: SharedGiftRecord[];
+  publicLiveRooms?: LiveRoomRecord[];
+  theme?: CreatorTheme;
+  isLightMode?: boolean;
+  isAdmin?: boolean;
+  virtualGifts?: VirtualGiftRecord[];
+  userWallet?: UserWalletRecord;
   saMarquee?: SaMarqueeConfig;
   streamPopupMarquee?: SaMarqueeConfig;
   saModerations?: SaModerationRecord[];
@@ -55,4440 +105,1831 @@ interface MeeiCreatorStudioProps {
   userPrivacy?: UserPrivacySettings;
   followedUids?: string[];
   onUpdatePrivacy?: (next: UserPrivacySettings) => Promise<void> | void;
+  onPurchaseDiamonds?: (pack: {
+    id: string;
+    coins: number;
+    label: string;
+    baseInr: number;
+    gstInr: number;
+    totalInr: number;
+  }) => Promise<void> | void;
+  onToggleFollow?: (targetUid: string, nextFollow: boolean) => void;
+  onOpenProfile?: () => void;
+  onOpenAdminPanel?: (tab?: 'sa_hub' | 'gift_box' | 'stealth_live' | 'ads_banners') => void;
+  onSendDirectMessage?: (targetName: string, targetUid: string, text: string) => void;
   onClose: () => void;
   onShowToast: (msg: string) => void;
   onLiveStarted?: (room: LiveRoomRecord) => void;
   onLiveEnded?: (roomId: string) => void;
 }
 
-interface CameraFilterPreset {
+interface FilterKitPreset {
   id: string;
   name: string;
-  badge: string;
-  overlayStyle: string;
-  avatarFilter: string;
-  defaultSmooth: number;
-  defaultBright: number;
-  defaultWarmth: number;
-  defaultContrast: number;
+  smooth: number;
+  bright: number;
+  contrast: number;
+  warm: number;
+  clarity: number;
+  vignette: number;
+  mono: boolean;
 }
 
-const CAMERA_FILTERS: CameraFilterPreset[] = [
-  {
-    id: 'auto_beauty',
-    name: 'Auto Silk',
-    badge: 'Auto Best',
-    overlayStyle:
-      'radial-gradient(circle at 50% 36%, rgba(255, 240, 224, 0.18), rgba(245, 214, 128, 0.08) 58%, transparent 78%)',
-    avatarFilter: 'saturate(1.12)',
-    defaultSmooth: 62,
-    defaultBright: 106,
-    defaultWarmth: 12,
-    defaultContrast: 104,
-  },
-  {
-    id: 'porcelain_glow',
-    name: 'Porcelain',
-    badge: 'Flawless',
-    overlayStyle:
-      'radial-gradient(circle at 50% 34%, rgba(255, 248, 244, 0.24), rgba(255, 218, 224, 0.09) 62%, transparent 80%)',
-    avatarFilter: 'saturate(1.06)',
-    defaultSmooth: 74,
-    defaultBright: 112,
-    defaultWarmth: 6,
-    defaultContrast: 102,
-  },
-  {
-    id: 'golden_hour',
-    name: 'Golden Hour',
-    badge: 'Warm Luxe',
-    overlayStyle:
-      'linear-gradient(145deg, rgba(245, 214, 128, 0.24), rgba(173, 127, 34, 0.14), transparent 70%)',
-    avatarFilter: 'saturate(1.22)',
-    defaultSmooth: 55,
-    defaultBright: 105,
-    defaultWarmth: 20,
-    defaultContrast: 105,
-  },
-  {
-    id: 'rosy_radiance',
-    name: 'Rosy Glow',
-    badge: 'Peach',
-    overlayStyle:
-      'radial-gradient(circle at 50% 38%, rgba(255, 198, 206, 0.22), rgba(245, 214, 128, 0.08) 64%, transparent 78%)',
-    avatarFilter: 'saturate(1.18)',
-    defaultSmooth: 68,
-    defaultBright: 108,
-    defaultWarmth: 14,
-    defaultContrast: 103,
-  },
-  {
-    id: 'espresso_glow',
-    name: 'Espresso Velvet',
-    badge: 'Studio',
-    overlayStyle:
-      'radial-gradient(circle at 50% 36%, rgba(229, 185, 92, 0.26), rgba(29, 18, 12, 0.22) 72%)',
-    avatarFilter: 'saturate(1.10)',
-    defaultSmooth: 52,
-    defaultBright: 103,
-    defaultWarmth: 18,
-    defaultContrast: 108,
-  },
-  {
-    id: 'crisp_hd',
-    name: 'Crisp HD',
-    badge: '1080p',
-    overlayStyle:
-      'radial-gradient(circle at 50% 38%, rgba(255, 255, 255, 0.10), transparent 68%)',
-    avatarFilter: 'saturate(1.08)',
-    defaultSmooth: 38,
-    defaultBright: 104,
-    defaultWarmth: 4,
-    defaultContrast: 112,
-  },
-  {
-    id: 'soft_portrait',
-    name: 'Soft Portrait',
-    badge: 'Dreamy',
-    overlayStyle:
-      'radial-gradient(circle at 50% 38%, rgba(252, 233, 178, 0.22), rgba(17, 10, 7, 0.12) 72%)',
-    avatarFilter: 'saturate(1.08)',
-    defaultSmooth: 70,
-    defaultBright: 107,
-    defaultWarmth: 10,
-    defaultContrast: 100,
-  },
-  {
-    id: 'studio_warm',
-    name: 'Studio Warm',
-    badge: 'Stage',
-    overlayStyle:
-      'linear-gradient(to top, rgba(207, 160, 62, 0.22), transparent 55%), radial-gradient(circle at 50% 35%, rgba(229, 185, 92, 0.18), transparent 65%)',
-    avatarFilter: 'saturate(1.15)',
-    defaultSmooth: 50,
-    defaultBright: 104,
-    defaultWarmth: 16,
-    defaultContrast: 106,
-  },
-  {
-    id: 'natural',
-    name: 'Natural',
-    badge: 'Raw',
-    overlayStyle: 'none',
-    avatarFilter: 'none',
-    defaultSmooth: 0,
-    defaultBright: 100,
-    defaultWarmth: 0,
-    defaultContrast: 100,
-  },
-];
-
-const EMOJI_CATEGORIES: Record<string, string[]> = {
-  Popular: ['🔥', '👑', '💎', '🎁', '❤️', '✨', '🎶', '👏', '🙌', '😍', '🥳', '💯'],
-  Faces: ['😀', '😎', '🤩', '🥺', '😂', '🥰', '😇', '🤔', '😮', '😴', '🤗', '🫡'],
-  Stage: ['🎤', '🎧', '🎸', '🎹', '🥁', '🏆', '🚀', '⚡', '🌟', '🎉', '🥂', '🌹'],
-};
-
-const FREE_GIFTS = [
-  { id: 'fg1', icon: '🌹', name: 'Espresso Rose', label: 'FREE', points: 15 },
-  { id: 'fg2', icon: '👏', name: 'Studio Applause', label: 'FREE', points: 25 },
-  { id: 'fg3', icon: '☕', name: 'Golden Mocha', label: 'FREE', points: 40 },
-  { id: 'fg4', icon: '✨', name: 'Ivory Spark', label: 'FREE', points: 60 },
-];
-
-const PAID_GIFTS = [
-  { id: 'pg1', icon: '👑', name: 'Sovereign Crown', label: '500 Coins', points: 500 },
-  { id: 'pg2', icon: '💎', name: 'Royal Diamond', label: '1,200 Coins', points: 1200 },
-  { id: 'pg3', icon: '🚀', name: 'Gold Cruiser', label: '3,000 Coins', points: 3000 },
-  { id: 'pg4', icon: '🏆', name: 'MEEi Trophy', label: '5,000 Coins', points: 5000 },
-];
-
-const LIVE_CATEGORIES = ['Chatting', 'Music', 'Gaming', 'Dance', 'Talk Show', 'Travel'];
-
-const SAMPLE_CREATORS_POOL = [
-  { id: 'c1', uid: 'sample_zara', name: 'Zara Beats', publicId: 'MEEI-492011', viewers: '1.2K' },
-  { id: 'c2', uid: 'sample_kabir', name: 'Kabir Acoustic', publicId: 'MEEI-773104', viewers: '840' },
-  { id: 'c3', uid: 'sample_elena', name: 'Elena Vibe', publicId: 'MEEI-610298', viewers: '2.4K' },
-];
-
-const OFFICIAL_COUNTRIES = [
-  { code: 'IN', name: 'India', tzLabel: 'IST (UTC+5:30)' },
-  { code: 'AE', name: 'UAE', tzLabel: 'GST (UTC+4:00)' },
-  { code: 'US', name: 'USA', tzLabel: 'EST (UTC-5:00)' },
-  { code: 'UK', name: 'UK', tzLabel: 'GMT (UTC+0:00)' },
-  { code: 'ID', name: 'Indonesia', tzLabel: 'WIB (UTC+7:00)' },
-];
-
-const OFFICIAL_HOSTS_BY_COUNTRY: Record<
-  string,
-  { id: string; name: string; publicId: string; tier: string }[]
-> = {
-  IN: [
-    { id: 'oh_in1', name: 'Rohan Malhotra', publicId: 'MEEI-901122', tier: 'Gold Host #2' },
-    { id: 'oh_in2', name: 'Ananya Kapoor', publicId: 'MEEI-901455', tier: 'Platinum Host #1' },
-  ],
-  AE: [
-    { id: 'oh_ae1', name: 'Tariq Al-Mansoor', publicId: 'MEEI-334910', tier: 'Diamond Host #1' },
-    { id: 'oh_ae2', name: 'Layla Noor', publicId: 'MEEI-334988', tier: 'Gold Host #4' },
-  ],
-  US: [{ id: 'oh_us1', name: 'Chloe Carter', publicId: 'MEEI-119402', tier: 'Platinum Host #3' }],
-  UK: [{ id: 'oh_uk1', name: 'Oliver Vance', publicId: 'MEEI-228410', tier: 'Gold Host #2' }],
-  ID: [{ id: 'oh_id1', name: 'Dimas Pratama', publicId: 'MEEI-552019', tier: 'Platinum Host #1' }],
-};
-
-interface ViewerItem {
-  name: string;
-  publicId: string;
-  kind: 'REAL_USER' | 'BOT_SYS';
-  muted: boolean;
-  isAdmin: boolean;
-}
-
-interface LocalLiveChatItem {
+interface StudioPersonProfile {
   id: string;
-  user: string;
-  publicId: string;
-  kind: 'REAL_USER' | 'BOT_SYS';
-  text: string;
+  uid: string;
+  name: string;
+  userId: string;
+  idLevel: string;
+  avatar: string;
+  muted?: boolean;
+  blocked?: boolean;
+  admin?: boolean;
 }
 
-interface LocalMultiPkParticipant {
+interface PkParticipant {
   id: string;
+  uid: string;
+  side: 'left' | 'right';
+  isCaptain?: boolean;
+  slotLabel: string;
   name: string;
-  publicId: string;
-  team: 'Team A' | 'Team B';
-  status: 'accepted' | 'invited';
-  mic: boolean;
+  userId: string;
+  idLevel: string;
+  streak?: number;
   score: number;
+  muted: boolean;
+  joined: boolean;
+  photo: string;
+  avatar: string;
 }
 
-interface ActivePkBattleState {
-  inviteId?: string;
-  isReal: boolean;
-  opponentName: string;
-  opponentPublicId: string;
-  modeLabel: string;
-  myScore: number;
-  opponentScore: number;
-  remainingSec: number;
-  punishmentRule?: string;
-  ended: boolean;
+interface RoomSeatSlot {
+  index: number;
+  isHost: boolean;
+  locked: boolean;
+  micOn: boolean;
+  guest: StudioPersonProfile | null;
 }
 
-function formatTimer(secTotal: number): string {
-  const s = Math.max(0, Math.floor(secTotal));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  if (h > 0) {
-    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+type PkDurationOption = 3 | 5 | 10 | 15;
+
+interface OutgoingWaitingPk {
+  inviteId: string | null;
+  hostUid: string;
+  hostName: string;
+  hostPublicId: string;
+  hostAvatar: string;
+  pkMode: '1v1' | 'multi';
+  durationMin: PkDurationOption;
+  targetSlotId?: string;
+  isRealRoom: boolean;
+  createdAtMs: number;
+  expiresAtMs: number;
+}
+
+const FILTER_KIT_PRESETS: FilterKitPreset[] = [
+  { id: 'studio-raw', name: 'Studio Raw', smooth: 15, bright: 104, contrast: 104, warm: 4, clarity: 25, vignette: 18, mono: false },
+  { id: 'silk-skin', name: 'Silk Skin', smooth: 72, bright: 108, contrast: 100, warm: 8, clarity: 18, vignette: 14, mono: false },
+  { id: 'golden-luxe', name: 'Golden Luxe', smooth: 42, bright: 107, contrast: 109, warm: 28, clarity: 32, vignette: 24, mono: false },
+  { id: 'porcelain-glow', name: 'Porcelain Glow', smooth: 64, bright: 115, contrast: 98, warm: 2, clarity: 22, vignette: 10, mono: false },
+  { id: 'velvet-matte', name: 'Velvet Matte', smooth: 55, bright: 100, contrast: 92, warm: 6, clarity: 20, vignette: 22, mono: false },
+  { id: 'crisp-cinema', name: 'Crisp Cinema', smooth: 12, bright: 103, contrast: 122, warm: 5, clarity: 78, vignette: 28, mono: false },
+  { id: 'rose-dew', name: 'Rose Dew', smooth: 58, bright: 111, contrast: 102, warm: 18, clarity: 24, vignette: 16, mono: false },
+  { id: 'monochrome-gold', name: 'Mono Gold', smooth: 25, bright: 106, contrast: 120, warm: 24, clarity: 55, vignette: 30, mono: true },
+];
+
+const FALLBACK_STAGE_PHOTOS = [
+  'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=1080&q=85',
+  'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=1080&q=85',
+  'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1080&q=85',
+];
+
+const DEFAULT_AVATAR =
+  'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=240&q=80';
+
+const INITIAL_VIEWERS: StudioPersonProfile[] = [
+  {
+    id: 'v-1',
+    uid: 'viewer_rohan_3091841',
+    name: 'Rohan Verma',
+    userId: '3091841',
+    idLevel: 'Lv. 19',
+    avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=200&q=80',
+  },
+  {
+    id: 'v-2',
+    uid: 'viewer_meera_3184922',
+    name: 'Meera Nair',
+    userId: '3184922',
+    idLevel: 'Lv. 24',
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+  },
+  {
+    id: 'v-3',
+    uid: 'viewer_kabir_3278413',
+    name: 'Kabir Sen',
+    userId: '3278413',
+    idLevel: 'Lv. 16',
+    avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=200&q=80',
+  },
+  {
+    id: 'v-4',
+    uid: 'viewer_neha_3392044',
+    name: 'Neha Kapoor',
+    userId: '3392044',
+    idLevel: 'Lv. 27',
+    avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=200&q=80',
+  },
+  {
+    id: 'v-5',
+    uid: 'viewer_aarav_3481925',
+    name: 'Aarav Joshi',
+    userId: '3481925',
+    idLevel: 'Lv. 15',
+    avatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=200&q=80',
+  },
+  {
+    id: 'v-6',
+    uid: 'viewer_tara_3591026',
+    name: 'Tara Malhotra',
+    userId: '3591026',
+    idLevel: 'Lv. 30',
+    avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=200&q=80',
+  },
+];
+
+const SMALL_EMOJI_LIST = ['😀', '😂', '🥰', '🤩', '😎', '🥳', '❤️', '💛', '🔥', '✨', '👏', '🙌', '💎', '👑', '🎶', '🌟'];
+const BIG_EMOJI_LIST = [
+  { id: 'be-1', emoji: '🔥', label: 'Fire' },
+  { id: 'be-2', emoji: '⚡', label: 'Bijli' },
+  { id: 'be-3', emoji: '👑', label: 'Crown' },
+  { id: 'be-4', emoji: '🌟', label: 'Spark' },
+];
+
+const INITIAL_INVITE_FRIENDS = [
+  { id: 'fr-1', uid: 'host_ananya_209411', name: 'Ananya Roy', userId: '209411', invited: false, avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=160&q=80' },
+  { id: 'fr-2', uid: 'viewer_kabir_3278413', name: 'Kabir Sen', userId: '3278413', invited: false, avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=160&q=80' },
+  { id: 'fr-3', uid: 'viewer_meera_3184922', name: 'Meera Nair', userId: '3184922', invited: true, avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=160&q=80' },
+  { id: 'fr-4', uid: 'viewer_rohan_3091841', name: 'Rohan Verma', userId: '3091841', invited: false, avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=160&q=80' },
+];
+
+function mapInitialScreenToMode(
+  initialScreen?: StudioScreenId,
+  watchingRoom?: LiveRoomRecord | null
+): StudioModeLabel {
+  if (watchingRoom) {
+    if (watchingRoom.mode === 'pk_1v1' || watchingRoom.mode === 'punishment_pk') {
+      return '1V1 PK';
+    }
+    if (watchingRoom.mode === 'multi_pk') {
+      return 'Multi PK';
+    }
+    if (watchingRoom.mode === 'audio_room') return 'Audio Room';
+    if (watchingRoom.mode === 'private_room') return 'Private Room';
+    return 'Live';
   }
-  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+  if (initialScreen === 'audio_room') return 'Audio Room';
+  if (initialScreen === 'private_room') return 'Private Room';
+  return 'Live';
 }
+
+function mapModeToFirebaseMode(mode: StudioModeLabel): CreatorStudioMode {
+  if (mode === '1V1 PK') return 'pk_1v1';
+  if (mode === 'Multi PK') return 'multi_pk';
+  if (mode === 'Audio Room') return 'audio_room';
+  if (mode === 'Private Room') return 'private_room';
+  return 'live';
+}
+
+function makeInitialSeats(): RoomSeatSlot[] {
+  const arr: RoomSeatSlot[] = [];
+  for (let i = 0; i < 12; i += 1) {
+    if (i === 0) {
+      arr.push({ index: 0, isHost: true, locked: false, micOn: true, guest: null });
+    } else if (i === 1) {
+      arr.push({
+        index: 1,
+        isHost: false,
+        locked: false,
+        micOn: true,
+        guest: {
+          id: 'sg-1',
+          uid: 'viewer_meera_3184922',
+          name: 'Meera',
+          userId: '4128901',
+          idLevel: 'Lv. 20',
+          avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+        },
+      });
+    } else if (i === 2) {
+      arr.push({
+        index: 2,
+        isHost: false,
+        locked: false,
+        micOn: true,
+        guest: {
+          id: 'sg-2',
+          uid: 'guest_devansh_5194023',
+          name: 'Devansh',
+          userId: '5194023',
+          idLevel: 'Lv. 22',
+          avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80',
+        },
+      });
+    } else {
+      arr.push({ index: i, isHost: false, locked: false, micOn: true, guest: null });
+    }
+  }
+  return arr;
+}
+
+const OrnateCrownCrest: React.FC<{ variant: 'gold' | 'crimson'; small?: boolean }> = ({
+  variant,
+  small = false,
+}) => {
+  const cMain = variant === 'gold' ? '#F6E27A' : '#38BDF8';
+  const cEdge = variant === 'gold' ? '#DC2626' : '#A855F7';
+  return (
+    <svg
+      viewBox="0 0 80 28"
+      className={small ? 'w-12 h-4 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]' : 'w-20 h-6 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]'}
+      fill="none"
+    >
+      <path
+        d="M4 8L18 16L27 5L40 16L53 5L62 16L76 8L68 25H12L4 8Z"
+        fill={cMain}
+        stroke={cEdge}
+        strokeWidth="2.2"
+        strokeLinejoin="round"
+      />
+      <circle cx="40" cy="14" r="3.4" fill="#FFFFFF" stroke={cEdge} strokeWidth="1.5" />
+    </svg>
+  );
+};
+
+const DragonEmblemBadge: React.FC<{ small?: boolean }> = ({ small = false }) => (
+  <span
+    className={`inline-flex items-center justify-center rounded-full bg-gradient-to-br from-[#0EA5E9]/85 via-[#1E3A8A]/90 to-[#060606] border border-[#F6E27A]/80 shadow-md ${
+      small ? 'w-5 h-5 text-[10px]' : 'w-7 h-7 text-xs'
+    }`}
+  >
+    🐉
+  </span>
+);
 
 export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   user,
   profileName,
   profileAvatar,
+  meeiPublicId,
   initialScreen = 'live_setup',
   watchingRoom = null,
-  sharedGifts = [],
+  publicLiveRooms = [],
+  theme = THEME_PRESETS.espresso,
+  isLightMode = false,
+  isAdmin = false,
+  virtualGifts = [],
+  userWallet,
   saMarquee,
   streamPopupMarquee,
   saModerations = [],
   canAccessLive18Plus = true,
   isPermanentlyUnder18 = false,
-  userPrivacy = getDefaultUserPrivacySettings(),
+  userPrivacy,
   followedUids = [],
   onUpdatePrivacy,
+  onPurchaseDiamonds,
+  onToggleFollow,
+  onOpenProfile,
+  onOpenAdminPanel,
+  onSendDirectMessage,
   onClose,
   onShowToast,
   onLiveStarted,
   onLiveEnded,
 }) => {
-  const effectiveName = user?.displayName || profileName || 'Aarav Sharma';
-  const effectiveAvatar = user?.photoURL || profileAvatar;
-  const effectiveUid = user?.uid || 'local_creator';
-  const effectivePublicId = useMemo(
-    () => getMeeiPublicId(user?.uid || effectiveName),
-    [user?.uid, effectiveName]
+  const effectiveName = (profileName || user?.displayName || 'Aarohi Sharma').trim();
+  const effectiveAvatar = profileAvatar || user?.photoURL || DEFAULT_AVATAR;
+  const effectiveMeeiId =
+    meeiPublicId || (user?.uid ? getMeeiPublicId(user.uid) : '8849201');
+  const hostProfile: StudioPersonProfile = useMemo(
+    () => ({
+      id: 'host-main',
+      uid: user?.uid || `host_${effectiveMeeiId}`,
+      name: effectiveName,
+      userId: effectiveMeeiId,
+      idLevel: 'Lv. 34',
+      avatar: effectiveAvatar,
+      admin: true,
+    }),
+    [user?.uid, effectiveMeeiId, effectiveName, effectiveAvatar]
   );
 
-  const isViewerMode = Boolean(
-    watchingRoom && watchingRoom.hostUid !== effectiveUid
+  // Core Screen & Mode State
+  const [currentMode, setCurrentMode] = useState<StudioModeLabel>(() =>
+    mapInitialScreenToMode(initialScreen, watchingRoom)
   );
-
-  const [screen, setScreen] = useState<StudioScreenId>(
-    watchingRoom ? 'creator_live' : initialScreen
-  );
+  const [isLiveRunning, setIsLiveRunning] = useState<boolean>(Boolean(watchingRoom));
   const [activeRoom, setActiveRoom] = useState<LiveRoomRecord | null>(watchingRoom);
+  const [roomTopic, setRoomTopic] = useState<string>(
+    watchingRoom?.title || 'MEEi Editorial Live Session'
+  );
+  const [roomPasscode, setRoomPasscode] = useState<string>('MEEI-888');
+  const [liveStartedAt, setLiveStartedAt] = useState<number>(Date.now());
+  const [startingLive, setStartingLive] = useState(false);
 
-  // Live hardware camera stream (auto-attempts HD webcam for creators, graceful Espresso fallback)
-  const [useRealCamera, setUseRealCamera] = useState(!watchingRoom);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  // 18+ Age Quick Gate input (preserved from old Creator Studio)
+  const [ageGateInput, setAgeGateInput] = useState('21');
+
+  // Hardware Camera, Steady Lock & Canvas Engine
+  const preVideoRef = useRef<HTMLVideoElement | null>(null);
+  const soloVideoRef = useRef<HTMLVideoElement | null>(null);
+  const pkHostVideoRef = useRef<HTMLVideoElement | null>(null);
+  const preCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const soloCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
+  const cameraReqSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+  const videoDevicesRef = useRef<MediaDeviceInfo[]>([]);
+  const activeDeviceIdRef = useRef<string | null>(null);
+  const studioFeedImgRef = useRef<HTMLImageElement | null>(null);
+  const studioFeedLoadedRef = useRef(false);
 
-  // Pre-Live Setup state
-  const [liveTitle, setLiveTitle] = useState(
-    watchingRoom?.title || `${effectiveName}'s Gold Lounge`
+  const [usingHardwareCamera, setUsingHardwareCamera] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraStatusMsg, setCameraStatusMsg] = useState(
+    'Studio HD Feed active • Tap Enable / Retry Camera for hardware lens'
   );
-  const [liveCategory, setLiveCategory] = useState(watchingRoom?.category || 'Music');
-  const [cameraFacing, setCameraFacing] = useState<'Front' | 'Back'>('Front');
-  const [cameraOn, setCameraOn] = useState(watchingRoom ? watchingRoom.cameraOn : true);
-  const [micOn, setMicOn] = useState(watchingRoom ? watchingRoom.micOn : true);
-  const [beautyGlow, setBeautyGlow] = useState(true);
-  const [mirrorFrontCam, setMirrorFrontCam] = useState(true);
-  const [hdStream, setHdStream] = useState(true);
-  const [selectedFilterId, setSelectedFilterId] = useState(
-    watchingRoom?.filterId || 'auto_beauty'
-  );
-  const [hasUserPickedFilter, setHasUserPickedFilter] = useState(false);
-  const [skinSmooth, setSkinSmooth] = useState(62);
-  const [faceBrightness, setFaceBrightness] = useState(106);
-  const [warmth, setWarmth] = useState(12);
-  const [contrast, setContrast] = useState(104);
-  const [faceRingLight, setFaceRingLight] = useState(true);
-  const [showBeautyTray, setShowBeautyTray] = useState(false);
+  const [micActive, setMicActive] = useState(true);
+  const [facingModePref, setFacingModePref] = useState<'user' | 'environment'>('user');
+  const [stabilizerLocked, setStabilizerLocked] = useState(true);
+  const [hdProfile, setHdProfile] = useState<'1080p' | '720p'>('1080p');
+  const [fallbackPhotoIdx, setFallbackPhotoIdx] = useState(0);
 
-  // Full-Screen Live state
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [totalViewers, setTotalViewers] = useState(watchingRoom?.viewerCount || 788);
-  const [roomNotice] = useState(`Welcome to ${effectiveName}'s Gold Lounge!`);
-  const [messageInput, setMessageInput] = useState('');
-  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
-  const [activeEmojiTab, setActiveEmojiTab] = useState<string>('Popular');
-  const [guestLayout, setGuestLayout] = useState<'Picture-in-Picture' | 'Split Grid'>(
-    'Picture-in-Picture'
+  // 8-Preset Filters Kit + 6 Fine-Tune Sliders
+  const [activePresetId, setActivePresetId] = useState<string>('studio-raw');
+  const [filterKit, setFilterKit] = useState<FilterKitPreset>(FILTER_KIT_PRESETS[0]);
+
+  // Multi-PK State: 4 Hosts (2v2) or 6 Hosts (3v3) + Timer (3/5/10/15m)
+  const [pkHostCount, setPkHostCount] = useState<MultiPkHostCount>(6);
+  const [pkMinutes, setPkMinutes] = useState<PkDurationOption>(5);
+  const [pkSecondsLeft, setPkSecondsLeft] = useState<number>(5 * 60);
+  const [pkRunning, setPkRunning] = useState<boolean>(false);
+  const [pkParticipants, setPkParticipants] = useState<PkParticipant[]>(() => {
+    const watchingMulti = watchingRoom?.mode === 'multi_pk';
+    return [
+      {
+        id: 'pk-l1',
+        uid: user?.uid || 'pk_left_cap',
+        side: 'left',
+        isCaptain: true,
+        slotLabel: 'Captain 1',
+        name: effectiveName,
+        userId: effectiveMeeiId,
+        idLevel: 'Lv. 34',
+        streak: 2,
+        score: 0,
+        muted: false,
+        joined: true,
+        photo: effectiveAvatar,
+        avatar: effectiveAvatar,
+      },
+      {
+        id: 'pk-r1',
+        uid: 'pk_chizylyn_7719042',
+        side: 'right',
+        isCaptain: true,
+        slotLabel: 'Captain 2',
+        name: 'Chizylyn ★',
+        userId: '7719042',
+        idLevel: 'Lv. 29',
+        score: 0,
+        muted: false,
+        joined: watchingMulti,
+        photo:
+          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=640&q=85',
+        avatar:
+          'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+      },
+      {
+        id: 'pk-l2',
+        uid: 'pk_ella_6523198',
+        side: 'left',
+        slotLabel: 'L-Sub 1',
+        name: 'Ella Ch...',
+        userId: '6523198',
+        idLevel: 'Lv. 23',
+        score: 0,
+        muted: false,
+        joined: watchingMulti,
+        photo:
+          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=640&q=85',
+        avatar:
+          'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80',
+      },
+      {
+        id: 'pk-l3',
+        uid: 'pk_omalich_5938427',
+        side: 'left',
+        slotLabel: 'L-Sub 2',
+        name: 'OMALICH...',
+        userId: '5938427',
+        idLevel: 'Lv. 25',
+        score: 0,
+        muted: true,
+        joined: watchingMulti,
+        photo:
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=640&q=85',
+        avatar:
+          'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=240&q=80',
+      },
+      {
+        id: 'pk-r2',
+        uid: 'pk_mama_5991204',
+        side: 'right',
+        slotLabel: 'R-Sub 1',
+        name: 'Mama...',
+        userId: '5991204',
+        idLevel: 'Lv. 28',
+        score: 0,
+        muted: false,
+        joined: watchingMulti,
+        photo:
+          'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=640&q=85',
+        avatar:
+          'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=240&q=80',
+      },
+      {
+        id: 'pk-r3',
+        uid: 'pk_myw_5841920',
+        side: 'right',
+        slotLabel: 'R-Sub 2',
+        name: 'My w...',
+        userId: '5841920',
+        idLevel: 'Lv. 24',
+        score: 0,
+        muted: false,
+        joined: watchingMulti,
+        photo:
+          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=640&q=85',
+        avatar:
+          'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=240&q=80',
+      },
+    ];
+  });
+
+  // Audio & Private Room Seats (strictly 6, 9, 12 seats)
+  const [seatTotal, setSeatTotal] = useState<SeatCountOption>(6);
+  const [seatSlots, setSeatSlots] = useState<RoomSeatSlot[]>(() => makeInitialSeats());
+  const [selectedSeatIdx, setSelectedSeatIdx] = useState<number | null>(null);
+
+  // Solo Guest Overlay
+  const [guestInSolo, setGuestInSolo] = useState(false);
+
+  // Viewers, Comments, Modals, Moderation
+  const [viewersTotal, setViewersTotal] = useState<number>(
+    watchingRoom?.viewerCount || 1284
   );
-  const [guestRequests, setGuestRequests] = useState([
-    { id: 'gr1', name: 'Tanya Kapoor', publicId: 'MEEI-741022' },
-    { id: 'gr2', name: 'Harsh Vardhan', publicId: 'MEEI-741889' },
-  ]);
-  const [activeGuests, setActiveGuests] = useState<{ id: string; name: string; publicId: string }[]>(
-    []
+  const [allViewers, setAllViewers] = useState<StudioPersonProfile[]>(INITIAL_VIEWERS);
+  const [rotatingIdx, setRotatingIdx] = useState(3);
+  const [rotatingViewers, setRotatingViewers] = useState<StudioPersonProfile[]>(
+    INITIAL_VIEWERS.slice(0, 3)
   );
-  const [viewers, setViewers] = useState<ViewerItem[]>([
-    { name: 'Rohan_99', publicId: 'MEEI-882910', kind: 'REAL_USER', muted: false, isAdmin: false },
-    { name: 'MeeraMusic', publicId: 'MEEI-449102', kind: 'REAL_USER', muted: false, isAdmin: true },
-    { name: 'Karan_Delhi', publicId: 'MEEI-850114', kind: 'REAL_USER', muted: false, isAdmin: false },
-    { name: 'Neha_Vibes', publicId: 'MEEI-671209', kind: 'REAL_USER', muted: false, isAdmin: false },
-    { name: 'BOT-SYS-01', publicId: 'BOT-SYS-01', kind: 'BOT_SYS', muted: false, isAdmin: false },
-    { name: 'BOT-SYS-02', publicId: 'BOT-SYS-02', kind: 'BOT_SYS', muted: false, isAdmin: false },
-  ]);
-  const [localMessages, setLocalMessages] = useState<LocalLiveChatItem[]>([
+  const [chatItems, setChatItems] = useState<Array<{ id: string; user: StudioPersonProfile; text: string }>>([
     {
-      id: 'm1',
-      user: 'Rohan_99',
-      publicId: 'MEEI-882910',
-      kind: 'REAL_USER',
-      text: 'Full-screen live stream looks super crisp! 🔥',
+      id: 'chat_1',
+      user: INITIAL_VIEWERS[0],
+      text: 'Upright 0° camera & 8-Preset Filters Kit look crisp!',
     },
     {
-      id: 'm2',
-      user: 'MeeraMusic',
-      publicId: 'MEEI-449102',
-      kind: 'REAL_USER',
-      text: 'Golden Hour tone feels super warm tonight 🎶',
-    },
-    {
-      id: 'm3',
-      user: 'BOT-SYS-01',
-      publicId: 'BOT-SYS-01',
-      kind: 'BOT_SYS',
-      text: 'System Notice: Enjoy the live stream & keep chat kind.',
+      id: 'chat_2',
+      user: INITIAL_VIEWERS[1],
+      text: 'Tap any name for Profile & Manage ✨',
     },
   ]);
+  const [liveMessages, setLiveMessages] = useState<LiveRoomMessageRecord[]>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [bigBursts, setBigBursts] = useState<Array<{ id: number; glyph: string }>>([]);
 
-  // Firestore synced live rooms, messages, requests, directory, and PK invites
-  const [remoteLiveRooms, setRemoteLiveRooms] = useState<LiveRoomRecord[]>([]);
-  const [remoteMessages, setRemoteMessages] = useState<LiveRoomMessageRecord[]>([]);
-  const [remoteRequests, setRemoteRequests] = useState<LiveRoomJoinRequestRecord[]>([]);
-  const [directoryUsers, setDirectoryUsers] = useState<ChatDirectoryUserRecord[]>([]);
+  // Drawers & Sheets
+  const [threeLinesOpen, setThreeLinesOpen] = useState(false);
+  const [viewersModalOpen, setViewersModalOpen] = useState(false);
+  const [shareSheetOpen, setShareSheetOpen] = useState(false);
+  const [inviteFriends, setInviteFriends] = useState(INITIAL_INVITE_FRIENDS);
+  const [inspectedUser, setInspectedUser] = useState<StudioPersonProfile | null>(null);
+  const [manageModOpen, setManageModOpen] = useState(false);
+  const [directMsgInput, setDirectMsgInput] = useState('');
+  const [summaryModalOpen, setSummaryModalOpen] = useState(false);
+
+  // 1V1 PK & Multi-PK Connect State + Real-time Request -> Accept Flow
+  const [pkConnectOpen, setPkConnectOpen] = useState(false);
+  const [pkConnectTab, setPkConnectTab] = useState<'1v1' | 'multi'>(() =>
+    initialScreen === 'pk_1v1' || initialScreen === 'punishment_pk' ? '1v1' : 'multi'
+  );
+  const [pk1v1Variant, setPk1v1Variant] = useState<'normal_1v1' | 'official_1v1' | 'punishment_pk'>(
+    initialScreen === 'punishment_pk' ? 'punishment_pk' : 'normal_1v1'
+  );
+  const [pkTargetInput, setPkTargetInput] = useState('');
+  const [pkTargetNameInput, setPkTargetNameInput] = useState('');
   const [pkInvites, setPkInvites] = useState<PkInviteRecord[]>([]);
+  const [sendingPkInvite, setSendingPkInvite] = useState(false);
+  const [activePkInviteId, setActivePkInviteId] = useState<string | null>(null);
+  const [outgoingWaitingPk, setOutgoingWaitingPk] = useState<OutgoingWaitingPk | null>(null);
+  const [targetMultiSlotId, setTargetMultiSlotId] = useState<string | undefined>(undefined);
+  const [waitingTickNow, setWaitingTickNow] = useState<number>(Date.now());
+  const handledPkInviteStatusRef = useRef<Record<string, string>>({});
+  const simPkAcceptTimerRef = useRef<number | null>(null);
 
-  // 1V1 PK state
-  const [receiveNormalPk, setReceiveNormalPk] = useState(true);
-  const [receiveOfficialPk, setReceiveOfficialPk] = useState(true);
-  const [pkTab, setPkTab] = useState<'normal' | 'official'>('normal');
-  const [normalDuration, setNormalDuration] = useState<5 | 10 | 15>(5);
-  const [sentNormalTargetId, setSentNormalTargetId] = useState<string | null>(null);
-  const [normalExpirySec, setNormalExpirySec] = useState(0);
-  const [sampleIncomingStatus, setSampleIncomingStatus] = useState<'pending' | 'accepted' | 'declined'>(
-    'pending'
-  );
-  const [selectedCountry, setSelectedCountry] = useState('AE');
-  const [selectedOfficialHostId, setSelectedOfficialHostId] = useState('oh_ae1');
-  const [officialDate, setOfficialDate] = useState('2026-12-09');
-  const [officialTime, setOfficialTime] = useState('21:00');
-  const [officialDuration, setOfficialDuration] = useState<10 | 15 | 20>(15);
-  const [officialSent, setOfficialSent] = useState(false);
-  const [officialExpirySec, setOfficialExpirySec] = useState(0);
+  // Connected Admin Gift Box & Diamond Store (+18% GST)
+  const [giftBoxOpen, setGiftBoxOpen] = useState(false);
+  const [diamondShopOpen, setDiamondShopOpen] = useState(false);
+  const [sendingGift, setSendingGift] = useState(false);
+  const [localCoinBalance, setLocalCoinBalance] = useState(2500);
+  const [roomGiftEvents, setRoomGiftEvents] = useState<RoomGiftEventRecord[]>([]);
+  const [localGiftEvents, setLocalGiftEvents] = useState<RoomGiftEventRecord[]>([]);
 
-  // Active 1V1 / Punishment PK battle overlay inside Creator Live
-  const [activePkBattle, setActivePkBattle] = useState<ActivePkBattleState | null>(null);
-
-  // Multi PK state
-  const [multiSlotLimit, setMultiSlotLimit] = useState<2 | 4 | 6>(4);
-  const [multiArrangement, setMultiArrangement] = useState<
-    'Team A vs Team B' | 'Solo Free-For-All'
-  >('Team A vs Team B');
-  const [multiBattleRunning, setMultiBattleRunning] = useState(false);
-  const [multiTimerSec, setMultiTimerSec] = useState(300);
-  const [multiShowResult, setMultiShowResult] = useState(false);
-  const [multiParticipants, setMultiParticipants] = useState<LocalMultiPkParticipant[]>([
-    {
-      id: 'mp1',
-      name: `${effectiveName} (Host)`,
-      publicId: effectivePublicId,
-      team: 'Team A',
-      status: 'accepted',
-      mic: true,
-      score: 8900,
-    },
-    {
-      id: 'mp2',
-      name: 'Zara Beats',
-      publicId: 'MEEI-492011',
-      team: 'Team A',
-      status: 'accepted',
-      mic: true,
-      score: 5900,
-    },
-    {
-      id: 'mp3',
-      name: 'Kabir Acoustic',
-      publicId: 'MEEI-773104',
-      team: 'Team B',
-      status: 'accepted',
-      mic: true,
-      score: 7400,
-    },
-    {
-      id: 'mp4',
-      name: 'Elena Vibe',
-      publicId: 'MEEI-610298',
-      team: 'Team B',
-      status: 'invited',
-      mic: false,
-      score: 5800,
-    },
+  // Follow state synced with App followedUids
+  const [localFollowedUids, setLocalFollowedUids] = useState<string[]>([
+    'viewer_meera_3184922',
+    'pk_ella_6523198',
   ]);
+  const isUidFollowed = (uid: string) =>
+    followedUids.includes(uid) || localFollowedUids.includes(uid);
 
-  // Punishment PK state
-  const [punishOpponentId, setPunishOpponentId] = useState('c1');
-  const [punishTimingMin, setPunishTimingMin] = useState<3 | 5 | 10>(5);
-  const [punishPresetId, setPunishPresetId] = useState('preset_a');
-  const [punishCustomNote, setPunishCustomNote] = useState(
-    'Winner picks a fun acoustic song or tongue-twister challenge!'
-  );
-  const [punishShowResult, setPunishShowResult] = useState(false);
-
-  // Audio Room state (Audio-Only)
-  const [audioTitle] = useState(`${effectiveName}'s Late Night Audio Lounge`);
-  const [audioHostMuted, setAudioHostMuted] = useState(false);
-  const [audioCommentInput, setAudioCommentInput] = useState('');
-  const [audioEmojiOpen, setAudioEmojiOpen] = useState(false);
-  const [audioSeats, setAudioSeats] = useState([
-    {
-      seatNo: 1,
-      name: `${effectiveName} (Host)` as string | null,
-      publicId: effectivePublicId as string | null,
-      muted: false,
-      isHost: true,
-    },
-    { seatNo: 2, name: 'Nikhil Rao', publicId: 'MEEI-204811', muted: false, isHost: false },
-    { seatNo: 3, name: 'Sana Khan', publicId: 'MEEI-309122', muted: true, isHost: false },
-    { seatNo: 4, name: null, publicId: null, muted: false, isHost: false },
-    { seatNo: 5, name: null, publicId: null, muted: false, isHost: false },
-    { seatNo: 6, name: null, publicId: null, muted: false, isHost: false },
-  ]);
-  const [audioSeatRequests, setAudioSeatRequests] = useState([
-    { id: 'sr1', name: 'Aryan Verma', publicId: 'MEEI-881203' },
-    { id: 'sr2', name: 'Priya Nair', publicId: 'MEEI-881904' },
-  ]);
-  const [audioComments, setAudioComments] = useState([
-    {
-      id: 'ac1',
-      user: 'Nikhil Rao',
-      publicId: 'MEEI-204811',
-      text: 'Audio-only room sound is super clean! 🎙️',
-    },
-    {
-      id: 'ac2',
-      user: 'Sana Khan',
-      publicId: 'MEEI-309122',
-      text: 'Love this Espresso & Gold stage ✨',
-    },
-  ]);
-
-  // Private Audio Room state (Manual 5-digit numeric code, strictly audio-only)
-  const [privateDigits, setPrivateDigits] = useState(['', '', '', '', '']);
-  const privateDigitRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const [privateOpen, setPrivateOpen] = useState(false);
-  const [privateLocked, setPrivateLocked] = useState(false);
-  const [privateExpired, setPrivateExpired] = useState(false);
-  const [privateCapacity, setPrivateCapacity] = useState<4 | 8 | 12>(4);
-  const [privateFriendCode, setPrivateFriendCode] = useState('');
-  const [privateWrongAttempts, setPrivateWrongAttempts] = useState(0);
-  const [privateCooldownSec, setPrivateCooldownSec] = useState(0);
-  const [privateJoinRequests, setPrivateJoinRequests] = useState([
-    { id: 'jr1', name: 'Devansh Gill', publicId: 'MEEI-662109' },
-  ]);
-  const [privateCommentInput, setPrivateCommentInput] = useState('');
-  const [privateEmojiOpen, setPrivateEmojiOpen] = useState(false);
-  const [privateComments, setPrivateComments] = useState([
-    {
-      id: 'pc1',
-      user: 'Riya Sharma',
-      publicId: 'MEEI-441092',
-      text: 'Private room code check & seat approval active!',
-    },
-  ]);
-
-  // Modal / Drawer / Confirm Dialog state
-  const [activeSheet, setActiveSheet] = useState<
-    | { type: 'none' }
-    | { type: 'preLiveSettings' }
-    | { type: 'viewerBreakdown'; tab: 'All' | 'Real Users' | 'System Bots' }
-    | { type: 'viewerProfile'; viewer: ViewerItem; showManage: boolean }
-    | { type: 'threeLineMenu' }
-    | { type: 'guestLive' }
-    | { type: 'pkMenu' }
-    | { type: 'gifts'; tab: 'free' | 'paid'; contextLabel: string }
-    | { type: 'audioRequests' }
-    | { type: 'privateRequests' }
-  >({ type: 'none' });
-
-  const [confirmState, setConfirmState] = useState<{
-    title: string;
-    message: string;
-    confirmText: string;
-    danger?: boolean;
-    onConfirm: () => void;
-  } | null>(null);
-  const [dismissedWarningTs, setDismissedWarningTs] = useState<string>('');
-
-  const activeHostWarning = useMemo(() => {
-    const ids = new Set([
-      effectiveUid.toUpperCase(),
-      effectivePublicId.toUpperCase(),
-      'IN-MEEI01',
-    ]);
-    const match = saModerations.find(
-      (m) => m.warningText && ids.has(m.targetId.toUpperCase())
+  const handleFollowToggle = (targetUid: string, targetName: string) => {
+    const next = !isUidFollowed(targetUid);
+    setLocalFollowedUids((prev) =>
+      next ? Array.from(new Set([...prev, targetUid])) : prev.filter((id) => id !== targetUid)
     );
-    if (!match || !match.warningText) return null;
-    if (dismissedWarningTs === `${match.targetId}:${match.warningText}`) return null;
-    return match;
-  }, [saModerations, effectiveUid, effectivePublicId, dismissedWarningTs]);
-
-  const mergedFreeGifts = useMemo(() => {
-    const extraFree = sharedGifts
-      .filter((g) => g.enabled !== false && (g.price === 0 || g.category === 'Free'))
-      .map((g) => ({
-        id: g.giftId,
-        icon: g.emoji || '🎁',
-        name: g.name,
-        label: 'FREE',
-        points: 50,
-      }));
-    return [...extraFree, ...FREE_GIFTS];
-  }, [sharedGifts]);
-
-  const mergedPaidGifts = useMemo(() => {
-    const extraPaid = sharedGifts
-      .filter((g) => g.enabled !== false && g.price > 0 && g.category !== 'Free')
-      .map((g) => ({
-        id: g.giftId,
-        icon: g.emoji || '💎',
-        name: g.name,
-        label: `${g.price.toLocaleString()} Coins`,
-        points: g.price,
-      }));
-    return [...extraPaid, ...PAID_GIFTS];
-  }, [sharedGifts]);
-
-  const activeFilter =
-    CAMERA_FILTERS.find((f) => f.id === selectedFilterId) || CAMERA_FILTERS[0];
-
-  const applyFilterPreset = (preset: CameraFilterPreset, markPicked = true) => {
-    setSelectedFilterId(preset.id);
-    setSkinSmooth(preset.defaultSmooth);
-    setFaceBrightness(preset.defaultBright);
-    setWarmth(preset.defaultWarmth);
-    setContrast(preset.defaultContrast);
-    if (preset.id === 'natural') {
-      setBeautyGlow(false);
-    } else {
-      setBeautyGlow(true);
-    }
-    if (markPicked) setHasUserPickedFilter(true);
+    onToggleFollow?.(targetUid, next);
+    onShowToast(next ? `Following ${targetName}` : `Unfollowed ${targetName}`);
   };
 
-  // Subscribe to real Firestore liveRooms, chatDirectory, and pkInvites (strictly 18+ gated)
+  // SA Moderation check for creator
+  const activeSaBlock = useMemo(
+    () =>
+      saModerations.find(
+        (m) =>
+          m.banStatus !== 'ACTIVE' &&
+          (m.targetId === effectiveMeeiId || (user?.uid && m.targetId === user.uid))
+      ) || null,
+    [saModerations, effectiveMeeiId, user?.uid]
+  );
+
+  // Studio Room ID & Subscriptions
+  const currentRoomId = activeRoom?.roomId || watchingRoom?.roomId || 'creator_studio_live';
+
   useEffect(() => {
-    if (!user || !canAccessLive18Plus) {
-      setRemoteLiveRooms([]);
-      setPkInvites([]);
-      return;
-    }
-    const unsubRooms = subscribeToPublicLiveRooms(
-      (rooms) => setRemoteLiveRooms(rooms),
+    if (!activeRoom?.roomId && !watchingRoom?.roomId) return;
+    const rid = activeRoom?.roomId || watchingRoom?.roomId;
+    if (!rid) return;
+    const unsub = subscribeToLiveRoomMessages(
+      rid,
+      (msgs) => setLiveMessages(msgs),
       () => {}
     );
-    const unsubDir = subscribeToChatDirectory(
-      (users) => setDirectoryUsers(users),
+    return () => unsub();
+  }, [activeRoom?.roomId, watchingRoom?.roomId]);
+
+  useEffect(() => {
+    const unsub = subscribeToRoomGiftEvents(
+      currentRoomId,
+      (events) => setRoomGiftEvents(events),
       () => {}
     );
-    const unsubPk = subscribeToUserPkInvites(
+    return () => unsub();
+  }, [currentRoomId]);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    const unsub = subscribeToUserPkInvites(
       user.uid,
       (invites) => setPkInvites(invites),
       () => {}
     );
-    return () => {
-      unsubRooms();
-      unsubDir();
-      unsubPk();
-    };
-  }, [user, canAccessLive18Plus]);
+    return () => unsub();
+  }, [user?.uid]);
 
-  // Subscribe to activeRoom messages and join requests when live
-  useEffect(() => {
-    if (!activeRoom || !user) return;
-    const unsubMsgs = subscribeToLiveRoomMessages(
-      activeRoom.roomId,
-      (msgs) => setRemoteMessages(msgs),
-      () => {}
-    );
-    const unsubReqs = subscribeToLiveRoomJoinRequests(
-      activeRoom.roomId,
-      (reqs) => setRemoteRequests(reqs),
-      () => {}
-    );
-    return () => {
-      unsubMsgs();
-      unsubReqs();
-    };
-  }, [activeRoom, user]);
+  const combinedGiftEvents = useMemo(
+    () => [...roomGiftEvents, ...localGiftEvents],
+    [roomGiftEvents, localGiftEvents]
+  );
 
-  // Sync accepted Firestore PK invites automatically into activePkBattle
-  useEffect(() => {
-    if (!user) return;
-    const accepted = pkInvites.find((inv) => inv.status === 'accepted');
-    if (accepted) {
-      const iAmChallenger = accepted.fromUid === user.uid;
-      const myScore = iAmChallenger ? accepted.fromScore : accepted.toScore;
-      const oppScore = iAmChallenger ? accepted.toScore : accepted.fromScore;
-      const oppName = iAmChallenger ? accepted.toName : accepted.fromName;
-      const oppPublicId = iAmChallenger ? accepted.toPublicId : accepted.fromPublicId;
-      const remSec = Math.max(0, Math.floor((accepted.expiresAtMs - Date.now()) / 1000));
-      setActivePkBattle({
-        inviteId: accepted.inviteId,
-        isReal: true,
-        opponentName: oppName,
-        opponentPublicId: oppPublicId,
-        modeLabel:
-          accepted.pkMode === 'official_1v1'
-            ? 'Official 1V1 PK'
-            : accepted.pkMode === 'punishment_pk'
-            ? 'Punishment PK'
-            : '1V1 PK',
-        myScore,
-        opponentScore: oppScore,
-        remainingSec: remSec,
-        punishmentRule: accepted.punishmentRule,
-        ended: remSec <= 0,
-      });
-    }
-  }, [pkInvites, user]);
+  const effectiveDiamonds = userWallet ? userWallet.diamondBalance : localCoinBalance;
+  const activeStreamTicker = streamPopupMarquee || saMarquee;
 
-  // Timers for 1V1 expiry, Active PK Battle countdown, Multi PK, and Private cooldown
-  useEffect(() => {
-    const id = setInterval(() => {
-      setNormalExpirySec((prev) => {
-        if (prev === 1) setSentNormalTargetId(null);
-        return prev > 0 ? prev - 1 : 0;
-      });
-      setOfficialExpirySec((prev) => {
-        if (prev === 1) setOfficialSent(false);
-        return prev > 0 ? prev - 1 : 0;
-      });
-      setPrivateCooldownSec((prev) => {
-        if (prev === 1) setPrivateWrongAttempts(0);
-        return prev > 0 ? prev - 1 : 0;
-      });
-      if (multiBattleRunning) {
-        setMultiTimerSec((prev) => {
-          if (prev <= 1) {
-            setMultiBattleRunning(false);
-            setMultiShowResult(true);
-            return 0;
-          }
-          return prev - 1;
-        });
-      }
-      setActivePkBattle((prev) => {
-        if (!prev || prev.ended) return prev;
-        if (prev.remainingSec <= 1) {
-          return { ...prev, remainingSec: 0, ended: true };
+  const pendingIncomingPk = useMemo(
+    () =>
+      pkInvites.find((inv) => {
+        if (!user?.uid) return false;
+        if (inv.toUid !== user.uid || inv.status !== 'pending') return false;
+        if (
+          userPrivacy?.doNotAcceptStrangerPkInvites &&
+          !followedUids.includes(inv.fromUid)
+        ) {
+          return false;
         }
-        return { ...prev, remainingSec: prev.remainingSec - 1 };
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [multiBattleRunning]);
+        return true;
+      }) || null,
+    [pkInvites, user?.uid, userPrivacy?.doNotAcceptStrangerPkInvites, followedUids]
+  );
 
-  // High-quality HD camera lifecycle (1080p ideal with graceful fallback to Espresso Studio stage)
-  useEffect(() => {
-    let active = true;
-    const stopTracks = () => {
-      if (mediaStreamRef.current) {
-        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-        mediaStreamRef.current = null;
-      }
-    };
+  const pkCandidates = useMemo(() => {
+    const liveOnes = publicLiveRooms
+      .filter((r) => r.status === 'live' && r.hostUid !== user?.uid)
+      .map((r) => ({
+        uid: r.hostUid,
+        name: r.hostName,
+        publicId: r.hostPublicId || getMeeiPublicId(r.hostUid),
+        avatar: r.hostAvatar || DEFAULT_AVATAR,
+        isLiveNow: true,
+        isRealRoom: true,
+        roomTitle: r.title,
+      }));
+    const curated = [
+      {
+        uid: 'pk_chizylyn_7719042',
+        name: 'Chizylyn ★',
+        publicId: '7719042',
+        avatar:
+          'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=400&q=80',
+        isLiveNow: true,
+        isRealRoom: false,
+        roomTitle: 'Live 1V1 & Multi-PK Host',
+      },
+      ...INITIAL_VIEWERS.slice(0, 3).map((v) => ({
+        uid: v.uid,
+        name: v.name,
+        publicId: v.userId,
+        avatar: v.avatar,
+        isLiveNow: true,
+        isRealRoom: false,
+        roomTitle: 'Live Now on MEEi',
+      })),
+      ...INITIAL_INVITE_FRIENDS.map((f) => ({
+        uid: f.uid,
+        name: f.name,
+        publicId: f.userId,
+        avatar: f.avatar,
+        isLiveNow: true,
+        isRealRoom: false,
+        roomTitle: 'Live Stream Open for PK',
+      })),
+    ];
+    const seen = new Set<string>();
+    return [...liveOnes, ...curated].filter((c) => {
+      if (seen.has(c.uid)) return false;
+      seen.add(c.uid);
+      return true;
+    });
+  }, [publicLiveRooms, user?.uid]);
 
-    if (!useRealCamera || !cameraOn || (screen !== 'live_setup' && screen !== 'creator_live')) {
-      stopTracks();
-      return;
-    }
+  const normalizePkDuration = (mins?: number): PkDurationOption => {
+    if (mins === 3 || mins === 5 || mins === 10 || mins === 15) return mins;
+    return 5;
+  };
 
-    const facingValue = cameraFacing === 'Front' ? 'user' : 'environment';
-    const attachStream = (stream: MediaStream) => {
-      if (!active) {
-        stream.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      mediaStreamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play().catch(() => {});
-      }
-    };
-
-    if (typeof navigator !== 'undefined' && navigator.mediaDevices?.getUserMedia) {
-      navigator.mediaDevices
-        .getUserMedia({
-          video: {
-            facingMode: facingValue,
-            width: hdStream ? { ideal: 1920, min: 1280 } : { ideal: 1280, min: 640 },
-            height: hdStream ? { ideal: 1080, min: 720 } : { ideal: 720, min: 480 },
-            frameRate: { ideal: 30, min: 24 },
-          },
-          audio: false,
-        })
-        .then(attachStream)
-        .catch(() => {
-          navigator.mediaDevices
-            .getUserMedia({ video: { facingMode: facingValue }, audio: false })
-            .then(attachStream)
-            .catch(() => {
-              if (active) {
-                setUseRealCamera(false);
-              }
-            });
-        });
-    } else {
-      setUseRealCamera(false);
-    }
-
-    return () => {
-      active = false;
-      stopTracks();
-    };
-  }, [useRealCamera, cameraOn, cameraFacing, hdStream, screen]);
-
-  const stopLiveIfHosting = async () => {
-    if (activeRoom && activeRoom.hostUid === effectiveUid && activeRoom.status === 'live') {
-      const rid = activeRoom.roomId;
-      setActiveRoom(null);
-      if (user) {
-        await updateLiveRoomSession(rid, { status: 'ended' }).catch(() => {});
-      }
-      onLiveEnded?.(rid);
+  const clearPendingSimAcceptTimer = () => {
+    if (simPkAcceptTimerRef.current !== null) {
+      window.clearTimeout(simPkAcceptTimerRef.current);
+      simPkAcceptTimerRef.current = null;
     }
   };
 
-  const handleGoLive = async (targetMode: CreatorStudioMode = 'live') => {
-    // If creator didn't pick a custom filter, auto-enable best default Beauty Studio filter for creator only
-    let resolvedFilterId = selectedFilterId;
-    if (!hasUserPickedFilter) {
-      const autoPreset = CAMERA_FILTERS[0];
-      resolvedFilterId = autoPreset.id;
-      applyFilterPreset(autoPreset, false);
-      setFaceRingLight(true);
+  useEffect(() => {
+    return () => {
+      clearPendingSimAcceptTimer();
+    };
+  }, []);
+
+  const startPkBattleWithHost = (
+    host: {
+      uid: string;
+      name: string;
+      publicId: string;
+      avatar: string;
+    },
+    targetMode: '1v1' | 'multi',
+    durationMin: PkDurationOption,
+    targetSlotId?: string
+  ) => {
+    const isAlreadyInMulti = targetMode === 'multi' && currentMode === 'Multi PK';
+    setPkParticipants((prev) => {
+      if (targetMode === '1v1') {
+        return prev.map((p) => {
+          if (p.id === 'pk-l1') {
+            return { ...p, score: 0, joined: true };
+          }
+          if (p.id === 'pk-r1') {
+            return {
+              ...p,
+              uid: host.uid,
+              name: host.name,
+              userId: host.publicId,
+              photo: host.avatar,
+              avatar: host.avatar,
+              score: 0,
+              joined: true,
+              muted: false,
+            };
+          }
+          return { ...p, score: 0 };
+        });
+      }
+
+      const slotId =
+        targetSlotId ||
+        prev.find((p) => p.id !== 'pk-l1' && !p.joined)?.id ||
+        'pk-r1';
+
+      return prev.map((p) => {
+        if (p.id === 'pk-l1') {
+          return { ...p, score: isAlreadyInMulti ? p.score : 0, joined: true };
+        }
+        if (p.id === slotId) {
+          return {
+            ...p,
+            uid: host.uid,
+            name: host.name,
+            userId: host.publicId,
+            photo: host.avatar,
+            avatar: host.avatar,
+            score: 0,
+            joined: true,
+            muted: false,
+          };
+        }
+        return isAlreadyInMulti ? p : { ...p, joined: false, score: 0 };
+      });
+    });
+
+    const nextModeLabel: StudioModeLabel = targetMode === '1v1' ? '1V1 PK' : 'Multi PK';
+    setCurrentMode(nextModeLabel);
+    setPkMinutes(durationMin);
+    if (!isAlreadyInMulti) {
+      setPkSecondsLeft(durationMin * 60);
+    }
+    setPkRunning(true);
+    setTargetMultiSlotId(undefined);
+    setPkConnectOpen(false);
+
+    if (activeRoom?.roomId && user) {
+      updateLiveRoomSession(activeRoom.roomId, {
+        mode: targetMode === 'multi' ? 'multi_pk' : 'pk_1v1',
+      }).catch(() => {});
+    }
+  };
+
+  const handleCancelOutgoingPk = async (silent = false) => {
+    clearPendingSimAcceptTimer();
+    const pending = outgoingWaitingPk;
+    setOutgoingWaitingPk(null);
+    if (pending?.inviteId) {
+      try {
+        await respondPkInvite({ inviteId: pending.inviteId, status: 'declined' });
+      } catch {
+        // ignore cleanup error
+      }
+    }
+    if (!silent && pending) {
+      onShowToast(`PK request to ${pending.hostName} cancelled`);
+    }
+  };
+
+  const handleSendPkRequest = async (
+    candidate: {
+      uid: string;
+      name: string;
+      publicId: string;
+      avatar: string;
+      isRealRoom?: boolean;
+    },
+    targetMode: '1v1' | 'multi',
+    slotOverride?: string
+  ) => {
+    if (!isLiveRunning) {
+      onShowToast('Pehle Live start karein, phir PK request bhejein');
+      return;
+    }
+    if (outgoingWaitingPk) {
+      onShowToast(`Waiting for ${outgoingWaitingPk.hostName} to accept — cancel first`);
+      return;
+    }
+    if (user?.uid && candidate.uid === user.uid) {
+      onShowToast('Cannot send PK request to yourself');
+      return;
     }
 
-    if (user) {
+    const effectiveSlotId = slotOverride ?? targetMultiSlotId;
+    setSendingPkInvite(true);
+    clearPendingSimAcceptTimer();
+
+    try {
+      let createdInviteId: string | null = null;
+      if (user && candidate.uid) {
+        try {
+          const sent = await sendPkInvite({
+            fromUid: user.uid,
+            fromName: effectiveName,
+            fromAvatar: effectiveAvatar,
+            toUid: candidate.uid,
+            toName: candidate.name,
+            toPublicId: candidate.publicId,
+            pkMode: (targetMode === 'multi' ? 'multi_pk' : pk1v1Variant) as PkInviteMode,
+            durationMin: pkMinutes,
+            expirySec: pkMinutes * 60,
+            countryCode: OWN_COUNTRY_CODE,
+            punishmentRule:
+              targetMode === '1v1' && pk1v1Variant === 'punishment_pk'
+                ? 'Winner picks fun challenge!'
+                : undefined,
+          });
+          createdInviteId = sent.inviteId;
+          handledPkInviteStatusRef.current[sent.inviteId] = 'pending';
+        } catch {
+          // If candidate is simulated or Firestore blocks offline user, proceed with local waiting handshake
+        }
+      }
+
+      const now = Date.now();
+      const waitingState: OutgoingWaitingPk = {
+        inviteId: createdInviteId,
+        hostUid: candidate.uid,
+        hostName: candidate.name,
+        hostPublicId: candidate.publicId,
+        hostAvatar: candidate.avatar,
+        pkMode: targetMode,
+        durationMin: pkMinutes,
+        targetSlotId: effectiveSlotId,
+        isRealRoom: Boolean(candidate.isRealRoom),
+        createdAtMs: now,
+        expiresAtMs: now + 30000,
+      };
+      setOutgoingWaitingPk(waitingState);
+      setWaitingTickNow(now);
+      setPkConnectOpen(false);
+      onShowToast(
+        `PK request sent to ${candidate.name} (${pkMinutes}m) • Waiting for accept...`
+      );
+
+      // For real live hosts (isRealRoom: true), strictly wait for Firestore acceptance from the opponent device.
+      // For curated demo live hosts (isRealRoom: false), simulate opponent acceptance after a brief ringing period.
+      if (!candidate.isRealRoom) {
+        simPkAcceptTimerRef.current = window.setTimeout(() => {
+          simPkAcceptTimerRef.current = null;
+          setOutgoingWaitingPk((curr) => {
+            if (!curr || curr.createdAtMs !== now) return curr;
+            if (curr.inviteId) {
+              handledPkInviteStatusRef.current[curr.inviteId] = 'accepted';
+              setActivePkInviteId(curr.inviteId);
+            }
+            startPkBattleWithHost(
+              {
+                uid: curr.hostUid,
+                name: curr.hostName,
+                publicId: curr.hostPublicId,
+                avatar: curr.hostAvatar,
+              },
+              curr.pkMode,
+              curr.durationMin,
+              curr.targetSlotId
+            );
+            onShowToast(
+              `${curr.hostName} accepted PK! ${
+                curr.pkMode === 'multi' ? 'Multi PK' : '1V1 PK'
+              } (${curr.durationMin}m) started!`
+            );
+            return null;
+          });
+        }, 2600);
+      }
+    } finally {
+      setSendingPkInvite(false);
+    }
+  };
+
+  const handleSendCustomPkInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rawTarget = pkTargetInput.trim();
+    if (!rawTarget) {
+      onShowToast('Enter Creator MEEi ID or UID');
+      return;
+    }
+    const cleanName = pkTargetNameInput.trim() || `Creator ${rawTarget.slice(-6)}`;
+    const normalizedUid = rawTarget.replace(/^MEEI-/i, 'pk_user_');
+    const matchedLive = pkCandidates.find(
+      (c) => c.uid === normalizedUid || c.publicId === rawTarget
+    );
+    await handleSendPkRequest(
+      {
+        uid: matchedLive?.uid || normalizedUid,
+        name: matchedLive?.name || cleanName,
+        publicId: matchedLive?.publicId || rawTarget,
+        avatar: matchedLive?.avatar || INITIAL_VIEWERS[1].avatar,
+        isRealRoom: Boolean(matchedLive?.isRealRoom),
+      },
+      pkConnectTab
+    );
+    setPkTargetInput('');
+    setPkTargetNameInput('');
+  };
+
+  const handleAcceptPkInvite = async (inv: PkInviteRecord) => {
+    const dur = normalizePkDuration(inv.durationMin);
+    const isMulti = inv.pkMode === 'multi_pk';
+    handledPkInviteStatusRef.current[inv.inviteId] = 'accepted';
+    try {
+      await respondPkInvite({
+        inviteId: inv.inviteId,
+        status: 'accepted',
+        durationMin: dur,
+      });
+    } catch {
+      // ignore offline error
+    }
+    setActivePkInviteId(inv.inviteId);
+    setOutgoingWaitingPk(null);
+    startPkBattleWithHost(
+      {
+        uid: inv.fromUid,
+        name: inv.fromName,
+        publicId: inv.fromPublicId || getMeeiPublicId(inv.fromUid),
+        avatar: inv.fromAvatar || DEFAULT_AVATAR,
+      },
+      isMulti ? 'multi' : '1v1',
+      dur
+    );
+    onShowToast(`Accepted ${isMulti ? 'Multi PK' : '1V1 PK'} with ${inv.fromName}!`);
+  };
+
+  const handleDeclinePkInvite = async (inv: PkInviteRecord) => {
+    handledPkInviteStatusRef.current[inv.inviteId] = 'declined';
+    try {
+      await respondPkInvite({ inviteId: inv.inviteId, status: 'declined' });
+      onShowToast(`Declined PK from ${inv.fromName}`);
+    } catch {
+      onShowToast('Unable to decline invite');
+    }
+  };
+
+  const handleEndPkBattle = async () => {
+    clearPendingSimAcceptTimer();
+    setOutgoingWaitingPk(null);
+    if (activePkInviteId) {
+      handledPkInviteStatusRef.current[activePkInviteId] = 'ended';
       try {
+        await respondPkInvite({ inviteId: activePkInviteId, status: 'ended' });
+      } catch {
+        // ignore network error
+      }
+      setActivePkInviteId(null);
+    }
+    setPkRunning(false);
+    setCurrentMode('Live');
+    if (activeRoom?.roomId && user) {
+      updateLiveRoomSession(activeRoom.roomId, { mode: 'live' }).catch(() => {});
+    }
+    onShowToast('PK ended • Back to Solo Live');
+  };
+
+  // Sync outgoing PK request acceptance, decline, and remote PK end in real time
+  useEffect(() => {
+    if (!user?.uid) return;
+    for (const inv of pkInvites) {
+      const prevSeen = handledPkInviteStatusRef.current[inv.inviteId];
+      if (prevSeen === inv.status) continue;
+      handledPkInviteStatusRef.current[inv.inviteId] = inv.status;
+
+      // Outgoing request accepted by the invited live host -> start PK!
+      if (inv.fromUid === user.uid && inv.status === 'accepted') {
+        clearPendingSimAcceptTimer();
+        const isMulti = inv.pkMode === 'multi_pk';
+        const dur = normalizePkDuration(inv.durationMin);
+        const matchingSlot =
+          outgoingWaitingPk?.inviteId === inv.inviteId
+            ? outgoingWaitingPk.targetSlotId
+            : undefined;
+        setOutgoingWaitingPk(null);
+        setActivePkInviteId(inv.inviteId);
+        startPkBattleWithHost(
+          {
+            uid: inv.toUid,
+            name: inv.toName,
+            publicId: inv.toPublicId || getMeeiPublicId(inv.toUid),
+            avatar: INITIAL_VIEWERS[1].avatar,
+          },
+          isMulti ? 'multi' : '1v1',
+          dur,
+          matchingSlot
+        );
+        onShowToast(`${inv.toName} accepted your PK request! Battle started!`);
+      } else if (inv.fromUid === user.uid && inv.status === 'declined') {
+        clearPendingSimAcceptTimer();
+        if (outgoingWaitingPk?.inviteId === inv.inviteId) {
+          setOutgoingWaitingPk(null);
+        }
+        onShowToast(`${inv.toName} declined your PK request`);
+      } else if (inv.inviteId === activePkInviteId && inv.status === 'ended') {
+        setActivePkInviteId(null);
+        setPkRunning(false);
+        setCurrentMode('Live');
+        if (activeRoom?.roomId && user) {
+          updateLiveRoomSession(activeRoom.roomId, { mode: 'live' }).catch(() => {});
+        }
+        onShowToast('Opponent ended PK • Back to Solo Live');
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pkInvites, user?.uid, activePkInviteId]);
+
+  // Waiting-for-accept countdown & 30s timeout
+  useEffect(() => {
+    if (!outgoingWaitingPk) return;
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      setWaitingTickNow(now);
+      if (now >= outgoingWaitingPk.expiresAtMs) {
+        handleCancelOutgoingPk(true);
+        onShowToast(`No response from ${outgoingWaitingPk.hostName} • Request expired`);
+      }
+    }, 500);
+    return () => window.clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [outgoingWaitingPk]);
+
+  // PK Team Totals
+  const visibleLeftHosts = useMemo(
+    () =>
+      pkParticipants
+        .filter((p) => p.side === 'left')
+        .slice(0, currentMode === '1V1 PK' ? 1 : pkHostCount === 4 ? 2 : 3),
+    [pkParticipants, pkHostCount, currentMode]
+  );
+  const visibleRightHosts = useMemo(
+    () =>
+      pkParticipants
+        .filter((p) => p.side === 'right')
+        .slice(0, currentMode === '1V1 PK' ? 1 : pkHostCount === 4 ? 2 : 3),
+    [pkParticipants, pkHostCount, currentMode]
+  );
+
+  const leftScore = useMemo(
+    () => visibleLeftHosts.reduce((sum, p) => sum + p.score, 0),
+    [visibleLeftHosts]
+  );
+  const rightScore = useMemo(
+    () => visibleRightHosts.reduce((sum, p) => sum + p.score, 0),
+    [visibleRightHosts]
+  );
+  const leftSplitPct = useMemo(() => {
+    const total = leftScore + rightScore;
+    if (total <= 0) return 50;
+    return Math.min(88, Math.max(12, Math.round((leftScore / total) * 100)));
+  }, [leftScore, rightScore]);
+
+  // Camera & Canvas Helpers
+  const configureVideoElement = (
+    el: HTMLVideoElement | null,
+    stream: MediaStream | null
+  ) => {
+    if (!el) return;
+    el.muted = true;
+    el.defaultMuted = true;
+    el.playsInline = true;
+    el.setAttribute('playsinline', 'true');
+    el.setAttribute('webkit-playsinline', 'true');
+    if (el.srcObject !== stream) {
+      el.srcObject = stream;
+    }
+    if (stream) {
+      const playSafe = () => {
+        el.play().catch(() => {});
+      };
+      if (el.readyState >= 1) {
+        playSafe();
+      } else {
+        el.onloadedmetadata = playSafe;
+      }
+    }
+  };
+
+  const attachStreamToAllVideos = (stream: MediaStream | null) => {
+    configureVideoElement(preVideoRef.current, stream);
+    configureVideoElement(soloVideoRef.current, stream);
+    configureVideoElement(pkHostVideoRef.current, stream);
+  };
+
+  const stopHardwareCamera = (resetState = true) => {
+    if (mediaStreamRef.current) {
+      try {
+        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      } catch {
+        // ignore track stop failure
+      }
+      mediaStreamRef.current = null;
+    }
+    activeDeviceIdRef.current = null;
+    if (resetState) {
+      setUsingHardwareCamera(false);
+    }
+    attachStreamToAllVideos(null);
+  };
+
+  const ensureStudioImg = (idx: number) => {
+    if (!studioFeedImgRef.current) {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        studioFeedLoadedRef.current = true;
+      };
+      img.onerror = () => {
+        studioFeedLoadedRef.current = false;
+      };
+      studioFeedImgRef.current = img;
+    }
+    const targetSrc = FALLBACK_STAGE_PHOTOS[idx % FALLBACK_STAGE_PHOTOS.length];
+    if (studioFeedImgRef.current.src !== targetSrc) {
+      studioFeedImgRef.current.src = targetSrc;
+    }
+  };
+
+  const startOrRetryHardwareCamera = async (
+    userInitiated = false,
+    overrideFacing?: 'user' | 'environment',
+    explicitDeviceId?: string,
+    overrideHd?: '1080p' | '720p'
+  ) => {
+    const reqId = ++cameraReqSeqRef.current;
+    const targetFacing = overrideFacing ?? facingModePref;
+    const targetHd = overrideHd ?? hdProfile;
+
+    setCameraStarting(true);
+    setCameraStatusMsg(
+      `Starting ${targetFacing === 'user' ? 'Front' : 'Rear'} camera...`
+    );
+
+    const wIdeal = targetHd === '1080p' ? 1920 : 1280;
+    const hIdeal = targetHd === '1080p' ? 1080 : 720;
+
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      if (!isMountedRef.current || reqId !== cameraReqSeqRef.current) return;
+      setCameraStarting(false);
+      setUsingHardwareCamera(false);
+      setCameraStatusMsg('Camera API unavailable • Studio HD Feed active');
+      if (userInitiated) onShowToast('Camera unavailable • Using Studio HD Feed');
+      return;
+    }
+
+    // Release active hardware stream first so Android/iOS can switch lenses cleanly
+    stopHardwareCamera(false);
+
+    const configs: MediaStreamConstraints[] = [];
+    if (explicitDeviceId) {
+      configs.push(
+        {
+          video: {
+            deviceId: { exact: explicitDeviceId },
+            width: { ideal: wIdeal },
+            height: { ideal: hIdeal },
+          },
+          audio: false,
+        },
+        {
+          video: { deviceId: { exact: explicitDeviceId } },
+          audio: false,
+        }
+      );
+    }
+    configs.push(
+      {
+        video: {
+          facingMode: { exact: targetFacing },
+          width: { ideal: wIdeal },
+          height: { ideal: hIdeal },
+        },
+        audio: false,
+      },
+      {
+        video: { facingMode: { exact: targetFacing } },
+        audio: false,
+      },
+      {
+        video: {
+          facingMode: { ideal: targetFacing },
+          width: { ideal: wIdeal },
+          height: { ideal: hIdeal },
+        },
+        audio: false,
+      },
+      {
+        video: { facingMode: targetFacing },
+        audio: false,
+      },
+      {
+        video: true,
+        audio: false,
+      }
+    );
+
+    let lastErrName = '';
+    for (const cfg of configs) {
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia(cfg);
+        if (!isMountedRef.current || reqId !== cameraReqSeqRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        mediaStreamRef.current = stream;
+        const vTrack = stream.getVideoTracks()[0];
+        const settings = vTrack?.getSettings?.();
+        activeDeviceIdRef.current = settings?.deviceId || explicitDeviceId || null;
+
+        // Refresh available video input devices for reliable front/rear flipping
+        if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+          try {
+            const devs = await navigator.mediaDevices.enumerateDevices();
+            videoDevicesRef.current = devs.filter((d) => d.kind === 'videoinput');
+          } catch {
+            // ignore enumerate error
+          }
+        }
+
+        setUsingHardwareCamera(true);
+        setCameraStarting(false);
+        attachStreamToAllVideos(stream);
+        const lensLabel = targetFacing === 'user' ? 'Front' : 'Rear';
+        setCameraStatusMsg(
+          `Hardware Camera Live (${targetHd.toUpperCase()} · ${lensLabel})`
+        );
+        if (userInitiated) {
+          onShowToast(`${lensLabel} Camera active`);
+        }
+        return;
+      } catch (err) {
+        lastErrName = (err as { name?: string })?.name || '';
+        if (lastErrName === 'NotAllowedError' || lastErrName === 'PermissionDeniedError') {
+          break;
+        }
+      }
+    }
+
+    if (!isMountedRef.current || reqId !== cameraReqSeqRef.current) return;
+    setCameraStarting(false);
+    setUsingHardwareCamera(false);
+    const denied = lastErrName === 'NotAllowedError' || lastErrName === 'PermissionDeniedError';
+    setCameraStatusMsg(
+      denied
+        ? 'Camera permission blocked • Allow camera & tap Retry Cam'
+        : 'No hardware camera found • Studio HD Feed active'
+    );
+    if (userInitiated) {
+      onShowToast(
+        denied
+          ? 'Please allow Camera permission in browser/app settings'
+          : 'No hardware camera detected • Studio HD Feed active'
+      );
+    }
+  };
+
+  const handleFlipCamera = async () => {
+    const nextFacing: 'user' | 'environment' =
+      facingModePref === 'user' ? 'environment' : 'user';
+    setFacingModePref(nextFacing);
+    setFallbackPhotoIdx((i) => i + 1);
+
+    // Refresh device list if needed and pick matching or next camera deviceId
+    let cams = videoDevicesRef.current;
+    if (
+      cams.length < 2 &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.enumerateDevices === 'function'
+    ) {
+      try {
+        const all = await navigator.mediaDevices.enumerateDevices();
+        cams = all.filter((d) => d.kind === 'videoinput');
+        videoDevicesRef.current = cams;
+      } catch {
+        // ignore enumerate failure
+      }
+    }
+
+    let nextDeviceId: string | undefined;
+    if (cams.length >= 2) {
+      const rearRegex = /back|rear|environment|world|trás|trasera/i;
+      const frontRegex = /front|user|selfie|facetime|integrated/i;
+      const byLabel = cams.find((c) =>
+        nextFacing === 'environment'
+          ? rearRegex.test(c.label) && c.deviceId !== activeDeviceIdRef.current
+          : frontRegex.test(c.label) && c.deviceId !== activeDeviceIdRef.current
+      );
+      if (byLabel) {
+        nextDeviceId = byLabel.deviceId;
+      } else {
+        const curIdx = cams.findIndex((c) => c.deviceId === activeDeviceIdRef.current);
+        const nextCam = cams[(curIdx + 1) % cams.length];
+        if (nextCam && nextCam.deviceId !== activeDeviceIdRef.current) {
+          nextDeviceId = nextCam.deviceId;
+        }
+      }
+    }
+
+    await startOrRetryHardwareCamera(true, nextFacing, nextDeviceId);
+  };
+
+  // Initial camera boot + strict cleanup on close
+  useEffect(() => {
+    isMountedRef.current = true;
+    ensureStudioImg(0);
+    startOrRetryHardwareCamera(false);
+    return () => {
+      isMountedRef.current = false;
+      cameraReqSeqRef.current += 1;
+      stopHardwareCamera();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Re-attach video stream when switching between pre-live, solo live, and Multi-PK
+  useEffect(() => {
+    if (usingHardwareCamera && mediaStreamRef.current) {
+      attachStreamToAllVideos(mediaStreamRef.current);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLiveRunning, currentMode, usingHardwareCamera, facingModePref]);
+
+  // Continuous 0deg center-locked Canvas renderer
+  useEffect(() => {
+    ensureStudioImg(fallbackPhotoIdx);
+    const timer = window.setInterval(() => {
+      const activeCanvas = isLiveRunning ? soloCanvasRef.current : preCanvasRef.current;
+      if (!activeCanvas) return;
+
+      const outW = hdProfile === '1080p' ? 720 : 540;
+      const outH = hdProfile === '1080p' ? 1280 : 960;
+      if (activeCanvas.width !== outW) activeCanvas.width = outW;
+      if (activeCanvas.height !== outH) activeCanvas.height = outH;
+
+      const ctx = activeCanvas.getContext('2d');
+      if (!ctx) return;
+
+      const sourceVideo = isLiveRunning ? soloVideoRef.current : preVideoRef.current;
+      ctx.save();
+      ctx.clearRect(0, 0, outW, outH);
+
+      if (
+        usingHardwareCamera &&
+        sourceVideo &&
+        sourceVideo.readyState >= 2 &&
+        sourceVideo.videoWidth > 0
+      ) {
+        const vw = sourceVideo.videoWidth;
+        const vh = sourceVideo.videoHeight;
+        const targetRatio = outW / outH;
+        const srcRatio = vw / vh;
+        let sx = 0;
+        let sy = 0;
+        let sw = vw;
+        let sh = vh;
+        if (srcRatio > targetRatio) {
+          sw = vh * targetRatio;
+          sx = (vw - sw) * 0.5;
+        } else {
+          sh = vw / targetRatio;
+          sy = (vh - sh) * 0.5;
+        }
+        const inset = stabilizerLocked ? 0.03 : 0;
+        ctx.drawImage(
+          sourceVideo,
+          sx + sw * inset,
+          sy + sh * inset,
+          sw * (1 - inset * 2),
+          sh * (1 - inset * 2),
+          0,
+          0,
+          outW,
+          outH
+        );
+      } else {
+        const bgGrad = ctx.createLinearGradient(0, 0, outW, outH);
+        bgGrad.addColorStop(0, '#121218');
+        bgGrad.addColorStop(0.5, '#1B1915');
+        bgGrad.addColorStop(1, '#0B0B0E');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, outW, outH);
+
+        const img = studioFeedImgRef.current;
+        if (studioFeedLoadedRef.current && img && img.naturalWidth > 0) {
+          const iw = img.naturalWidth;
+          const ih = img.naturalHeight;
+          const targetRatio = outW / outH;
+          const srcRatio = iw / ih;
+          let sx = 0;
+          let sy = 0;
+          let sw = iw;
+          let sh = ih;
+          if (srcRatio > targetRatio) {
+            sw = ih * targetRatio;
+            sx = (iw - sw) * 0.5;
+          } else {
+            sh = iw / targetRatio;
+            sy = (ih - sh) * 0.5;
+          }
+          const inset = stabilizerLocked ? 0.03 : 0;
+          ctx.drawImage(
+            img,
+            sx + sw * inset,
+            sy + sh * inset,
+            sw * (1 - inset * 2),
+            sh * (1 - inset * 2),
+            0,
+            0,
+            outW,
+            outH
+          );
+        }
+
+        ctx.strokeStyle = 'rgba(246, 226, 122, 0.14)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(outW * 0.5, outH * 0.16);
+        ctx.lineTo(outW * 0.5, outH * 0.84);
+        ctx.moveTo(outW * 0.14, outH * 0.5);
+        ctx.lineTo(outW * 0.86, outH * 0.5);
+        ctx.stroke();
+      }
+
+      if (filterKit.vignette > 0) {
+        const alpha = Math.min(0.55, (filterKit.vignette / 100) * 0.55);
+        const rad = ctx.createRadialGradient(
+          outW * 0.5,
+          outH * 0.5,
+          outW * 0.2,
+          outW * 0.5,
+          outH * 0.5,
+          outH * 0.68
+        );
+        rad.addColorStop(0, 'rgba(0,0,0,0)');
+        rad.addColorStop(1, `rgba(6,6,6,${alpha.toFixed(2)})`);
+        ctx.fillStyle = rad;
+        ctx.fillRect(0, 0, outW, outH);
+      }
+      ctx.restore();
+    }, 66);
+
+    return () => window.clearInterval(timer);
+  }, [isLiveRunning, hdProfile, usingHardwareCamera, stabilizerLocked, filterKit.vignette, fallbackPhotoIdx]);
+
+  // Rotating 3 Viewers + Viewer Counter
+  useEffect(() => {
+    if (!isLiveRunning) return;
+    const timer = window.setInterval(() => {
+      setViewersTotal((v) => v + 1);
+      setRotatingIdx((idx) => {
+        const incoming = allViewers[idx % allViewers.length];
+        setRotatingViewers((prev) => [incoming, prev[0], prev[1]].filter(Boolean));
+        return idx + 1;
+      });
+    }, 6000);
+    return () => window.clearInterval(timer);
+  }, [isLiveRunning, allViewers]);
+
+  // 1V1 & Multi-PK Countdown Ticker
+  useEffect(() => {
+    if (!isLiveRunning || (currentMode !== 'Multi PK' && currentMode !== '1V1 PK') || !pkRunning) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setPkSecondsLeft((sec) => (sec > 0 ? sec - 1 : pkMinutes * 60));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [isLiveRunning, currentMode, pkRunning, pkMinutes]);
+
+  const computeFilterCss = () => {
+    const b = (filterKit.bright / 100).toFixed(2);
+    const c = (filterKit.contrast / 100).toFixed(2);
+    const sat = Math.max(0.45, Math.min(1.65, 1 + filterKit.warm * 0.008)).toFixed(2);
+    const sepia = filterKit.warm > 0 ? Math.min(0.42, filterKit.warm * 0.0065).toFixed(3) : '0';
+    const hue = filterKit.warm < 0 ? `${filterKit.warm * 0.35}deg` : '0deg';
+    const softBlur = filterKit.smooth > 35 ? ((filterKit.smooth - 35) * 0.018).toFixed(2) : '0';
+    const gray = filterKit.mono ? 'grayscale(0.88)' : 'grayscale(0)';
+    return `${gray} brightness(${b}) contrast(${c}) saturate(${sat}) sepia(${sepia}) hue-rotate(${hue}) blur(${softBlur}px)`;
+  };
+
+  const lockedTransformCss = useMemo(() => {
+    const mirrorX = !usingHardwareCamera && facingModePref === 'user' ? 1 : facingModePref === 'user' ? -1 : 1;
+    const lockScale = stabilizerLocked ? 1.04 : 1.0;
+    return `translate3d(0px, 0px, 0px) rotate(0deg) scale(${mirrorX * lockScale}, ${lockScale})`;
+  }, [usingHardwareCamera, facingModePref, stabilizerLocked]);
+
+  const applyFilterPreset = (presetId: string) => {
+    const found = FILTER_KIT_PRESETS.find((p) => p.id === presetId) || FILTER_KIT_PRESETS[0];
+    setActivePresetId(found.id);
+    setFilterKit({ ...found });
+    onShowToast(`Filter: ${found.name}`);
+  };
+
+  const handleGoLive = async () => {
+    if (activeSaBlock) {
+      onShowToast('Live broadcast suspended by SA Moderation.');
+      return;
+    }
+    setStartingLive(true);
+    try {
+      if (user) {
+        const privHash =
+          currentMode === 'Private Room'
+            ? await hashPrivateRoomCode(roomPasscode || 'MEEI-888')
+            : undefined;
         const created = await startLiveRoomSession({
           hostUid: user.uid,
           hostName: effectiveName,
           hostAvatar: effectiveAvatar,
-          title: liveTitle.trim() || `${effectiveName}'s Live Stage`,
-          category: liveCategory,
-          mode: targetMode,
-          isPrivate: targetMode === 'private_room',
-          cameraOn: targetMode === 'audio_room' || targetMode === 'private_room' ? false : cameraOn,
-          micOn,
-          filterId: resolvedFilterId,
+          title: roomTopic.trim() || 'MEEi Editorial Live Session',
+          category: currentMode,
+          mode: mapModeToFirebaseMode(currentMode),
+          isPrivate: currentMode === 'Private Room',
+          privateCodeHash: privHash,
+          cameraOn: currentMode !== 'Audio Room',
+          micOn: micActive,
+          filterId: activePresetId,
           countryCode: OWN_COUNTRY_CODE,
         });
         setActiveRoom(created);
         onLiveStarted?.(created);
+      }
+      setLiveStartedAt(Date.now());
+      setOutgoingWaitingPk(null);
+      setActivePkInviteId(null);
+      setPkRunning(false);
+      setIsLiveRunning(true);
+      onShowToast(`Live started · ${currentMode} • Tap PK anytime to challenge live hosts`);
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Unable to start live room');
+    } finally {
+      setStartingLive(false);
+    }
+  };
+
+  const handleEndLive = async () => {
+    clearPendingSimAcceptTimer();
+    setSummaryModalOpen(false);
+    setThreeLinesOpen(false);
+    setGiftBoxOpen(false);
+    setPkConnectOpen(false);
+    setOutgoingWaitingPk(null);
+    setInspectedUser(null);
+    setViewersModalOpen(false);
+    setShareSheetOpen(false);
+    setSelectedSeatIdx(null);
+
+    if (activePkInviteId) {
+      try {
+        await respondPkInvite({ inviteId: activePkInviteId, status: 'ended' });
       } catch {
-        // Fallback smoothly to studio view
+        // ignore cleanup error
+      }
+      setActivePkInviteId(null);
+    }
+
+    const rid = activeRoom?.roomId;
+    if (rid && user && activeRoom?.hostUid === user.uid) {
+      try {
+        await updateLiveRoomSession(rid, { status: 'ended' });
+        onLiveEnded?.(rid);
+      } catch {
+        // non-blocking cleanup
       }
     }
-    setScreen('creator_live');
-    onShowToast(
-      hasUserPickedFilter
-        ? `You are LIVE with ${activeFilter.name}! (Viewers see natural HD)`
-        : 'You are LIVE with Auto Silk Beauty! (Viewers see natural HD)'
-    );
+
+    if (watchingRoom) {
+      onClose();
+      return;
+    }
+    setActiveRoom(null);
+    setPkRunning(false);
+    setCurrentMode('Live');
+    setIsLiveRunning(false);
+    onShowToast('Live stream ended');
   };
 
-  const handleSafeExit = () => {
-    setConfirmState({
-      title: isViewerMode ? 'Leave Live Stream?' : 'Safe Exit Live Stream?',
-      message: isViewerMode
-        ? `Leave ${watchingRoom?.hostName || 'creator'}'s live room?`
-        : 'End the current live broadcast and return to MEEi?',
-      confirmText: isViewerMode ? 'Leave' : 'End & Exit',
-      danger: true,
-      onConfirm: async () => {
-        await stopLiveIfHosting();
-        onShowToast('Exited live studio safely');
-        onClose();
+  const handlePostComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const txt = chatInput.trim();
+    if (!txt) return;
+    setChatItems((prev) => [
+      ...prev.slice(-24),
+      { id: `cm_${Date.now()}`, user: hostProfile, text: txt },
+    ]);
+    setChatInput('');
+
+    if (activeRoom?.roomId && user) {
+      try {
+        await sendLiveRoomMessage({
+          roomId: activeRoom.roomId,
+          senderUid: user.uid,
+          senderName: effectiveName,
+          text: txt,
+        });
+      } catch {
+        // ignore offline echo error
+      }
+    }
+  };
+
+  const triggerBigEmoji = (item: { id: string; emoji: string; label: string }) => {
+    const id = Date.now() + Math.random();
+    setBigBursts((prev) => [...prev.slice(-4), { id, glyph: item.emoji }]);
+    window.setTimeout(() => {
+      setBigBursts((prev) => prev.filter((b) => b.id !== id));
+    }, 1700);
+    setChatItems((prev) => [
+      ...prev.slice(-24),
+      { id: `be_${Date.now()}`, user: hostProfile, text: `${item.emoji} ${item.label}` },
+    ]);
+    onShowToast(`Sent ${item.emoji} ${item.label}`);
+  };
+
+  // Connected Admin Gift Box transaction handler
+  const handleSendVirtualGift = async (gift: VirtualGiftRecord, qty: number) => {
+    const cleanQty = Math.max(1, Math.min(999, Math.round(qty || 1)));
+    const totalCost = gift.diamondPrice * cleanQty;
+    const totalBeans = gift.beansReward * cleanQty;
+    const hostUid = activeRoom?.hostUid || watchingRoom?.hostUid || hostProfile.uid;
+    const hostName = activeRoom?.hostName || watchingRoom?.hostName || effectiveName;
+
+    if (effectiveDiamonds < totalCost) {
+      onShowToast('Not enough Diamonds. Recharge first.');
+      setGiftBoxOpen(false);
+      setDiamondShopOpen(true);
+      return;
+    }
+
+    if (user) {
+      setSendingGift(true);
+      try {
+        await sendVirtualGiftTransaction({
+          senderUid: user.uid,
+          senderName: effectiveName,
+          hostUid,
+          hostName,
+          gift,
+          qty: cleanQty,
+          roomId: currentRoomId,
+          roomType: 'creator_studio',
+        });
+      } catch (err) {
+        onShowToast(err instanceof Error ? err.message : 'Unable to send virtual gift');
+        setSendingGift(false);
+        return;
+      } finally {
+        setSendingGift(false);
+      }
+    } else {
+      setLocalCoinBalance((c) => Math.max(0, c - totalCost));
+      const localEv: RoomGiftEventRecord = {
+        eventId: `local_gevt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        roomId: currentRoomId,
+        roomType: 'creator_studio',
+        senderUid: 'local_guest',
+        senderName: effectiveName,
+        hostUid,
+        hostName,
+        giftId: gift.giftId,
+        giftName: gift.name,
+        thumbnailUrl: gift.thumbnailUrl,
+        animationUrl: gift.animationUrl,
+        animationType: gift.animationType,
+        durationSeconds: gift.durationSeconds,
+        qty: cleanQty,
+        diamondsSpent: totalCost,
+        beansEarned: totalBeans,
+        createdAtMs: Date.now(),
+      };
+      setLocalGiftEvents((prev) => [...prev.slice(-15), localEv]);
+    }
+
+    if (currentMode === 'Multi PK' || currentMode === '1V1 PK') {
+      const nextLeftScore = leftScore + totalBeans;
+      setPkParticipants((prev) =>
+        prev.map((p, idx) => (idx === 0 ? { ...p, score: p.score + totalBeans } : p))
+      );
+      if (activePkInviteId) {
+        boostPkInviteScore({
+          inviteId: activePkInviteId,
+          fromScore: nextLeftScore,
+          toScore: rightScore,
+        }).catch(() => {});
+      }
+    }
+
+    setGiftBoxOpen(false);
+    setChatItems((prev) => [
+      ...prev.slice(-24),
+      {
+        id: `gf_${Date.now()}`,
+        user: hostProfile,
+        text: `Sent 🎁 ${gift.name} ×${cleanQty} (💎 ${totalCost.toLocaleString()} · +${totalBeans.toLocaleString()} Beans)`,
       },
-    });
+    ]);
+    onShowToast(`Sent ${gift.name} ×${cleanQty} → ${hostName}`);
   };
 
-  const handleSendChatMessage = async () => {
-    const clean = messageInput.trim();
-    if (!clean) return;
-    setMessageInput('');
-    setShowEmojiPicker(false);
-
-    if (activeRoom && user) {
-      await sendLiveRoomMessage({
-        roomId: activeRoom.roomId,
-        senderUid: user.uid,
-        senderName: effectiveName,
-        text: clean,
-        msgType: 'chat',
-      }).catch(() => {});
-    } else {
-      setLocalMessages((prev) => [
-        ...prev,
-        {
-          id: `lm_${Date.now()}`,
-          user: effectiveName,
-          publicId: effectivePublicId,
-          kind: 'REAL_USER',
-          text: clean,
-        },
-      ]);
-    }
-  };
-
-  const handleSendGift = async (giftName: string, giftIcon: string, points: number) => {
-    setActiveSheet({ type: 'none' });
-    onShowToast(`Sent ${giftIcon} ${giftName}!`);
-
-    if (activeRoom && user) {
-      sendLiveRoomMessage({
-        roomId: activeRoom.roomId,
-        senderUid: user.uid,
-        senderName: effectiveName,
-        text: `sent ${giftIcon} ${giftName} (+${points} pts)`,
-        msgType: 'gift',
-      }).catch(() => {});
-    } else {
-      setLocalMessages((prev) => [
-        ...prev,
-        {
-          id: `lg_${Date.now()}`,
-          user: effectiveName,
-          publicId: effectivePublicId,
-          kind: 'REAL_USER',
-          text: `sent ${giftIcon} ${giftName}!`,
-        },
-      ]);
+  // Apply Moderation Action inside Half-Screen Profile Sheet
+  const applyModeration = (action: 'Kickout' | 'Mute' | 'Block' | 'Make Admin') => {
+    if (!inspectedUser) return;
+    if (action === 'Kickout') {
+      setChatItems((prev) => prev.filter((c) => c.user.userId !== inspectedUser.userId));
+      setAllViewers((prev) => prev.filter((v) => v.userId !== inspectedUser.userId));
+      setRotatingViewers((prev) => prev.filter((v) => v.userId !== inspectedUser.userId));
+      setSeatSlots((prev) =>
+        prev.map((s) =>
+          s.guest && s.guest.userId === inspectedUser.userId ? { ...s, guest: null } : s
+        )
+      );
+      setInspectedUser(null);
+      onShowToast(`${inspectedUser.name} kicked out`);
+      return;
     }
 
-    if (activePkBattle && !activePkBattle.ended) {
-      const nextMine = activePkBattle.myScore + points;
-      setActivePkBattle((prev) => (prev ? { ...prev, myScore: prev.myScore + points } : prev));
-      if (activePkBattle.isReal && activePkBattle.inviteId && user) {
-        const inviteObj = pkInvites.find((i) => i.inviteId === activePkBattle.inviteId);
-        if (inviteObj) {
-          const iAmFrom = inviteObj.fromUid === user.uid;
-          boostPkInviteScore({
-            inviteId: inviteObj.inviteId,
-            fromScore: iAmFrom ? nextMine : inviteObj.fromScore,
-            toScore: iAmFrom ? inviteObj.toScore : nextMine,
-          }).catch(() => {});
-        }
-      }
-    }
-  };
+    const patchField =
+      action === 'Mute' ? 'muted' : action === 'Block' ? 'blocked' : 'admin';
+    const nextVal = !inspectedUser[patchField];
 
-  // Merge live chat messages from Firestore + local starter messages
-  const displayMessages: LocalLiveChatItem[] = useMemo(() => {
-    if (activeRoom && user && remoteMessages.length > 0) {
-      return remoteMessages.map((m) => ({
-        id: m.id,
-        user: m.senderName,
-        publicId: m.senderPublicId,
-        kind: m.msgType === 'system' ? 'BOT_SYS' : 'REAL_USER',
-        text: m.text,
-      }));
-    }
-    return localMessages;
-  }, [activeRoom, user, remoteMessages, localMessages]);
-
-  // Real Creators + Directory Users + Sample Creators available for 1V1 PK
-  const pkChallengerList = useMemo(() => {
-    const map = new Map<
-      string,
-      { id: string; uid: string; name: string; publicId: string; meta: string; isReal: boolean }
-    >();
-    remoteLiveRooms.forEach((r) => {
-      if (r.hostUid !== effectiveUid) {
-        map.set(r.hostUid, {
-          id: r.roomId,
-          uid: r.hostUid,
-          name: r.hostName,
-          publicId: r.hostPublicId,
-          meta: `LIVE · ${r.viewerCount} viewers`,
-          isReal: true,
-        });
-      }
-    });
-    directoryUsers.forEach((u) => {
-      if (u.uid !== effectiveUid && !map.has(u.uid)) {
-        map.set(u.uid, {
-          id: `dir_${u.uid}`,
-          uid: u.uid,
-          name: u.displayName,
-          publicId: getMeeiPublicId(u.uid),
-          meta: u.isOnline ? 'Online MEEi Creator' : 'MEEi Creator',
-          isReal: true,
-        });
-      }
-    });
-    SAMPLE_CREATORS_POOL.forEach((c) => {
-      map.set(c.uid, {
-        id: c.id,
-        uid: c.uid,
-        name: c.name,
-        publicId: c.publicId,
-        meta: `${c.viewers} viewers`,
-        isReal: false,
-      });
-    });
-    return Array.from(map.values());
-  }, [remoteLiveRooms, directoryUsers, effectiveUid]);
-
-  // Incoming real pending PK invites for current user (enforces Privacy -> Do not accept PK invitations from strangers)
-  const realIncomingPkInvites = useMemo(
-    () =>
-      pkInvites.filter(
-        (inv) =>
-          user &&
-          inv.toUid === user.uid &&
-          inv.status === 'pending' &&
-          inv.expiresAtMs > Date.now() &&
-          (!userPrivacy.doNotAcceptStrangerPkInvites ||
-            followedUids.includes(inv.fromUid))
-      ),
-    [pkInvites, user, userPrivacy.doNotAcceptStrangerPkInvites, followedUids]
-  );
-
-  // Merge Team A & B score for Multi PK
-  const multiTeamAScore = useMemo(
-    () =>
-      multiParticipants
-        .slice(0, multiSlotLimit)
-        .filter((p) => p.team === 'Team A')
-        .reduce((sum, p) => sum + p.score, 0),
-    [multiParticipants, multiSlotLimit]
-  );
-  const multiTeamBScore = useMemo(
-    () =>
-      multiParticipants
-        .slice(0, multiSlotLimit)
-        .filter((p) => p.team === 'Team B')
-        .reduce((sum, p) => sum + p.score, 0),
-    [multiParticipants, multiSlotLimit]
-  );
-
-  const initials = effectiveName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase() || '')
-    .join('') || 'ME';
-
-  // =====================================================================
-  // RENDER CAMERA / STUDIO STAGE BACKDROP
-  // Creator sees selected or auto-default Beauty Filters; Viewers always see Natural video
-  // =====================================================================
-  const renderCameraStage = (compactBottomPadding: string) => {
-    const isFront = cameraFacing === 'Front';
-    // Strictly bypass all beauty filters & overlays when in viewer mode so viewers see natural normal video
-    const applyBeautyForCreator = !isViewerMode;
-    const beautyFilterCss = applyBeautyForCreator
-      ? [
-          activeFilter.avatarFilter !== 'none' ? activeFilter.avatarFilter : '',
-          `brightness(${(faceBrightness / 100).toFixed(2)})`,
-          `contrast(${(contrast / 100).toFixed(2)})`,
-          warmth > 0 ? `sepia(${(warmth / 100).toFixed(2)})` : '',
-        ]
-          .filter(Boolean)
-          .join(' ')
-      : 'none';
-
-    if (!cameraOn) {
-      return (
-        <div
-          className={`absolute inset-0 bg-[#090503] flex flex-col items-center justify-center text-center p-6 pointer-events-none ${compactBottomPadding}`}
-        >
-          <div className="w-16 h-16 rounded-3xl bg-[#1D120C] border border-rose-500/40 flex items-center justify-center text-2xl mb-2.5 shadow-xl">
-            📷
-          </div>
-          <div className="text-sm font-extrabold text-[#FFF6EB]">Cam Off · Standby Mode</div>
-          <div className="text-[11px] font-mono text-rose-300 mt-1">
-            Video paused · Audio {micOn ? 'Mic ON' : 'Mic OFF'}
-          </div>
-        </div>
+    setInspectedUser((prev) => (prev ? { ...prev, [patchField]: nextVal } : null));
+    setAllViewers((prev) =>
+      prev.map((v) => (v.userId === inspectedUser.userId ? { ...v, [patchField]: nextVal } : v))
+    );
+    setSeatSlots((prev) =>
+      prev.map((s) =>
+        s.guest && s.guest.userId === inspectedUser.userId
+          ? { ...s, guest: { ...s.guest, [patchField]: nextVal } }
+          : s
+      )
+    );
+    if (action === 'Mute') {
+      setPkParticipants((prev) =>
+        prev.map((p) => (p.userId === inspectedUser.userId ? { ...p, muted: nextVal } : p))
       );
     }
-
-    return (
-      <div
-        className={`absolute inset-0 overflow-hidden ${
-          isFront ? 'studio-cam-front' : 'studio-cam-back'
-        } ${
-          isFront
-            ? 'bg-gradient-to-b from-[#3E2314] via-[#1C110B] to-[#080503]'
-            : 'bg-gradient-to-br from-[#2B1B12] via-[#150E0A] to-[#080503]'
-        }`}
-      >
-        {useRealCamera && (
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            muted
-            className={`absolute inset-0 w-full h-full object-cover ${
-              isFront && mirrorFrontCam ? '-scale-x-100' : ''
-            }`}
-            style={{ filter: beautyFilterCss }}
-          />
-        )}
-
-        {applyBeautyForCreator && activeFilter.overlayStyle !== 'none' && (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{ background: activeFilter.overlayStyle }}
-          />
-        )}
-
-        {applyBeautyForCreator && skinSmooth > 0 && (
-          <div
-            className="absolute inset-0 pointer-events-none backdrop-saturate-110"
-            style={{
-              backdropFilter: `blur(${(skinSmooth / 115).toFixed(2)}px)`,
-              opacity: Math.min(0.45, skinSmooth / 160),
-              background:
-                'radial-gradient(circle at 50% 40%, rgba(255, 240, 230, 0.16), transparent 68%)',
-            }}
-          />
-        )}
-
-        {applyBeautyForCreator && beautyGlow && (
-          <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(circle_at_50%_42%,rgba(255,246,235,0.14),transparent_62%)]" />
-        )}
-
-        {applyBeautyForCreator && faceRingLight && (
-          <div
-            className="absolute inset-0 pointer-events-none"
-            style={{
-              boxShadow: 'inset 0 0 65px rgba(255, 238, 204, 0.22)',
-            }}
-          />
-        )}
-
-        {!useRealCamera && (
-          <div
-            className={`absolute inset-0 flex flex-col items-center justify-center pointer-events-none ${compactBottomPadding}`}
-          >
-            <div className="relative">
-              <div className="studio-aura-ring absolute -inset-3 rounded-full border border-[#E5B95C]/40" />
-              <div
-                className="w-28 h-28 rounded-full bg-gradient-to-br from-[#F5D680] via-[#E5B95C] to-amber-900 p-[2.5px] shadow-[0_0_46px_rgba(229,185,92,0.34)] overflow-hidden"
-                style={{ filter: beautyFilterCss }}
-              >
-                {effectiveAvatar ? (
-                  <ResilientImage
-                    src={watchingRoom?.hostAvatar || effectiveAvatar}
-                    alt={watchingRoom?.hostName || effectiveName}
-                    fallbackLabel={watchingRoom?.hostName || effectiveName}
-                    className="w-full h-full rounded-full object-cover"
-                  />
-                ) : (
-                  <div className="w-full h-full rounded-full bg-[#110A07] flex items-center justify-center text-2xl font-extrabold text-[#FCE9B2]">
-                    {initials}
-                  </div>
-                )}
-              </div>
-            </div>
-            <div className="mt-3 px-3 py-1 rounded-full bg-black/55 backdrop-blur-md border border-[#E5B95C]/30 text-[10px] font-mono text-[#FCE9B2]">
-              {cameraFacing} {hdStream ? '1080p HD' : '720p'} ·{' '}
-              {isViewerMode ? 'Natural Live View' : `${activeFilter.name} Beauty`} ·{' '}
-              {micOn ? 'Mic Live' : 'Mic Muted'}
-            </div>
-          </div>
-        )}
-      </div>
-    );
+    onShowToast(`${inspectedUser.name} ${action}: ${nextVal ? 'ON' : 'OFF'}`);
   };
 
-  // =====================================================================
-  // SCREEN 1: PRE-LIVE SETUP ("BEFORE GOING LIVE")
-  // =====================================================================
-  const renderPreLiveSetup = () => (
-    <div className="relative flex-1 w-full h-full flex flex-col justify-between overflow-hidden bg-[#090503] text-[#FFF6EB] select-none">
-      {renderCameraStage('pb-24')}
-
-      {/* Top Pre-Live Controls */}
-      <div className="relative z-20 px-3 pt-10 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="w-8 h-8 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md border border-[#E5B95C]/30 flex items-center justify-center text-[#F5D680] text-xs cursor-pointer"
-            title="Back to App"
-          >
-            ←
-          </button>
-          <div className="flex-1 bg-black/55 backdrop-blur-md border border-[#E5B95C]/30 rounded-xl px-3 py-1.5 flex items-center gap-2">
-            <span className="text-[10px] font-mono text-[#E5B95C] font-bold shrink-0">
-              TITLE
-            </span>
-            <input
-              type="text"
-              value={liveTitle}
-              onChange={(e) => setLiveTitle(e.target.value)}
-              maxLength={60}
-              placeholder="Enter live title..."
-              className="w-full bg-transparent text-xs font-semibold text-[#FFF6EB] placeholder:text-[#FFF6EB]/50 focus:outline-none"
-            />
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveSheet({ type: 'preLiveSettings' })}
-            className="w-8 h-8 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md border border-[#E5B95C]/30 flex items-center justify-center text-[#F5D680] text-xs cursor-pointer"
-            title="Live Settings"
-          >
-            ⚙️
-          </button>
-        </div>
-
-        {/* Category Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-          {LIVE_CATEGORIES.map((cat) => (
-            <button
-              key={cat}
-              type="button"
-              onClick={() => setLiveCategory(cat)}
-              className={`shrink-0 px-2.5 py-1 rounded-full text-[10px] font-bold backdrop-blur-md border transition cursor-pointer ${
-                liveCategory === cat
-                  ? 'studio-gold-btn border-[#FCE9B2]'
-                  : 'bg-black/55 text-[#FFF6EB]/85 border-[#E5B95C]/25 hover:border-[#E5B95C]/50'
-              }`}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-
-        {/* Camera / Mic / Device Cam Quick Row */}
-        <div className="flex items-center justify-between gap-1.5">
-          <div className="px-2.5 py-1 rounded-xl bg-black/55 backdrop-blur-md border border-[#E5B95C]/25 text-[10px] font-mono text-[#F5D680] truncate">
-            {effectiveName} · {effectivePublicId}
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            <button
-              type="button"
-              onClick={() => setUseRealCamera((v) => !v)}
-              className={`px-2 py-1 rounded-xl backdrop-blur-md border text-[10px] font-bold cursor-pointer ${
-                useRealCamera
-                  ? 'studio-gold-btn border-[#FCE9B2]'
-                  : 'bg-black/60 border-[#E5B95C]/30 text-[#FFF6EB]/85'
-              }`}
-              title="Toggle device webcam"
-            >
-              {useRealCamera ? 'Webcam ON' : 'Use Webcam'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCameraFacing((f) => (f === 'Front' ? 'Back' : 'Front'))}
-              className="px-2 py-1 rounded-xl bg-black/60 backdrop-blur-md border border-[#E5B95C]/30 text-[10px] font-bold text-[#FFF6EB] cursor-pointer"
-            >
-              🔄 {cameraFacing}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCameraOn((v) => !v)}
-              className={`px-2 py-1 rounded-xl backdrop-blur-md border text-[10px] font-bold cursor-pointer ${
-                cameraOn
-                  ? 'bg-black/60 border-[#E5B95C]/30 text-[#F5D680]'
-                  : 'bg-rose-950/80 border-rose-500/45 text-rose-200'
-              }`}
-            >
-              📹 {cameraOn ? 'ON' : 'OFF'}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMicOn((v) => !v)}
-              className={`px-2 py-1 rounded-xl backdrop-blur-md border text-[10px] font-bold cursor-pointer ${
-                micOn
-                  ? 'bg-black/60 border-[#E5B95C]/30 text-[#F5D680]'
-                  : 'bg-rose-950/80 border-rose-500/45 text-rose-200'
-              }`}
-            >
-              🎙️ {micOn ? 'ON' : 'OFF'}
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Dock: Beauty Studio + Filters right above Go Live */}
-      <div className="relative z-20 px-3 pb-3 pt-5 bg-gradient-to-t from-black/95 via-black/84 to-transparent space-y-2">
-        <div className="rounded-2xl bg-[#110A07]/92 backdrop-blur-md border border-[#E5B95C]/35 p-2 space-y-1.5">
-          <div className="flex items-center justify-between px-1 gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="w-5 h-5 rounded-lg bg-[#E5B95C]/20 border border-[#E5B95C]/40 flex items-center justify-center text-[#F5D680] text-[10px]">
-                ✦
-              </span>
-              <span className="text-[10px] font-mono uppercase tracking-wider font-bold text-[#F5D680]">
-                Beauty Filters
-              </span>
-              <span className="text-[9px] text-emerald-300 font-semibold">
-                · Viewers see Natural
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowBeautyTray((v) => !v)}
-              className={`px-2 py-0.5 rounded-lg text-[9.5px] font-bold border cursor-pointer ${
-                showBeautyTray
-                  ? 'studio-gold-btn border-[#FCE9B2]'
-                  : 'bg-[#1D120C] text-[#F5D680] border-[#E5B95C]/30'
-              }`}
-            >
-              {showBeautyTray ? 'Hide Retouch' : `Retouch (${skinSmooth}%)`}
-            </button>
-          </div>
-
-          {showBeautyTray && (
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 px-1.5 py-2 rounded-xl bg-black/55 border border-[#E5B95C]/20 text-[10px]">
-              <label className="space-y-0.5">
-                <div className="flex justify-between text-[#FCE9B2]">
-                  <span>Skin Smooth</span>
-                  <span className="font-mono">{skinSmooth}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={100}
-                  value={skinSmooth}
-                  onChange={(e) => {
-                    setSkinSmooth(Number(e.target.value));
-                    setHasUserPickedFilter(true);
-                  }}
-                  className="w-full accent-[#E5B95C] h-1.5"
-                />
-              </label>
-              <label className="space-y-0.5">
-                <div className="flex justify-between text-[#FCE9B2]">
-                  <span>Face Bright</span>
-                  <span className="font-mono">{faceBrightness}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={90}
-                  max={130}
-                  value={faceBrightness}
-                  onChange={(e) => {
-                    setFaceBrightness(Number(e.target.value));
-                    setHasUserPickedFilter(true);
-                  }}
-                  className="w-full accent-[#E5B95C] h-1.5"
-                />
-              </label>
-              <label className="space-y-0.5">
-                <div className="flex justify-between text-[#FCE9B2]">
-                  <span>Warm Glow</span>
-                  <span className="font-mono">{warmth}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={35}
-                  value={warmth}
-                  onChange={(e) => {
-                    setWarmth(Number(e.target.value));
-                    setHasUserPickedFilter(true);
-                  }}
-                  className="w-full accent-[#E5B95C] h-1.5"
-                />
-              </label>
-              <div className="flex items-center justify-between gap-1.5 pt-1">
-                <span className="text-[#FCE9B2]">Ring Light</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFaceRingLight((v) => !v);
-                    setHasUserPickedFilter(true);
-                  }}
-                  className={`px-2 py-0.5 rounded-md font-mono font-bold text-[9.5px] cursor-pointer ${
-                    faceRingLight ? 'studio-gold-btn' : 'bg-[#1D120C] text-zinc-400'
-                  }`}
-                >
-                  {faceRingLight ? 'ON' : 'OFF'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {CAMERA_FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => {
-                  applyFilterPreset(f, true);
-                  onShowToast(`Beauty filter: ${f.name} (Creator view only)`);
-                }}
-                className={`shrink-0 px-2.5 py-1.5 rounded-xl text-[10px] font-bold border transition flex items-center gap-1 cursor-pointer ${
-                  selectedFilterId === f.id
-                    ? 'studio-gold-btn border-[#FCE9B2]'
-                    : 'bg-[#1D120C] hover:bg-[#2A1A11] text-[#FFF6EB]/85 border-[#E5B95C]/20'
-                }`}
-              >
-                <span>✦</span>
-                <span>{f.name}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => handleGoLive('live')}
-          className="relative overflow-hidden w-full py-3.5 rounded-2xl studio-gold-btn font-extrabold text-sm tracking-wide flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <span className="studio-gold-sweep pointer-events-none absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-white/55 to-transparent" />
-          <span>Go Live</span>
-        </button>
-
-        {/* 4-Mode Bar right below Go Live + quick 1V1 PK / Audio Room trigger */}
-        <div className="grid grid-cols-4 gap-1.5 pt-0.5">
-          <button
-            type="button"
-            onClick={() => handleGoLive('live')}
-            className="py-2 px-1 rounded-xl bg-[#E5B95C]/20 border border-[#E5B95C]/50 text-[10px] font-extrabold text-[#FCE9B2] flex flex-col items-center gap-0.5 cursor-pointer"
-          >
-            <span>📹</span>
-            <span>Live</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setScreen('pk_1v1')}
-            className="py-2 px-1 rounded-xl bg-[#110A07]/95 hover:bg-[#1D120C] border border-[#E5B95C]/25 text-[10px] font-bold text-[#FFF6EB]/90 flex flex-col items-center gap-0.5 cursor-pointer"
-          >
-            <span>⚡</span>
-            <span>1V1 PK</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setScreen('multi_pk')}
-            className="py-2 px-1 rounded-xl bg-[#110A07]/95 hover:bg-[#1D120C] border border-[#E5B95C]/25 text-[10px] font-bold text-[#FFF6EB]/90 flex flex-col items-center gap-0.5 cursor-pointer"
-          >
-            <span>⚔️</span>
-            <span>Multi PK</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setScreen('private_room')}
-            className="py-2 px-1 rounded-xl bg-[#110A07]/95 hover:bg-[#1D120C] border border-[#E5B95C]/25 text-[10px] font-bold text-[#FFF6EB]/90 flex flex-col items-center gap-0.5 cursor-pointer"
-          >
-            <span>🔒</span>
-            <span>Private Room</span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1.5">
-          <button
-            type="button"
-            onClick={() => setScreen('punishment_pk')}
-            className="py-1.5 rounded-xl bg-[#1D120C]/90 border border-[#E5B95C]/20 text-[10px] font-bold text-[#F5D680] cursor-pointer"
-          >
-            ⚡ Punishment PK
-          </button>
-          <button
-            type="button"
-            onClick={() => setScreen('audio_room')}
-            className="py-1.5 rounded-xl bg-[#1D120C]/90 border border-[#E5B95C]/20 text-[10px] font-bold text-[#FFF6EB]/85 cursor-pointer"
-          >
-            🎙️ Audio Room (Audio-Only)
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-
-  // =====================================================================
-  // SCREEN 2: FULL-SCREEN CREATOR LIVE (AFTER GOING LIVE)
-  // =====================================================================
-  const renderCreatorLive = () => {
-    const displayHostName = watchingRoom?.hostName || effectiveName;
-    const displayHostAvatar = watchingRoom?.hostAvatar || effectiveAvatar;
-    const emojis = EMOJI_CATEGORIES[activeEmojiTab] || EMOJI_CATEGORIES.Popular;
-
-    const pkTotal = Math.max(
-      1,
-      (activePkBattle?.myScore || 0) + (activePkBattle?.opponentScore || 0)
-    );
-    const pkLeftPct = activePkBattle
-      ? Math.round((activePkBattle.myScore / pkTotal) * 100)
-      : 50;
-
-    return (
-      <div className="relative flex-1 w-full h-full flex flex-col justify-between overflow-hidden bg-[#090503] text-[#FFF6EB] select-none">
-        {renderCameraStage('pb-16')}
-
-        {/* Floating Reactions */}
-        <div className="pointer-events-none absolute right-5 bottom-36 flex flex-col items-center z-10">
-          <span className="studio-rise-1 text-base">💛</span>
-          <span className="studio-rise-2 text-sm">✨</span>
-          <span className="studio-rise-3 text-base">❤️</span>
-        </div>
-
-        {/* Top Bar: Creator Name + Follow pill (~3px gap, NO "LIVE" word), Top-right dynamic viewer count + Safe Exit */}
-        <div className="relative z-20 px-3 pt-10 space-y-2">
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2 bg-black/55 backdrop-blur-md border border-[#E5B95C]/30 rounded-2xl p-1.5 pr-3">
-              <div className="w-9 h-9 rounded-full bg-gradient-to-br from-[#F5D680] to-[#AD7F22] text-[#110A07] font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden">
-                {displayHostAvatar ? (
-                  <ResilientImage
-                    src={displayHostAvatar}
-                    alt={displayHostName}
-                    fallbackLabel={displayHostName}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  initials
-                )}
-              </div>
-              <div className="flex flex-col items-start">
-                <span className="text-xs font-extrabold text-[#FFF6EB] leading-tight max-w-[140px] truncate">
-                  {displayHostName}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsFollowing((f) => !f);
-                    onShowToast(
-                      isFollowing
-                        ? `Unfollowed ${displayHostName}`
-                        : `Followed ${displayHostName}`
-                    );
-                  }}
-                  className={`mt-[3px] px-2.5 py-[2px] rounded-full text-[10px] font-extrabold leading-tight transition cursor-pointer ${
-                    isFollowing
-                      ? 'bg-[#1D120C] text-[#F5D680] border border-[#E5B95C]/45'
-                      : 'studio-gold-btn'
-                  }`}
-                >
-                  {isFollowing ? 'Following ✓' : '+ Follow'}
-                </button>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              {!isViewerMode && (
-                <span className="px-2 py-1 rounded-xl bg-black/55 backdrop-blur-md border border-[#E5B95C]/30 text-[9px] font-bold text-[#F5D680]">
-                  ✦ {activeFilter.name} · {hdStream ? '1080p' : '720p'}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() =>
-                  setActiveSheet({ type: 'viewerBreakdown', tab: 'All' })
-                }
-                className="px-3 py-1.5 rounded-2xl bg-black/60 hover:bg-black/80 backdrop-blur-md border border-[#E5B95C]/35 flex items-center gap-1.5 transition cursor-pointer"
-                title="View Real User IDs & System Bot IDs"
-              >
-                <span className="w-2 h-2 rounded-full bg-[#E5B95C]" />
-                <span className="text-xs font-extrabold font-mono text-[#FFF6EB]">
-                  {totalViewers}
-                </span>
-                <span className="text-[9px] font-mono text-[#F5D680]">▾</span>
-              </button>
-              <button
-                type="button"
-                onClick={handleSafeExit}
-                className="w-8 h-8 rounded-2xl bg-black/60 hover:bg-rose-950/85 backdrop-blur-md border border-[#E5B95C]/25 flex items-center justify-center text-xs text-[#FFF6EB] cursor-pointer"
-                title="Safe Exit"
-              >
-                ✕
-              </button>
-            </div>
-          </div>
-
-          {(() => {
-            const activePopupMarquee = streamPopupMarquee ?? saMarquee;
-            if (!activePopupMarquee?.active || !activePopupMarquee.text) return null;
-            return (
-              <div className="rounded-full bg-black/75 border border-[#E5B95C]/55 px-3 py-1 overflow-hidden whitespace-nowrap shadow">
-                <span className="meei-marquee-medium text-[10.5px] font-extrabold text-[#FCE9B2]">
-                  📣 {activePopupMarquee.text} · ({activePopupMarquee.scopeCountry})
-                </span>
-              </div>
-            );
-          })()}
-
-          {activeHostWarning && !isViewerMode && (
-            <div className="p-2.5 rounded-2xl bg-rose-950/90 border border-rose-400/75 shadow-2xl flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[10px] font-extrabold uppercase text-amber-300">
-                  ⚠ SA Admin Screen Warning (Host Only)
-                </div>
-                <div className="text-[11px] font-bold text-white leading-snug mt-0.5">
-                  {activeHostWarning.warningText}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  setDismissedWarningTs(
-                    `${activeHostWarning.targetId}:${activeHostWarning.warningText}`
-                  )
-                }
-                className="px-2 py-1 rounded-lg bg-white/15 text-[10px] font-bold text-white shrink-0 cursor-pointer"
-              >
-                Acknowledge
-              </button>
-            </div>
-          )}
-
-          {/* Incoming Real PK Invite Banner */}
-          {realIncomingPkInvites.length > 0 && !activePkBattle && (
-            <div className="studio-glass-card rounded-2xl p-2.5 border-[#E5B95C]/60 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-[9px] font-mono uppercase text-[#F5D680] font-bold">
-                  Incoming PK Challenge
-                </div>
-                <div className="text-xs font-bold text-[#FFF6EB] truncate">
-                  {realIncomingPkInvites[0].fromName} ({realIncomingPkInvites[0].durationMin}m)
-                </div>
-              </div>
-              <div className="flex gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const inv = realIncomingPkInvites[0];
-                    respondPkInvite({
-                      inviteId: inv.inviteId,
-                      status: 'accepted',
-                      durationMin: inv.durationMin,
-                    }).catch(() => {});
-                    onShowToast(`PK Battle accepted vs ${inv.fromName}!`);
-                  }}
-                  className="px-2.5 py-1 rounded-xl studio-gold-btn text-[10px] font-extrabold cursor-pointer"
-                >
-                  Accept
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const inv = realIncomingPkInvites[0];
-                    respondPkInvite({
-                      inviteId: inv.inviteId,
-                      status: 'declined',
-                    }).catch(() => {});
-                  }}
-                  className="px-2 py-1 rounded-xl bg-rose-950/80 text-rose-200 text-[10px] font-bold cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Active Split-Screen PK Battle HUD */}
-          {activePkBattle && (
-            <div className="studio-glass-card rounded-2xl p-2.5 border-[#E5B95C]/55 space-y-2 shadow-2xl">
-              <div className="flex items-center justify-between text-[10px]">
-                <span className="font-mono uppercase font-bold text-[#F5D680]">
-                  ⚔️ {activePkBattle.modeLabel}
-                </span>
-                <span className="px-2 py-0.5 rounded-full bg-black/60 font-mono font-bold text-[#FCE9B2]">
-                  {activePkBattle.ended
-                    ? 'RESULT'
-                    : formatTimer(activePkBattle.remainingSec)}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 gap-1.5">
-                <div className="rounded-xl bg-[#1D120C]/90 border border-[#E5B95C]/40 p-2 text-center">
-                  <div className="text-[10px] font-bold text-[#FFF6EB] truncate">
-                    {displayHostName}
-                  </div>
-                  <div className="text-sm font-extrabold font-mono text-[#F5D680] mt-0.5">
-                    {activePkBattle.myScore.toLocaleString()}
-                  </div>
-                </div>
-                <div className="rounded-xl bg-[#110A07]/90 border border-[#E5B95C]/25 p-2 text-center">
-                  <div className="text-[10px] font-bold text-[#FFF6EB] truncate">
-                    {activePkBattle.opponentName}
-                  </div>
-                  <div className="text-sm font-extrabold font-mono text-rose-300 mt-0.5">
-                    {activePkBattle.opponentScore.toLocaleString()}
-                  </div>
-                </div>
-              </div>
-
-              <div className="h-2 rounded-full bg-black/60 overflow-hidden flex">
-                <div
-                  className="h-full bg-gradient-to-r from-[#E5B95C] to-[#FCE9B2] transition-all duration-300"
-                  style={{ width: `${pkLeftPct}%` }}
-                />
-                <div className="h-full bg-rose-500/80 flex-1" />
-              </div>
-
-              {activePkBattle.punishmentRule && (
-                <div className="text-[9.5px] font-mono text-[#FCE9B2]/85 truncate">
-                  Rule: {activePkBattle.punishmentRule}
-                </div>
-              )}
-
-              <div className="flex items-center gap-1.5">
-                {!activePkBattle.ended ? (
-                  <button
-                    type="button"
-                    onClick={() => handleSendGift('PK Power Cheer', '⚡', 120)}
-                    className="flex-1 py-1.5 rounded-xl studio-gold-btn text-[10px] font-extrabold cursor-pointer"
-                  >
-                    ⚡ Cheer +120 Pts
-                  </button>
-                ) : (
-                  <div className="flex-1 text-center text-[11px] font-extrabold text-[#FCE9B2]">
-                    {activePkBattle.myScore >= activePkBattle.opponentScore
-                      ? `🏆 ${displayHostName} Wins!`
-                      : `🏆 ${activePkBattle.opponentName} Wins!`}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (activePkBattle.isReal && activePkBattle.inviteId) {
-                      respondPkInvite({
-                        inviteId: activePkBattle.inviteId,
-                        status: 'ended',
-                      }).catch(() => {});
-                    }
-                    setActivePkBattle(null);
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-black/60 border border-[#E5B95C]/30 text-[10px] font-bold text-rose-200 cursor-pointer"
-                >
-                  Close PK
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Active Guest Live Card */}
-        {activeGuests.length > 0 && (
-          <div className="relative z-20 px-3 mt-1 flex justify-end">
-            <div className="w-36 rounded-2xl bg-[#110A07]/90 backdrop-blur-md border border-[#E5B95C]/45 p-2.5 shadow-xl space-y-1">
-              <div className="flex items-center justify-between text-[9px] font-mono text-[#F5D680]">
-                <span>GUEST · {guestLayout === 'Split Grid' ? 'GRID' : 'PIP'}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveGuests([]);
-                    onShowToast('Guest Live ended');
-                  }}
-                  className="text-rose-300 cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="text-xs font-bold text-[#FFF6EB] truncate">
-                {activeGuests[0].name}
-              </div>
-              <div className="text-[9px] font-mono text-[#FFF6EB]/65">
-                {activeGuests[0].publicId}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Bottom Chat Overlay + Exact 5-item Creator Live Controls */}
-        <div className="relative z-20 px-3 pb-3 pt-8 bg-gradient-to-t from-black/95 via-black/70 to-transparent space-y-2 mt-auto">
-          <div className="max-w-[90%] max-h-[140px] overflow-y-auto no-scrollbar space-y-1.5 pr-1">
-            {displayMessages.map((m) => (
-              <div
-                key={m.id}
-                className="inline-flex items-baseline gap-1.5 bg-black/55 backdrop-blur-sm border border-[#E5B95C]/15 rounded-xl px-2.5 py-1 max-w-full mr-2"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    const found = viewers.find((v) => v.publicId === m.publicId);
-                    setActiveSheet({
-                      type: 'viewerProfile',
-                      viewer: found || {
-                        name: m.user,
-                        publicId: m.publicId,
-                        kind: m.kind,
-                        muted: false,
-                        isAdmin: false,
-                      },
-                      showManage: false,
-                    });
-                  }}
-                  className={`text-[11px] font-bold shrink-0 hover:underline cursor-pointer ${
-                    m.kind === 'BOT_SYS' ? 'text-amber-300/80 font-mono' : 'text-[#F5D680]'
-                  }`}
-                >
-                  {m.user}
-                </button>
-                <span className="text-[11px] text-[#FFF6EB]/95 break-words">
-                  {m.text}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          {showEmojiPicker && (
-            <div className="rounded-2xl bg-[#1D120C]/95 border border-[#E5B95C]/40 p-2.5 space-y-2 backdrop-blur-md shadow-2xl">
-              <div className="flex items-center gap-1.5 border-b border-[#E5B95C]/15 pb-1.5">
-                {Object.keys(EMOJI_CATEGORIES).map((cat) => (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => setActiveEmojiTab(cat)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
-                      activeEmojiTab === cat
-                        ? 'studio-gold-btn'
-                        : 'bg-[#110A07] text-[#FFF6EB]/70'
-                    }`}
-                  >
-                    {cat}
-                  </button>
-                ))}
-              </div>
-              <div className="grid grid-cols-6 gap-1">
-                {emojis.map((em) => (
-                  <button
-                    key={em}
-                    type="button"
-                    onClick={() => setMessageInput((v) => v + em)}
-                    className="py-1 text-base hover:bg-[#E5B95C]/20 rounded-lg cursor-pointer"
-                  >
-                    {em}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* EXACT Bottom Nav Order: 1. Write a message + Emoji, 2. Three-line menu, 3. Guest Live, 4. PK, 5. Gift */}
-          <div className="flex items-center gap-1.5">
-            <div className="flex-1 min-w-0 flex items-center bg-[#090503]/92 border border-[#E5B95C]/35 rounded-2xl px-2.5 py-1.5 backdrop-blur-md">
-              <input
-                type="text"
-                value={messageInput}
-                onChange={(e) => setMessageInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSendChatMessage();
-                }}
-                placeholder="Write a message..."
-                className="flex-1 min-w-0 bg-transparent text-xs text-[#FFF6EB] placeholder:text-[#FFF6EB]/50 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowEmojiPicker((v) => !v)}
-                className="px-1 text-sm shrink-0 cursor-pointer"
-                title="Emoji Collection"
-              >
-                😊
-              </button>
-              <button
-                type="button"
-                onClick={handleSendChatMessage}
-                className="text-[11px] font-extrabold text-[#F5D680] pl-1 shrink-0 cursor-pointer"
-                title="Send"
-              >
-                ➤
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setActiveSheet({ type: 'threeLineMenu' })}
-              className="w-9 h-9 rounded-2xl bg-[#110A07]/95 hover:bg-[#1D120C] border border-[#E5B95C]/30 flex items-center justify-center text-[#FFF6EB] shrink-0 cursor-pointer"
-              title="Creator Menu"
-            >
-              ☰
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (isViewerMode && activeRoom && user) {
-                  sendLiveRoomJoinRequest({
-                    roomId: activeRoom.roomId,
-                    requesterUid: user.uid,
-                    requesterName: effectiveName,
-                    requestKind: 'guest_live',
-                  })
-                    .then(() => onShowToast('Guest Live request sent to host!'))
-                    .catch(() => {});
-                } else {
-                  setActiveSheet({ type: 'guestLive' });
-                }
-              }}
-              className="relative w-9 h-9 rounded-2xl bg-[#110A07]/95 hover:bg-[#1D120C] border border-[#E5B95C]/30 flex items-center justify-center text-[#F5D680] text-xs shrink-0 cursor-pointer"
-              title="Guest Live"
-            >
-              👥
-              {!isViewerMode && guestRequests.length + remoteRequests.filter((r) => r.status === 'pending').length > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full studio-gold-btn text-[9px] font-extrabold flex items-center justify-center">
-                  {guestRequests.length + remoteRequests.filter((r) => r.status === 'pending').length}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveSheet({ type: 'pkMenu' })}
-              className="w-9 h-9 rounded-2xl bg-[#110A07]/95 hover:bg-[#1D120C] border border-[#E5B95C]/45 flex items-center justify-center text-[#F5D680] text-[11px] font-extrabold shrink-0 cursor-pointer"
-              title="PK Menu"
-            >
-              PK
-            </button>
-
-            <button
-              type="button"
-              onClick={() =>
-                setActiveSheet({ type: 'gifts', tab: 'free', contextLabel: 'Creator Live' })
-              }
-              className="w-9 h-9 rounded-2xl studio-gold-btn flex items-center justify-center text-sm shrink-0 cursor-pointer"
-              title="Gift"
-            >
-              🎁
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // =====================================================================
-  // SCREEN 3: 1V1 PK SCREEN (NORMAL PK + OFFICIAL PK + COUNTRY & TIMEZONE)
-  // =====================================================================
-  const render1v1Pk = () => {
-    const countryObj =
-      OFFICIAL_COUNTRIES.find((c) => c.code === selectedCountry) ||
-      OFFICIAL_COUNTRIES[1];
-    const countryHosts = OFFICIAL_HOSTS_BY_COUNTRY[selectedCountry] || [];
-    const selectedHost =
-      countryHosts.find((h) => h.id === selectedOfficialHostId) || countryHosts[0];
-
-    return (
-      <div className="flex-1 flex flex-col bg-[#110A07] text-xs text-[#FFF6EB] overflow-hidden">
-        <div className="px-4 pt-10 pb-3 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#090503]/90 shrink-0">
-          <button
-            type="button"
-            onClick={() => setScreen(activeRoom ? 'creator_live' : 'live_setup')}
-            className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] font-semibold cursor-pointer"
-          >
-            ← Back
-          </button>
-          <h2 className="text-sm font-extrabold text-[#FFF6EB]">1V1 PK</h2>
-          <button
-            type="button"
-            onClick={() => setScreen('multi_pk')}
-            className="px-2.5 py-1.5 rounded-xl bg-[#E5B95C]/15 border border-[#E5B95C]/35 text-[11px] font-bold text-[#F5D680] cursor-pointer"
-          >
-            Multi PK
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5">
-          {/* Request Toggles */}
-          <div className="studio-glass-card rounded-2xl p-3 space-y-2">
-            <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-              Incoming PK Request Toggles
-            </div>
-            <button
-              type="button"
-              onClick={() => setReceiveNormalPk((v) => !v)}
-              className="w-full p-2.5 rounded-xl bg-[#090503]/85 border border-[#E5B95C]/20 flex items-center justify-between cursor-pointer"
-            >
-              <span className="font-semibold text-[#FFF6EB]">
-                Receive Normal 1V1 PK Requests
-              </span>
-              <span
-                className={`px-2.5 py-0.5 rounded-lg font-mono text-[10px] font-bold ${
-                  receiveNormalPk ? 'studio-gold-btn' : 'bg-[#1D120C] text-[#FFF6EB]/55'
-                }`}
-              >
-                {receiveNormalPk ? 'ON' : 'OFF'}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setReceiveOfficialPk((v) => !v)}
-              className="w-full p-2.5 rounded-xl bg-[#090503]/85 border border-[#E5B95C]/20 flex items-center justify-between cursor-pointer"
-            >
-              <span className="font-semibold text-[#FFF6EB]">
-                Receive Official PK Requests
-              </span>
-              <span
-                className={`px-2.5 py-0.5 rounded-lg font-mono text-[10px] font-bold ${
-                  receiveOfficialPk ? 'studio-gold-btn' : 'bg-[#1D120C] text-[#FFF6EB]/55'
-                }`}
-              >
-                {receiveOfficialPk ? 'ON' : 'OFF'}
-              </span>
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#090503] border border-[#E5B95C]/20">
-            <button
-              type="button"
-              onClick={() => setPkTab('normal')}
-              className={`py-2 rounded-xl font-bold cursor-pointer ${
-                pkTab === 'normal' ? 'studio-gold-btn' : 'text-[#FFF6EB]/70'
-              }`}
-            >
-              Normal PK
-            </button>
-            <button
-              type="button"
-              onClick={() => setPkTab('official')}
-              className={`py-2 rounded-xl font-bold cursor-pointer ${
-                pkTab === 'official' ? 'studio-gold-btn' : 'text-[#FFF6EB]/70'
-              }`}
-            >
-              Official PK
-            </button>
-          </div>
-
-          {pkTab === 'normal' ? (
-            <>
-              {/* Real Firestore incoming challenges */}
-              {receiveNormalPk &&
-                realIncomingPkInvites.map((inv) => (
-                  <div
-                    key={inv.inviteId}
-                    className="studio-glass-card rounded-2xl p-3.5 border-[#E5B95C]/55 space-y-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-mono uppercase text-[#F5D680] font-bold">
-                        Live User PK Challenge
-                      </span>
-                      <span className="text-[10px] font-mono text-[#FFF6EB]/65">
-                        {inv.durationMin}m match
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <div>
-                        <div className="font-bold text-[#FFF6EB]">{inv.fromName}</div>
-                        <div className="text-[10px] font-mono text-[#F5D680]">
-                          {inv.fromPublicId}
-                        </div>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            respondPkInvite({
-                              inviteId: inv.inviteId,
-                              status: 'accepted',
-                              durationMin: inv.durationMin,
-                            }).catch(() => {});
-                            setScreen('creator_live');
-                            onShowToast(`Accepted 1V1 PK with ${inv.fromName}!`);
-                          }}
-                          className="px-3 py-1.5 rounded-xl studio-gold-btn text-[11px] font-bold cursor-pointer"
-                        >
-                          Accept &amp; Play
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            respondPkInvite({
-                              inviteId: inv.inviteId,
-                              status: 'declined',
-                            }).catch(() => {})
-                          }
-                          className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] text-rose-200 text-[11px] font-bold cursor-pointer"
-                        >
-                          Decline
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                ))}
-
-              {userPrivacy.doNotAcceptStrangerPkInvites && (
-                <div className="p-2.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-[11px] text-amber-200 font-semibold">
-                  Privacy Shield Active: PK invitations from strangers are blocked. Only people you follow can challenge you.
-                </div>
-              )}
-
-              {/* Interactive Sample Incoming Normal PK (blocked when Stranger PK Invites are disabled) */}
-              {receiveNormalPk &&
-                !userPrivacy.doNotAcceptStrangerPkInvites &&
-                sampleIncomingStatus === 'pending' && (
-                <div className="studio-glass-card rounded-2xl p-3.5 border-[#E5B95C]/45 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-mono uppercase text-[#F5D680] font-bold">
-                      Incoming Normal PK
-                    </span>
-                    <span className="text-[10px] font-mono text-[#FFF6EB]/65">10m match</span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <div className="font-bold text-[#FFF6EB]">Maya Sterling</div>
-                      <div className="text-[10px] font-mono text-[#F5D680]">MEEI-519044</div>
-                    </div>
-                    <div className="flex gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSampleIncomingStatus('accepted');
-                          setActivePkBattle({
-                            isReal: false,
-                            opponentName: 'Maya Sterling',
-                            opponentPublicId: 'MEEI-519044',
-                            modeLabel: '1V1 PK',
-                            myScore: 420,
-                            opponentScore: 380,
-                            remainingSec: 10 * 60,
-                            ended: false,
-                          });
-                          setScreen('creator_live');
-                          onShowToast('Accepted 1V1 PK with Maya Sterling!');
-                        }}
-                        className="px-3 py-1.5 rounded-xl studio-gold-btn text-[11px] font-bold cursor-pointer"
-                      >
-                        Accept
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSampleIncomingStatus('declined');
-                          onShowToast('Declined Normal PK request');
-                        }}
-                        className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] text-rose-200 text-[11px] font-bold cursor-pointer"
-                      >
-                        Decline
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              <div className="studio-glass-card rounded-2xl p-3.5 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                    Match Duration
-                  </span>
-                  <span className="text-[10px] font-mono text-[#FFF6EB]/65">
-                    Expires in 1 min
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([5, 10, 15] as const).map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setNormalDuration(d)}
-                      className={`py-2 rounded-xl font-mono font-bold border cursor-pointer ${
-                        normalDuration === d
-                          ? 'studio-gold-btn border-[#FCE9B2]'
-                          : 'bg-[#090503] text-[#FFF6EB]/75 border-[#E5B95C]/20'
-                      }`}
-                    >
-                      {d} mins
-                    </button>
-                  ))}
-                </div>
-
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold pt-1">
-                  Live &amp; Online Creators
-                </div>
-                <div className="space-y-2">
-                  {pkChallengerList.map((c) => {
-                    const isSent = sentNormalTargetId === c.id && normalExpirySec > 0;
-                    return (
-                      <div
-                        key={c.id}
-                        className="p-2.5 rounded-xl bg-[#090503]/85 border border-[#E5B95C]/20 flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-bold text-[#FFF6EB] truncate flex items-center gap-1.5">
-                            <span>{c.name}</span>
-                            {c.isReal && (
-                              <span className="px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-mono">
-                                REAL
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[10px] font-mono text-[#F5D680] truncate">
-                            {c.publicId} · {c.meta}
-                          </div>
-                        </div>
-                        <div className="flex gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              setSentNormalTargetId(c.id);
-                              setNormalExpirySec(60);
-                              if (c.isReal && user) {
-                                await sendPkInvite({
-                                  fromUid: user.uid,
-                                  fromName: effectiveName,
-                                  fromAvatar: effectiveAvatar,
-                                  toUid: c.uid,
-                                  toName: c.name,
-                                  toPublicId: c.publicId,
-                                  pkMode: 'normal_1v1',
-                                  durationMin: normalDuration,
-                                  expirySec: 60,
-                                }).catch(() => {});
-                                onShowToast(`1V1 PK invite sent to ${c.name}!`);
-                              } else {
-                                setActivePkBattle({
-                                  isReal: false,
-                                  opponentName: c.name,
-                                  opponentPublicId: c.publicId,
-                                  modeLabel: '1V1 PK',
-                                  myScore: 0,
-                                  opponentScore: 0,
-                                  remainingSec: normalDuration * 60,
-                                  ended: false,
-                                });
-                                setScreen('creator_live');
-                                onShowToast(`Started 1V1 PK vs ${c.name}!`);
-                              }
-                            }}
-                            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
-                              isSent
-                                ? 'bg-[#2A1A11] border border-[#E5B95C]/45 text-[#F5D680] font-mono'
-                                : 'studio-gold-btn'
-                            }`}
-                          >
-                            {isSent ? `Sent (${formatTimer(normalExpirySec)})` : 'Send PK'}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </>
-          ) : (
-            <div className="studio-glass-card rounded-2xl p-3.5 space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                  Country &amp; Timezone
-                </span>
-                <span className="text-[10px] font-mono text-[#F5D680]">
-                  {countryObj.tzLabel}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {OFFICIAL_COUNTRIES.map((ct) => (
-                  <button
-                    key={ct.code}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCountry(ct.code);
-                      const first = OFFICIAL_HOSTS_BY_COUNTRY[ct.code]?.[0];
-                      if (first) setSelectedOfficialHostId(first.id);
-                    }}
-                    className={`shrink-0 px-3 py-1.5 rounded-xl font-bold border cursor-pointer ${
-                      selectedCountry === ct.code
-                        ? 'studio-gold-btn border-[#FCE9B2]'
-                        : 'bg-[#090503] text-[#FFF6EB]/75 border-[#E5B95C]/20'
-                    }`}
-                  >
-                    {ct.name}
-                  </button>
-                ))}
-              </div>
-
-              <div className="space-y-1.5">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                  Official Host ({countryObj.name})
-                </div>
-                {countryHosts.map((h) => (
-                  <button
-                    key={h.id}
-                    type="button"
-                    onClick={() => setSelectedOfficialHostId(h.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border flex items-center justify-between cursor-pointer ${
-                      selectedHost?.id === h.id
-                        ? 'bg-[#E5B95C]/15 border-[#E5B95C]'
-                        : 'bg-[#090503]/85 border-[#E5B95C]/20'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-bold text-[#FFF6EB]">{h.name}</div>
-                      <div className="text-[10px] font-mono text-[#F5D680]">
-                        {h.publicId} · {h.tier}
-                      </div>
-                    </div>
-                    <span className="text-[#F5D680] font-bold">
-                      {selectedHost?.id === h.id ? '✓' : '›'}
-                    </span>
-                  </button>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="block text-[10px] font-mono text-[#FFF6EB]/65 mb-1">
-                    Schedule Date
-                  </label>
-                  <input
-                    type="date"
-                    value={officialDate}
-                    onChange={(e) => setOfficialDate(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-[#090503] border border-[#E5B95C]/25 text-xs text-[#FFF6EB]"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-mono text-[#FFF6EB]/65 mb-1">
-                    Time ({countryObj.tzLabel})
-                  </label>
-                  <input
-                    type="time"
-                    value={officialTime}
-                    onChange={(e) => setOfficialTime(e.target.value)}
-                    className="w-full px-2.5 py-2 rounded-xl bg-[#090503] border border-[#E5B95C]/25 text-xs text-[#FFF6EB]"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold mb-1.5">
-                  Duration
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([10, 15, 20] as const).map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setOfficialDuration(d)}
-                      className={`py-1.5 rounded-xl font-mono font-bold border cursor-pointer ${
-                        officialDuration === d
-                          ? 'studio-gold-btn border-[#FCE9B2]'
-                          : 'bg-[#090503] text-[#FFF6EB]/75 border-[#E5B95C]/20'
-                      }`}
-                    >
-                      {d} mins
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setOfficialSent(true);
-                  setOfficialExpirySec(4 * 3600);
-                  onShowToast(
-                    `Official PK scheduled with ${selectedHost?.name || 'Host'} (${countryObj.tzLabel}, 4h expiry)`
-                  );
-                }}
-                className="w-full py-3 rounded-2xl studio-gold-btn font-extrabold text-xs cursor-pointer"
-              >
-                {officialSent && officialExpirySec > 0
-                  ? `Official PK Sent · Expires ${formatTimer(officialExpirySec)}`
-                  : 'Send Official PK Request (4h Expiry)'}
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  // =====================================================================
-  // SCREEN 4: MULTI PK SCREEN
-  // =====================================================================
-  const renderMultiPk = () => {
-    const visibleParts = multiParticipants.slice(0, multiSlotLimit);
-
-    return (
-      <div className="flex-1 flex flex-col bg-[#110A07] text-xs text-[#FFF6EB] overflow-hidden">
-        <div className="px-4 pt-10 pb-3 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#090503]/90 shrink-0">
-          <button
-            type="button"
-            onClick={() => setScreen(activeRoom ? 'creator_live' : 'live_setup')}
-            className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] font-semibold cursor-pointer"
-          >
-            ← Back
-          </button>
-          <h2 className="text-sm font-extrabold text-[#FFF6EB]">Multi PK</h2>
-          <button
-            type="button"
-            onClick={() => setMultiShowResult((v) => !v)}
-            className="px-2.5 py-1.5 rounded-xl bg-[#E5B95C]/15 border border-[#E5B95C]/35 text-[11px] font-bold text-[#F5D680] cursor-pointer"
-          >
-            Result
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
-          {multiShowResult ? (
-            <div className="studio-glass-card rounded-2xl p-4 border-[#E5B95C]/50 space-y-3 text-center">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                Multi PK Result Summary
-              </div>
-              <div className="text-lg font-extrabold text-[#FCE9B2]">
-                {multiTeamAScore >= multiTeamBScore ? 'Team A Wins!' : 'Team B Wins!'}
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs">
-                <div className="p-3 rounded-xl bg-[#090503] border border-[#E5B95C]/25">
-                  <div className="text-[10px] font-mono text-[#F5D680]">Team A</div>
-                  <div className="text-sm font-extrabold text-[#FFF6EB]">
-                    {multiTeamAScore.toLocaleString()}
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-[#090503] border border-[#E5B95C]/25">
-                  <div className="text-[10px] font-mono text-[#FFF6EB]/65">Team B</div>
-                  <div className="text-sm font-extrabold text-[#FFF6EB]">
-                    {multiTeamBScore.toLocaleString()}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setMultiShowResult(false)}
-                className="w-full py-2.5 rounded-xl studio-gold-btn font-bold cursor-pointer"
-              >
-                Back to Multi PK Stage
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="studio-glass-card rounded-2xl p-3 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono uppercase text-[#E5B95C] font-bold">
-                    Participant Slots &amp; Arrangement
-                  </span>
-                  <span className="font-mono text-xs font-extrabold text-[#F5D680]">
-                    {formatTimer(multiTimerSec)}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([2, 4, 6] as const).map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => setMultiSlotLimit(s)}
-                      className={`py-1.5 rounded-xl font-mono font-bold border cursor-pointer ${
-                        multiSlotLimit === s
-                          ? 'studio-gold-btn border-[#FCE9B2]'
-                          : 'bg-[#090503] text-[#FFF6EB]/75 border-[#E5B95C]/20'
-                      }`}
-                    >
-                      {s} Slots
-                    </button>
-                  ))}
-                </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  {(['Team A vs Team B', 'Solo Free-For-All'] as const).map((arr) => (
-                    <button
-                      key={arr}
-                      type="button"
-                      onClick={() => setMultiArrangement(arr)}
-                      className={`py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${
-                        multiArrangement === arr
-                          ? 'studio-gold-btn border-[#FCE9B2]'
-                          : 'bg-[#090503] text-[#FFF6EB]/75 border-[#E5B95C]/20'
-                      }`}
-                    >
-                      {arr}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="studio-glass-card rounded-2xl p-3 space-y-2">
-                <div className="flex items-center justify-between text-[11px] font-bold">
-                  <span className="text-[#F5D680]">
-                    Team A: {multiTeamAScore.toLocaleString()}
-                  </span>
-                  <span className="text-[#FFF6EB]/85">
-                    Team B: {multiTeamBScore.toLocaleString()}
-                  </span>
-                </div>
-                <div className="h-2 rounded-full bg-[#090503] overflow-hidden flex">
-                  <div
-                    className="h-full bg-gradient-to-r from-[#CFA03E] to-[#F5D680]"
-                    style={{
-                      width: `${Math.round(
-                        (multiTeamAScore /
-                          Math.max(1, multiTeamAScore + multiTeamBScore)) *
-                          100
-                      )}%`,
-                    }}
-                  />
-                  <div className="h-full bg-[#3C2518] flex-1" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                {visibleParts.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-2.5 rounded-2xl bg-[#1D120C] border border-[#E5B95C]/25 space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[#E5B95C]/15 text-[#F5D680]">
-                        {p.team}
-                      </span>
-                      <span className="text-[9px] font-mono text-[#FFF6EB]/65">
-                        {p.status}
-                      </span>
-                    </div>
-                    <div className="font-bold text-[#FFF6EB] truncate">{p.name}</div>
-                    <div className="text-[10px] font-mono text-[#FFF6EB]/65">
-                      {p.publicId} · {p.score.toLocaleString()}
-                    </div>
-                    <div className="flex items-center gap-1 pt-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setMultiParticipants((prev) =>
-                            prev.map((x) =>
-                              x.id === p.id ? { ...x, mic: !x.mic } : x
-                            )
-                          )
-                        }
-                        className="flex-1 py-1 rounded-lg bg-[#090503] border border-[#E5B95C]/20 text-[10px] font-bold cursor-pointer"
-                      >
-                        {p.mic ? '🎙️ On' : '🔇 Off'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMultiParticipants((prev) =>
-                            prev.map((x) =>
-                              x.id === p.id ? { ...x, score: x.score + 250 } : x
-                            )
-                          );
-                          onShowToast(`+250 pts to ${p.name}`);
-                        }}
-                        className="px-2 py-1 rounded-lg bg-[#E5B95C]/20 text-[#F5D680] text-[10px] font-bold cursor-pointer"
-                      >
-                        +250
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMultiBattleRunning((v) => !v);
-                    onShowToast(
-                      multiBattleRunning
-                        ? 'Multi PK battle paused'
-                        : 'Multi PK battle started!'
-                    );
-                  }}
-                  className="py-2.5 rounded-2xl studio-gold-btn font-extrabold cursor-pointer"
-                >
-                  {multiBattleRunning ? 'Pause Battle' : 'Start Battle'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMultiBattleRunning(false);
-                    setMultiShowResult(true);
-                  }}
-                  className="py-2.5 rounded-2xl bg-[#1D120C] border border-[#E5B95C]/35 font-bold text-[#F5D680] cursor-pointer"
-                >
-                  Finish &amp; Result
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  // =====================================================================
-  // SCREEN 5: PUNISHMENT PK SCREEN
-  // =====================================================================
-  const renderPunishmentPk = () => {
-    const opp =
-      pkChallengerList.find((c) => c.id === punishOpponentId) || pkChallengerList[0];
-    const presets = [
-      {
-        id: 'preset_a',
-        title: 'Configurable Rule Slot A',
-        desc: 'Song or acoustic performance challenge.',
-      },
-      {
-        id: 'preset_b',
-        title: 'Configurable Rule Slot B',
-        desc: 'Funny face / filter dare on camera.',
-      },
-      {
-        id: 'preset_c',
-        title: 'Custom Host Rule (Draft)',
-        desc: 'Host-defined friendly challenge; zero financial consequences.',
-      },
-    ];
-    const selectedPreset = presets.find((p) => p.id === punishPresetId) || presets[0];
-
-    return (
-      <div className="flex-1 flex flex-col bg-[#110A07] text-xs text-[#FFF6EB] overflow-hidden">
-        <div className="px-4 pt-10 pb-3 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#090503]/90 shrink-0">
-          <button
-            type="button"
-            onClick={() => setScreen(activeRoom ? 'creator_live' : 'live_setup')}
-            className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] font-semibold cursor-pointer"
-          >
-            ← Back
-          </button>
-          <h2 className="text-sm font-extrabold text-[#FFF6EB]">Punishment PK</h2>
-          <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-[#E5B95C]/15 text-[#F5D680] border border-[#E5B95C]/30">
-            Configurable
-          </span>
-        </div>
-
-        <div className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3">
-          {punishShowResult ? (
-            <div className="studio-glass-card rounded-2xl p-4 border-[#E5B95C]/50 space-y-3 text-center">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                Punishment PK Result
-              </div>
-              <div className="text-base font-extrabold text-[#FFF6EB]">
-                Session Complete · {opp?.name}
-              </div>
-              <p className="text-[11px] text-[#FFF6EB]/75">
-                {selectedPreset.title} — {punishCustomNote}
-              </p>
-              <button
-                type="button"
-                onClick={() => setPunishShowResult(false)}
-                className="w-full py-2.5 rounded-xl studio-gold-btn font-bold cursor-pointer"
-              >
-                Configure Another
-              </button>
-            </div>
-          ) : (
-            <>
-              <div className="studio-glass-card rounded-2xl p-3.5 space-y-2">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                  1. Select Opponent
-                </div>
-                <div className="space-y-1.5 max-h-36 overflow-y-auto no-scrollbar">
-                  {pkChallengerList.map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => setPunishOpponentId(c.id)}
-                      className={`w-full text-left p-2.5 rounded-xl border flex items-center justify-between cursor-pointer ${
-                        opp?.id === c.id
-                          ? 'bg-[#E5B95C]/15 border-[#E5B95C]'
-                          : 'bg-[#090503]/85 border-[#E5B95C]/20'
-                      }`}
-                    >
-                      <div>
-                        <div className="font-bold text-[#FFF6EB]">{c.name}</div>
-                        <div className="text-[10px] font-mono text-[#F5D680]">
-                          {c.publicId}
-                        </div>
-                      </div>
-                      <span className="text-[#F5D680] font-bold">
-                        {opp?.id === c.id ? '✓' : '›'}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="studio-glass-card rounded-2xl p-3.5 space-y-2">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                  2. Timing Settings
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {([3, 5, 10] as const).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setPunishTimingMin(m)}
-                      className={`py-1.5 rounded-xl font-mono font-bold border cursor-pointer ${
-                        punishTimingMin === m
-                          ? 'studio-gold-btn border-[#FCE9B2]'
-                          : 'bg-[#090503] text-[#FFF6EB]/75 border-[#E5B95C]/20'
-                      }`}
-                    >
-                      {m} mins
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="studio-glass-card rounded-2xl p-3.5 space-y-2">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                  3. Configurable Rule Slots
-                </div>
-                {presets.map((pr) => (
-                  <button
-                    key={pr.id}
-                    type="button"
-                    onClick={() => setPunishPresetId(pr.id)}
-                    className={`w-full text-left p-2.5 rounded-xl border cursor-pointer ${
-                      punishPresetId === pr.id
-                        ? 'bg-[#E5B95C]/15 border-[#E5B95C]'
-                        : 'bg-[#090503]/85 border-[#E5B95C]/20'
-                    }`}
-                  >
-                    <div className="font-bold text-[#FFF6EB]">{pr.title}</div>
-                    <div className="text-[10px] text-[#FFF6EB]/65">{pr.desc}</div>
-                  </button>
-                ))}
-                <input
-                  type="text"
-                  value={punishCustomNote}
-                  onChange={(e) => setPunishCustomNote(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#090503] border border-[#E5B95C]/25 text-xs text-[#FFF6EB]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!opp) return;
-                    setConfirmState({
-                      title: 'Confirm Punishment PK?',
-                      message: `Start ${punishTimingMin}-minute Punishment PK with ${opp.name} using "${selectedPreset.title}"?`,
-                      confirmText: 'Confirm & Start',
-                      danger: false,
-                      onConfirm: async () => {
-                        if (opp.isReal && user) {
-                          await sendPkInvite({
-                            fromUid: user.uid,
-                            fromName: effectiveName,
-                            fromAvatar: effectiveAvatar,
-                            toUid: opp.uid,
-                            toName: opp.name,
-                            toPublicId: opp.publicId,
-                            pkMode: 'punishment_pk',
-                            durationMin: punishTimingMin,
-                            expirySec: 120,
-                            punishmentRule: punishCustomNote,
-                          }).catch(() => {});
-                        }
-                        setActivePkBattle({
-                          isReal: false,
-                          opponentName: opp.name,
-                          opponentPublicId: opp.publicId,
-                          modeLabel: 'Punishment PK',
-                          myScore: 0,
-                          opponentScore: 0,
-                          remainingSec: punishTimingMin * 60,
-                          punishmentRule: punishCustomNote,
-                          ended: false,
-                        });
-                        setScreen('creator_live');
-                        onShowToast(`Punishment PK started (${punishTimingMin}m)`);
-                      },
-                    });
-                  }}
-                  className="py-3 rounded-2xl studio-gold-btn font-extrabold cursor-pointer"
-                >
-                  Confirm &amp; Start
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPunishShowResult(true)}
-                  className="py-3 rounded-2xl bg-[#1D120C] border border-[#E5B95C]/35 font-bold text-[#F5D680] cursor-pointer"
-                >
-                  View Result
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
-
-  // =====================================================================
-  // SCREEN 6: PUBLIC AUDIO ROOM (STRICTLY AUDIO-ONLY, ZERO VIDEO CONTROLS)
-  // =====================================================================
-  const renderAudioRoom = () => (
-    <div className="flex-1 flex flex-col bg-[#110A07] text-xs text-[#FFF6EB] overflow-hidden">
-      <div className="px-4 pt-10 pb-3 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#090503]/90 shrink-0">
-        <button
-          type="button"
-          onClick={() => setScreen('live_setup')}
-          className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] font-semibold cursor-pointer"
-        >
-          ← Back
-        </button>
-        <div className="text-center">
-          <h2 className="text-sm font-extrabold text-[#FFF6EB]">Audio Room</h2>
-          <div className="text-[9px] font-mono text-[#F5D680]">
-            Audio-Only · 342 Listeners
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setActiveSheet({ type: 'audioRequests' })}
-          className="px-2.5 py-1.5 rounded-xl bg-[#E5B95C]/15 border border-[#E5B95C]/35 text-[10px] font-bold text-[#F5D680] cursor-pointer"
-        >
-          Requests ({audioSeatRequests.length})
-        </button>
-      </div>
-
-      <div className="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3">
-        <div className="studio-glass-card rounded-2xl p-3 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-[10px] font-mono uppercase text-[#E5B95C] font-bold">
-              Public Audio Stage
-            </div>
-            <div className="font-bold text-[#FFF6EB] truncate">{audioTitle}</div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setAudioHostMuted((v) => !v)}
-            className={`px-3 py-1.5 rounded-xl font-bold shrink-0 cursor-pointer ${
-              audioHostMuted
-                ? 'bg-rose-950/80 text-rose-200 border border-rose-500/40'
-                : 'studio-gold-btn'
-            }`}
-          >
-            {audioHostMuted ? '🔇 Muted' : '🎙️ Live'}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2">
-          {audioSeats.map((s) => (
-            <div
-              key={s.seatNo}
-              className={`p-2.5 rounded-2xl bg-[#1D120C] border ${
-                s.name ? 'border-[#E5B95C]/35' : 'border-[#E5B95C]/15 border-dashed'
-              } flex flex-col items-center text-center gap-1`}
-            >
-              <div
-                className={`w-11 h-11 rounded-full ${
-                  s.name
-                    ? 'bg-gradient-to-br from-[#F5D680] to-[#AD7F22] text-[#110A07]'
-                    : 'bg-[#090503] text-[#FFF6EB]/40'
-                } font-extrabold text-xs flex items-center justify-center`}
-              >
-                {s.name ? s.name.slice(0, 2).toUpperCase() : `#${s.seatNo}`}
-              </div>
-              <div className="text-[10px] font-bold text-[#FFF6EB] truncate w-full">
-                {s.name || `Open Seat ${s.seatNo}`}
-              </div>
-              {s.name && !s.isHost ? (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAudioSeats((prev) =>
-                      prev.map((x) =>
-                        x.seatNo === s.seatNo ? { ...x, name: null, publicId: null } : x
-                      )
-                    );
-                    onShowToast(`Seat #${s.seatNo} vacated`);
-                  }}
-                  className="text-[9px] font-mono text-rose-300 cursor-pointer"
-                >
-                  Remove
-                </button>
-              ) : (
-                <span className="text-[9px] font-mono text-[#F5D680]/75">
-                  {s.isHost ? 'Host' : 'Available'}
-                </span>
-              )}
-            </div>
-          ))}
-        </div>
-
-        <div className="studio-glass-card rounded-2xl p-3 space-y-1.5 max-h-[135px] overflow-y-auto no-scrollbar">
-          {audioComments.map((c) => (
-            <div key={c.id} className="text-[11px]">
-              <span className="font-bold text-[#F5D680]">{c.user}:</span>
-              <span className="text-[#FFF6EB]/90"> {c.text}</span>
-            </div>
-          ))}
-        </div>
-
-        {audioEmojiOpen && (
-          <div className="rounded-2xl bg-[#1D120C] border border-[#E5B95C]/35 p-2 grid grid-cols-6 gap-1">
-            {EMOJI_CATEGORIES.Popular.map((em) => (
-              <button
-                key={em}
-                type="button"
-                onClick={() => setAudioCommentInput((v) => v + em)}
-                className="py-1 text-base hover:bg-[#E5B95C]/20 rounded-lg cursor-pointer"
-              >
-                {em}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      <div className="p-3 bg-[#090503]/95 border-t border-[#E5B95C]/15 flex items-center gap-1.5 shrink-0">
-        <div className="flex-1 flex items-center bg-[#110A07] border border-[#E5B95C]/30 rounded-2xl px-2.5 py-1.5">
-          <input
-            type="text"
-            value={audioCommentInput}
-            onChange={(e) => setAudioCommentInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && audioCommentInput.trim()) {
-                setAudioComments((prev) => [
-                  ...prev,
-                  {
-                    id: `ac_${Date.now()}`,
-                    user: effectiveName,
-                    publicId: effectivePublicId,
-                    text: audioCommentInput.trim(),
-                  },
-                ]);
-                setAudioCommentInput('');
-                setAudioEmojiOpen(false);
-              }
-            }}
-            placeholder="Write a comment..."
-            className="flex-1 min-w-0 bg-transparent text-xs text-[#FFF6EB] placeholder:text-[#FFF6EB]/50 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => setAudioEmojiOpen((v) => !v)}
-            className="px-1 text-sm cursor-pointer"
-          >
-            😊
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!audioCommentInput.trim()) return;
-              setAudioComments((prev) => [
-                ...prev,
-                {
-                  id: `ac_${Date.now()}`,
-                  user: effectiveName,
-                  publicId: effectivePublicId,
-                  text: audioCommentInput.trim(),
-                },
-              ]);
-              setAudioCommentInput('');
-              setAudioEmojiOpen(false);
-            }}
-            className="text-[11px] font-extrabold text-[#F5D680] pl-1 cursor-pointer"
-          >
-            ➤
-          </button>
-        </div>
-        <button
-          type="button"
-          onClick={() =>
-            setActiveSheet({ type: 'gifts', tab: 'free', contextLabel: 'Audio Room' })
-          }
-          className="w-9 h-9 rounded-2xl studio-gold-btn flex items-center justify-center text-sm shrink-0 cursor-pointer"
-          title="Gift"
-        >
-          🎁
-        </button>
-      </div>
-    </div>
-  );
-
-  // =====================================================================
-  // SCREEN 7: PRIVATE AUDIO ROOM (MANUAL 5-DIGIT CODE, ZERO VIDEO)
-  // =====================================================================
-  const renderPrivateRoom = () => {
-    const currentCode = privateDigits.join('');
-    const isValid5Digits = /^\d{5}$/.test(currentCode);
-
-    return (
-      <div className="flex-1 flex flex-col bg-[#110A07] text-xs text-[#FFF6EB] overflow-hidden">
-        <div className="px-4 pt-10 pb-3 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#090503]/90 shrink-0">
-          <button
-            type="button"
-            onClick={() => setScreen('live_setup')}
-            className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] font-semibold cursor-pointer"
-          >
-            ← Back
-          </button>
-          <div className="text-center">
-            <h2 className="text-sm font-extrabold text-[#FFF6EB]">Private Room</h2>
-            <div className="text-[9px] font-mono text-[#F5D680]">
-              Audio-Only · Hidden · Manual 5-Digit Code
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActiveSheet({ type: 'privateRequests' })}
-            className="px-2.5 py-1.5 rounded-xl bg-[#E5B95C]/15 border border-[#E5B95C]/35 text-[10px] font-bold text-[#F5D680] cursor-pointer"
-          >
-            Join ({privateJoinRequests.length})
-          </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto no-scrollbar p-3.5 space-y-3">
-          <div className="studio-glass-card rounded-2xl p-3.5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                Manual 5-Digit Code (Host Chosen)
-              </span>
-              <span
-                className={`px-2 py-0.5 rounded-full font-mono text-[10px] ${
-                  privateOpen && !privateExpired
-                    ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                    : 'bg-[#090503] text-[#F5D680] border border-[#E5B95C]/25'
-                }`}
-              >
-                {privateExpired ? 'Expired' : privateOpen ? 'Active' : 'Setup'}
-              </span>
-            </div>
-
-            <div className="grid grid-cols-5 gap-2">
-              {[0, 1, 2, 3, 4].map((idx) => (
-                <input
-                  key={idx}
-                  ref={(el) => {
-                    privateDigitRefs.current[idx] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={1}
-                  value={privateDigits[idx]}
-                  onChange={(e) => {
-                    const clean = e.target.value.replace(/\D/g, '').slice(0, 1);
-                    setPrivateDigits((prev) => {
-                      const next = [...prev];
-                      next[idx] = clean;
-                      return next;
-                    });
-                    if (clean && idx < 4) {
-                      privateDigitRefs.current[idx + 1]?.focus();
-                    }
-                  }}
-                  placeholder="•"
-                  className="h-11 rounded-xl bg-[#090503] border border-[#E5B95C]/40 text-center font-mono text-base font-extrabold text-[#FCE9B2] focus:outline-none focus:border-[#F5D680]"
-                />
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-[10px] font-mono text-[#FFF6EB]/65">Seats:</span>
-              <div className="flex gap-1">
-                {([4, 8, 12] as const).map((cap) => (
-                  <button
-                    key={cap}
-                    type="button"
-                    onClick={() => setPrivateCapacity(cap)}
-                    className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold border cursor-pointer ${
-                      privateCapacity === cap
-                        ? 'studio-gold-btn border-[#FCE9B2]'
-                        : 'bg-[#090503] text-[#FFF6EB]/75 border-[#E5B95C]/20'
-                    }`}
-                  >
-                    {cap}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-1.5 pt-1">
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!isValid5Digits) {
-                    onShowToast('Enter a manual 5-digit numeric code first');
-                    return;
-                  }
-                  setPrivateOpen(true);
-                  setPrivateExpired(false);
-                  if (user) {
-                    const hashed = await hashPrivateRoomCode(currentCode);
-                    startLiveRoomSession({
-                      hostUid: user.uid,
-                      hostName: effectiveName,
-                      hostAvatar: effectiveAvatar,
-                      title: `${effectiveName}'s Private Lounge`,
-                      category: 'Audio',
-                      mode: 'private_room',
-                      isPrivate: true,
-                      privateCodeHash: hashed,
-                      cameraOn: false,
-                      micOn: true,
-                      filterId: 'natural',
-                    }).catch(() => {});
-                  }
-                  onShowToast(`Private Audio Room opened (Code: ${currentCode})`);
-                }}
-                className="py-2 rounded-xl studio-gold-btn font-bold text-[11px] cursor-pointer"
-              >
-                {privateOpen ? 'Room Open ✓' : 'Open Room'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPrivateLocked((v) => !v);
-                  onShowToast(
-                    privateLocked ? 'Private room unlocked' : 'Private room locked'
-                  );
-                }}
-                className="py-2 rounded-xl bg-[#090503] border border-[#E5B95C]/30 font-bold text-[11px] text-[#FFF6EB] cursor-pointer"
-              >
-                {privateLocked ? 'Unlock' : 'Lock'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPrivateExpired((v) => !v);
-                  onShowToast(
-                    privateExpired
-                      ? '5-digit code re-enabled'
-                      : '5-digit code marked expired'
-                  );
-                }}
-                className="py-2 rounded-xl bg-[#090503] border border-[#E5B95C]/30 font-bold text-[11px] text-[#F5D680] cursor-pointer"
-              >
-                {privateExpired ? 'Re-enable' : 'Expire Code'}
-              </button>
-            </div>
-          </div>
-
-          <div className="studio-glass-card rounded-2xl p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                Friend Code Check (Rate-Limited)
-              </span>
-              {privateCooldownSec > 0 ? (
-                <span className="text-[10px] font-mono text-rose-300">
-                  Cooldown {privateCooldownSec}s
-                </span>
-              ) : (
-                <span className="text-[10px] font-mono text-[#FFF6EB]/60">
-                  {privateWrongAttempts}/3 tries
-                </span>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                inputMode="numeric"
-                maxLength={5}
-                value={privateFriendCode}
-                onChange={(e) =>
-                  setPrivateFriendCode(e.target.value.replace(/\D/g, '').slice(0, 5))
-                }
-                placeholder="Enter 5-digit code"
-                className="flex-1 px-3 py-2 rounded-xl bg-[#090503] border border-[#E5B95C]/25 font-mono text-xs text-[#FFF6EB]"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (privateCooldownSec > 0) {
-                    onShowToast(`Rate-limited. Wait ${privateCooldownSec}s`);
-                    return;
-                  }
-                  if (privateExpired) {
-                    onShowToast('Code expired');
-                    return;
-                  }
-                  if (isValid5Digits && privateFriendCode === currentCode) {
-                    setPrivateWrongAttempts(0);
-                    onShowToast('5-digit code verified! Seat request eligible.');
-                  } else {
-                    const nextWrong = privateWrongAttempts + 1;
-                    setPrivateWrongAttempts(nextWrong);
-                    if (nextWrong >= 3) {
-                      setPrivateCooldownSec(30);
-                      onShowToast('Too many wrong attempts. 30s cooldown active.');
-                    } else {
-                      onShowToast(`Invalid 5-digit code (${nextWrong}/3)`);
-                    }
-                  }
-                }}
-                className="px-3.5 py-2 rounded-xl studio-gold-btn font-bold text-[11px] cursor-pointer"
-              >
-                Verify
-              </button>
-            </div>
-          </div>
-
-          <div className="studio-glass-card rounded-2xl p-3 space-y-1.5 max-h-[120px] overflow-y-auto no-scrollbar">
-            {privateComments.map((c) => (
-              <div key={c.id} className="text-[11px]">
-                <span className="font-bold text-[#F5D680]">{c.user}:</span>
-                <span className="text-[#FFF6EB]/90"> {c.text}</span>
-              </div>
-            ))}
-          </div>
-
-          {privateEmojiOpen && (
-            <div className="rounded-2xl bg-[#1D120C] border border-[#E5B95C]/35 p-2 grid grid-cols-6 gap-1">
-              {EMOJI_CATEGORIES.Popular.map((em) => (
-                <button
-                  key={em}
-                  type="button"
-                  onClick={() => setPrivateCommentInput((v) => v + em)}
-                  className="py-1 text-base hover:bg-[#E5B95C]/20 rounded-lg cursor-pointer"
-                >
-                  {em}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="p-3 bg-[#090503]/95 border-t border-[#E5B95C]/15 flex items-center gap-1.5 shrink-0">
-          <div className="flex-1 flex items-center bg-[#110A07] border border-[#E5B95C]/30 rounded-2xl px-2.5 py-1.5">
-            <input
-              type="text"
-              value={privateCommentInput}
-              onChange={(e) => setPrivateCommentInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && privateCommentInput.trim()) {
-                  setPrivateComments((prev) => [
-                    ...prev,
-                    {
-                      id: `pc_${Date.now()}`,
-                      user: effectiveName,
-                      publicId: effectivePublicId,
-                      text: privateCommentInput.trim(),
-                    },
-                  ]);
-                  setPrivateCommentInput('');
-                  setPrivateEmojiOpen(false);
-                }
-              }}
-              placeholder="Write a comment..."
-              className="flex-1 min-w-0 bg-transparent text-xs text-[#FFF6EB] placeholder:text-[#FFF6EB]/50 focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => setPrivateEmojiOpen((v) => !v)}
-              className="px-1 text-sm cursor-pointer"
-            >
-              😊
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!privateCommentInput.trim()) return;
-                setPrivateComments((prev) => [
-                  ...prev,
-                  {
-                    id: `pc_${Date.now()}`,
-                    user: effectiveName,
-                    publicId: effectivePublicId,
-                    text: privateCommentInput.trim(),
-                  },
-                ]);
-                setPrivateCommentInput('');
-                setPrivateEmojiOpen(false);
-              }}
-              className="text-[11px] font-extrabold text-[#F5D680] pl-1 cursor-pointer"
-            >
-              ➤
-            </button>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              setActiveSheet({ type: 'gifts', tab: 'free', contextLabel: 'Private Room' })
-            }
-            className="w-9 h-9 rounded-2xl studio-gold-btn flex items-center justify-center text-sm shrink-0 cursor-pointer"
-            title="Gift"
-          >
-            🎁
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  // =====================================================================
-  // BOTTOM SHEETS & CONFIRMATION OVERLAYS
-  // =====================================================================
-  const renderBottomSheet = () => {
-    if (activeSheet.type === 'none') return null;
-
-    return (
-      <div
-        className="absolute inset-0 z-40 bg-black/75 backdrop-blur-sm flex flex-col justify-end"
-        onClick={(e) => {
-          if (e.target === e.currentTarget) setActiveSheet({ type: 'none' });
-        }}
-      >
-        <div className="studio-sheet-up w-full max-h-[86%] rounded-t-[28px] bg-[#1D120C] border-t border-x border-[#E5B95C]/40 shadow-2xl flex flex-col overflow-hidden text-[#FFF6EB]">
-          {activeSheet.type === 'preLiveSettings' && (
-            <>
-              <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                <div>
-                  <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                    Live Settings
-                  </span>
-                  <h3 className="text-sm font-bold text-[#FFF6EB]">
-                    Broadcast Preferences
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSheet({ type: 'none' })}
-                  className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="p-4 space-y-2.5 text-xs overflow-y-auto">
-                <button
-                  type="button"
-                  onClick={() => setBeautyGlow((v) => !v)}
-                  className="w-full p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20 flex items-center justify-between cursor-pointer"
-                >
-                  <span className="font-bold">Beauty Skin Glow</span>
-                  <span
-                    className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold ${
-                      beautyGlow
-                        ? 'studio-gold-btn'
-                        : 'bg-[#1D120C] text-[#FFF6EB]/60'
-                    }`}
-                  >
-                    {beautyGlow ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMirrorFrontCam((v) => !v)}
-                  className="w-full p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20 flex items-center justify-between cursor-pointer"
-                >
-                  <span className="font-bold">Mirror Front Camera</span>
-                  <span
-                    className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold ${
-                      mirrorFrontCam
-                        ? 'studio-gold-btn'
-                        : 'bg-[#1D120C] text-[#FFF6EB]/60'
-                    }`}
-                  >
-                    {mirrorFrontCam ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHdStream((v) => !v)}
-                  className="w-full p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20 flex items-center justify-between cursor-pointer"
-                >
-                  <span className="font-bold">HD Camera Resolution</span>
-                  <span
-                    className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold ${
-                      hdStream
-                        ? 'studio-gold-btn'
-                        : 'bg-[#1D120C] text-[#FFF6EB]/60'
-                    }`}
-                  >
-                    {hdStream ? '1080p HD' : '720p HD'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextVal = !userPrivacy.liveRecording;
-                    if (onUpdatePrivacy) {
-                      onUpdatePrivacy({
-                        ...userPrivacy,
-                        liveRecording: nextVal,
-                      });
-                    }
-                    onShowToast(
-                      nextVal
-                        ? 'Live Stream Recording enabled'
-                        : 'Live Stream Recording disabled by Privacy Settings'
-                    );
-                  }}
-                  className="w-full p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20 flex items-center justify-between cursor-pointer"
-                >
-                  <span className="font-bold">Live Stream Recording</span>
-                  <span
-                    className={`px-2.5 py-1 rounded-lg font-mono text-[10px] font-bold ${
-                      userPrivacy.liveRecording
-                        ? 'studio-gold-btn'
-                        : 'bg-rose-950/70 text-rose-300'
-                    }`}
-                  >
-                    {userPrivacy.liveRecording ? 'ALLOWED' : 'BLOCKED'}
-                  </span>
-                </button>
-                <div className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/25 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold text-[#F5D680]">Creator Beauty Retouch</span>
-                    <span className="text-[10px] text-emerald-300">Viewers see Natural</span>
-                  </div>
-                  <label className="block space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>Skin Smoothness</span>
-                      <span className="font-mono text-[#F5D680]">{skinSmooth}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={skinSmooth}
-                      onChange={(e) => {
-                        setSkinSmooth(Number(e.target.value));
-                        setHasUserPickedFilter(true);
-                      }}
-                      className="w-full accent-[#E5B95C]"
-                    />
-                  </label>
-                  <label className="block space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <span>Face Brightness</span>
-                      <span className="font-mono text-[#F5D680]">{faceBrightness}%</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={90}
-                      max={130}
-                      value={faceBrightness}
-                      onChange={(e) => {
-                        setFaceBrightness(Number(e.target.value));
-                        setHasUserPickedFilter(true);
-                      }}
-                      className="w-full accent-[#E5B95C]"
-                    />
-                  </label>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSheet({ type: 'none' });
-                    setScreen('pk_1v1');
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-[#1D120C] border border-[#E5B95C]/30 text-xs font-bold text-[#F5D680] cursor-pointer"
-                >
-                  Open 1V1 PK Setup ›
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSheet({ type: 'none' });
-                    setScreen('audio_room');
-                  }}
-                  className="w-full p-2.5 rounded-xl bg-[#1D120C] border border-[#E5B95C]/30 text-xs font-bold text-[#FFF6EB]/85 cursor-pointer"
-                >
-                  Open Public Audio Room ›
-                </button>
-              </div>
-            </>
-          )}
-
-          {activeSheet.type === 'viewerBreakdown' && (() => {
-            const reals = viewers.filter((v) => v.kind === 'REAL_USER');
-            const bots = viewers.filter((v) => v.kind === 'BOT_SYS');
-            const list =
-              activeSheet.tab === 'Real Users'
-                ? reals
-                : activeSheet.tab === 'System Bots'
-                ? bots
-                : viewers;
-            return (
-              <>
-                <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                      Viewer Breakdown
-                    </span>
-                    <h3 className="text-sm font-bold">
-                      Total Viewers: {totalViewers}
-                    </h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSheet({ type: 'none' })}
-                    className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <div className="p-4 overflow-y-auto space-y-3 text-xs">
-                  <div className="rounded-2xl bg-[#110A07] border border-[#E5B95C]/20 p-2.5 flex items-center justify-between">
-                    <span className="text-[11px] text-[#FFF6EB]/75">
-                      Dynamic Viewer Count:
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setTotalViewers((v) => Math.max(1, v - 10))}
-                        className="px-2.5 py-1 rounded-lg bg-[#1D120C] border border-[#E5B95C]/25 font-mono font-bold text-[#F5D680] cursor-pointer"
-                      >
-                        -10
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setTotalViewers((v) => v + 15)}
-                        className="px-2.5 py-1 rounded-lg studio-gold-btn font-mono font-bold cursor-pointer"
-                      >
-                        +15
-                      </button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20">
-                    {(['All', 'Real Users', 'System Bots'] as const).map((tb) => (
-                      <button
-                        key={tb}
-                        type="button"
-                        onClick={() =>
-                          setActiveSheet({ type: 'viewerBreakdown', tab: tb })
-                        }
-                        className={`py-1.5 rounded-xl text-[11px] font-bold cursor-pointer ${
-                          activeSheet.tab === tb
-                            ? 'studio-gold-btn'
-                            : 'text-[#FFF6EB]/70'
-                        }`}
-                      >
-                        {tb === 'All' ? `All (${totalViewers})` : tb}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="space-y-1.5">
-                    {list.map((u) => (
-                      <button
-                        key={u.publicId}
-                        type="button"
-                        onClick={() =>
-                          setActiveSheet({
-                            type: 'viewerProfile',
-                            viewer: u,
-                            showManage: false,
-                          })
-                        }
-                        className={`w-full text-left p-2.5 rounded-xl bg-[#110A07] hover:bg-[#2A1A11] border ${
-                          u.kind === 'BOT_SYS'
-                            ? 'border-amber-500/20'
-                            : 'border-emerald-500/25'
-                        } flex items-center justify-between cursor-pointer`}
-                      >
-                        <div>
-                          <div className="font-bold flex items-center gap-1.5">
-                            <span>{u.name}</span>
-                            {u.isAdmin && (
-                              <span className="px-1.5 py-0.2 rounded bg-[#E5B95C]/20 text-[#F5D680] text-[9px] font-mono">
-                                ADMIN
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className={`text-[10px] font-mono ${
-                              u.kind === 'BOT_SYS'
-                                ? 'text-amber-300/75'
-                                : 'text-emerald-300'
-                            }`}
-                          >
-                            {u.publicId} ·{' '}
-                            {u.kind === 'BOT_SYS' ? 'System Bot ID' : 'Real User ID'}
-                          </div>
-                        </div>
-                        <span className="text-[#F5D680] text-xs font-semibold">
-                          Profile ›
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            );
-          })()}
-
-          {activeSheet.type === 'viewerProfile' && (() => {
-            const { viewer, showManage } = activeSheet;
-            return (
-              <>
-                <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                  <span className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                    Viewer Profile
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSheet({ type: 'none' })}
-                    className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <div className="p-5 space-y-4 text-xs">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#F5D680] via-[#E5B95C] to-amber-800 p-[2px] shrink-0">
-                        <div className="w-full h-full rounded-full bg-[#110A07] flex items-center justify-center text-base font-extrabold text-[#FCE9B2]">
-                          {viewer.name.slice(0, 2).toUpperCase()}
-                        </div>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-sm font-extrabold truncate">
-                            {viewer.name}
-                          </h4>
-                          {viewer.isAdmin && (
-                            <span className="px-1.5 py-0.2 rounded bg-[#E5B95C]/20 text-[#F5D680] text-[9px] font-mono">
-                              ADMIN
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[11px] font-mono text-[#F5D680] mt-0.5">
-                          {viewer.publicId}
-                        </div>
-                        <div className="text-[10px] font-mono text-[#FFF6EB]/60 mt-0.5">
-                          {viewer.kind === 'BOT_SYS'
-                            ? 'System Bot ID'
-                            : 'MEEi Public User ID'}{' '}
-                          · {viewer.muted ? 'Muted' : 'Active'}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveSheet({
-                          type: 'viewerProfile',
-                          viewer,
-                          showManage: !showManage,
-                        })
-                      }
-                      className="px-3.5 py-2 rounded-xl studio-gold-btn text-xs font-extrabold shrink-0 cursor-pointer"
-                    >
-                      {showManage ? 'Hide Manage' : 'Manage'}
-                    </button>
-                  </div>
-
-                  {showManage && (
-                    <div className="pt-3 border-t border-[#E5B95C]/20 space-y-2">
-                      <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                        Manage Actions
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setConfirmState({
-                              title: `Kick Out ${viewer.name}?`,
-                              message: `Confirm kicking out ${viewer.name} (${viewer.publicId})?`,
-                              confirmText: 'Kick Out',
-                              danger: true,
-                              onConfirm: () => {
-                                setViewers((prev) =>
-                                  prev.filter((x) => x.publicId !== viewer.publicId)
-                                );
-                                setTotalViewers((n) => Math.max(0, n - 1));
-                                setActiveSheet({ type: 'none' });
-                                onShowToast(`${viewer.name} kicked out`);
-                              },
-                            })
-                          }
-                          className="p-3 rounded-2xl bg-rose-950/75 hover:bg-rose-900/85 border border-rose-500/40 text-left flex items-center gap-2 cursor-pointer"
-                        >
-                          <span>🚫</span>
-                          <div>
-                            <div className="font-bold text-rose-200">Kick Out</div>
-                            <div className="text-[9px] text-rose-200/70">
-                              Remove viewer
-                            </div>
-                          </div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = { ...viewer, muted: !viewer.muted };
-                            setViewers((prev) =>
-                              prev.map((x) =>
-                                x.publicId === viewer.publicId ? updated : x
-                              )
-                            );
-                            setActiveSheet({
-                              type: 'viewerProfile',
-                              viewer: updated,
-                              showManage: true,
-                            });
-                            onShowToast(
-                              `${viewer.name} ${updated.muted ? 'muted' : 'unmuted'}`
-                            );
-                          }}
-                          className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 text-left flex items-center gap-2 cursor-pointer"
-                        >
-                          <span>{viewer.muted ? '🔊' : '🔇'}</span>
-                          <div>
-                            <div className="font-bold">
-                              {viewer.muted ? 'Unmute' : 'Mute'}
-                            </div>
-                            <div className="text-[9px] text-[#FFF6EB]/65">
-                              Toggle mute
-                            </div>
-                          </div>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const updated = {
-                              ...viewer,
-                              isAdmin: !viewer.isAdmin,
-                            };
-                            setViewers((prev) =>
-                              prev.map((x) =>
-                                x.publicId === viewer.publicId ? updated : x
-                              )
-                            );
-                            setActiveSheet({
-                              type: 'viewerProfile',
-                              viewer: updated,
-                              showManage: true,
-                            });
-                            onShowToast(
-                              `${viewer.name} ${
-                                updated.isAdmin
-                                  ? 'promoted to Admin'
-                                  : 'Admin removed'
-                              }`
-                            );
-                          }}
-                          className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 text-left flex items-center gap-2 cursor-pointer"
-                        >
-                          <span>🛡️</span>
-                          <div>
-                            <div className="font-bold text-[#F5D680]">
-                              {viewer.isAdmin ? 'Remove Admin' : 'Make Admin'}
-                            </div>
-                            <div className="text-[9px] text-[#FFF6EB]/65">
-                              Admin access
-                            </div>
-                          </div>
-                        </button>
-
-                        <div className="p-3 rounded-2xl bg-[#090503]/80 border border-[#E5B95C]/20 border-dashed text-left flex items-center gap-2 opacity-70">
-                          <span>⏳</span>
-                          <div>
-                            <div className="font-semibold text-[#FFF6EB]/75">
-                              Slot 4
-                            </div>
-                            <div className="text-[9px] font-mono text-[#E5B95C]">
-                              Pending Confirmation
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </>
-            );
-          })()}
-
-          {activeSheet.type === 'threeLineMenu' && (
-            <>
-              <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                <div>
-                  <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                    Creator Menu
-                  </span>
-                  <h3 className="text-sm font-bold">Organized Studio Controls</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSheet({ type: 'none' })}
-                  className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="p-4 overflow-y-auto space-y-4 text-xs">
-                <div className="space-y-2">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                    Camera &amp; Audio Controls
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = cameraFacing === 'Front' ? 'Back' : 'Front';
-                        setCameraFacing(next);
-                        onShowToast(`Camera switched to ${next}`);
-                      }}
-                      className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>🔄</span>
-                      <div className="text-left">
-                        <div className="font-bold">Front / Back Cam</div>
-                        <div className="text-[10px] font-mono text-[#F5D680]">
-                          {cameraFacing}
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !cameraOn;
-                        setCameraOn(next);
-                        if (activeRoom && user) {
-                          updateLiveRoomSession(activeRoom.roomId, {
-                            cameraOn: next,
-                          }).catch(() => {});
-                        }
-                        onShowToast(`Camera ${next ? 'ON' : 'OFF'}`);
-                      }}
-                      className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>📹</span>
-                      <div className="text-left">
-                        <div className="font-bold">Cam On / Off</div>
-                        <div
-                          className={`text-[10px] font-mono ${
-                            cameraOn ? 'text-emerald-300' : 'text-rose-300'
-                          }`}
-                        >
-                          {cameraOn ? 'ON' : 'OFF'}
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = !micOn;
-                        setMicOn(next);
-                        if (activeRoom && user) {
-                          updateLiveRoomSession(activeRoom.roomId, {
-                            micOn: next,
-                          }).catch(() => {});
-                        }
-                        onShowToast(`Microphone ${next ? 'ON' : 'OFF'}`);
-                      }}
-                      className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>{micOn ? '🎙️' : '🔇'}</span>
-                      <div className="text-left">
-                        <div className="font-bold">Mic On / Off</div>
-                        <div
-                          className={`text-[10px] font-mono ${
-                            micOn ? 'text-emerald-300' : 'text-rose-300'
-                          }`}
-                        >
-                          {micOn ? 'ON' : 'OFF'}
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const idx = CAMERA_FILTERS.findIndex(
-                          (f) => f.id === selectedFilterId
-                        );
-                        const next =
-                          CAMERA_FILTERS[(idx + 1) % CAMERA_FILTERS.length];
-                        applyFilterPreset(next, true);
-                        onShowToast(`Beauty filter: ${next.name} (Creator view only)`);
-                      }}
-                      className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>✦</span>
-                      <div className="text-left">
-                        <div className="font-bold">Beauty Filter</div>
-                        <div className="text-[10px] font-mono text-[#F5D680]">
-                          {activeFilter.name}
-                        </div>
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextVal = !userPrivacy.liveRecording;
-                        onUpdatePrivacy?.({
-                          ...userPrivacy,
-                          liveRecording: nextVal,
-                        });
-                        onShowToast(
-                          nextVal
-                            ? 'Live recording allowed for this stream'
-                            : 'Live recording blocked by Privacy Settings'
-                        );
-                      }}
-                      className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>⏺️</span>
-                      <div className="text-left">
-                        <div className="font-bold">Live Recording</div>
-                        <div
-                          className={`text-[10px] font-mono ${
-                            userPrivacy.liveRecording ? 'text-emerald-300' : 'text-rose-300'
-                          }`}
-                        >
-                          {userPrivacy.liveRecording ? 'ALLOWED' : 'BLOCKED'}
-                        </div>
-                      </div>
-                    </button>
-                  </div>
-                  {!isViewerMode && (
-                    <div className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/25 space-y-2 mt-2">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-[#F5D680]">
-                          Live Beauty Studio (Creator Only)
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFaceRingLight((v) => !v);
-                            setHasUserPickedFilter(true);
-                          }}
-                          className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold cursor-pointer ${
-                            faceRingLight ? 'studio-gold-btn' : 'bg-[#1D120C] text-zinc-400'
-                          }`}
-                        >
-                          Ring {faceRingLight ? 'ON' : 'OFF'}
-                        </button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2.5 text-[10.5px]">
-                        <label className="space-y-0.5">
-                          <div className="flex justify-between">
-                            <span>Smooth</span>
-                            <span className="font-mono text-[#F5D680]">{skinSmooth}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min={0}
-                            max={100}
-                            value={skinSmooth}
-                            onChange={(e) => {
-                              setSkinSmooth(Number(e.target.value));
-                              setHasUserPickedFilter(true);
-                            }}
-                            className="w-full accent-[#E5B95C]"
-                          />
-                        </label>
-                        <label className="space-y-0.5">
-                          <div className="flex justify-between">
-                            <span>Bright</span>
-                            <span className="font-mono text-[#F5D680]">{faceBrightness}%</span>
-                          </div>
-                          <input
-                            type="range"
-                            min={90}
-                            max={130}
-                            value={faceBrightness}
-                            onChange={(e) => {
-                              setFaceBrightness(Number(e.target.value));
-                              setHasUserPickedFilter(true);
-                            }}
-                            className="w-full accent-[#E5B95C]"
-                          />
-                        </label>
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                    PK &amp; Room
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveSheet({ type: 'none' });
-                        setScreen('punishment_pk');
-                      }}
-                      className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/35 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>⚡</span>
-                      <span className="font-bold text-[#F5D680]">
-                        Punishment PK
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveSheet({ type: 'none' });
-                        onShowToast(`Notice: ${roomNotice}`);
-                      }}
-                      className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>📌</span>
-                      <span className="font-bold">Room Notice</span>
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C] font-bold">
-                    Moderation &amp; Exit
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveSheet({
-                          type: 'viewerBreakdown',
-                          tab: 'Real Users',
-                        })
-                      }
-                      className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>🛡️</span>
-                      <span className="font-bold">Viewers &amp; Block</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveSheet({ type: 'none' });
-                        handleSafeExit();
-                      }}
-                      className="p-3 rounded-2xl bg-rose-950/75 border border-rose-500/40 flex items-center gap-2 cursor-pointer"
-                    >
-                      <span>⏹️</span>
-                      <span className="font-bold text-rose-200">Safe Exit</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activeSheet.type === 'guestLive' && (
-            <>
-              <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                <div>
-                  <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                    Guest Live
-                  </span>
-                  <h3 className="text-sm font-bold">
-                    Co-Host Seats &amp; Layout
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSheet({ type: 'none' })}
-                  className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="p-4 space-y-3 text-xs overflow-y-auto">
-                <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#110A07] border border-[#E5B95C]/20">
-                  <span className="text-[#FFF6EB]/80">Guest Layout:</span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setGuestLayout((l) =>
-                        l === 'Picture-in-Picture'
-                          ? 'Split Grid'
-                          : 'Picture-in-Picture'
-                      )
-                    }
-                    className="px-3 py-1 rounded-lg studio-gold-btn text-[11px] font-bold cursor-pointer"
-                  >
-                    {guestLayout}
-                  </button>
-                </div>
-
-                {remoteRequests
-                  .filter((r) => r.status === 'pending')
-                  .map((r) => (
-                    <div
-                      key={r.id}
-                      className="p-3 rounded-2xl bg-[#110A07] border border-emerald-500/35 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="font-bold">{r.requesterName} (Live)</div>
-                        <div className="text-[10px] font-mono text-emerald-300">
-                          {r.requesterPublicId}
-                        </div>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activeRoom) {
-                              respondLiveRoomJoinRequest({
-                                roomId: activeRoom.roomId,
-                                requestId: r.id,
-                                status: 'approved',
-                              }).catch(() => {});
-                            }
-                            setActiveGuests([
-                              {
-                                id: r.id,
-                                name: r.requesterName,
-                                publicId: r.requesterPublicId,
-                              },
-                            ]);
-                            setActiveSheet({ type: 'none' });
-                            onShowToast(`${r.requesterName} joined Guest Live`);
-                          }}
-                          className="px-3 py-1.5 rounded-xl studio-gold-btn text-[11px] font-bold cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (activeRoom) {
-                              respondLiveRoomJoinRequest({
-                                roomId: activeRoom.roomId,
-                                requestId: r.id,
-                                status: 'rejected',
-                              }).catch(() => {});
-                            }
-                          }}
-                          className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] text-rose-200 text-[11px] font-bold cursor-pointer"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-
-                {guestRequests.length === 0 &&
-                remoteRequests.filter((r) => r.status === 'pending').length === 0 ? (
-                  <div className="p-4 rounded-2xl bg-[#110A07] text-center text-[#FFF6EB]/60">
-                    No pending guest requests.
-                  </div>
-                ) : (
-                  guestRequests.map((g) => (
-                    <div
-                      key={g.id}
-                      className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/25 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="font-bold">{g.name}</div>
-                        <div className="text-[10px] font-mono text-[#F5D680]">
-                          {g.publicId}
-                        </div>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActiveGuests([g]);
-                            setGuestRequests((prev) =>
-                              prev.filter((x) => x.id !== g.id)
-                            );
-                            setActiveSheet({ type: 'none' });
-                            onShowToast(`${g.name} joined Guest Live`);
-                          }}
-                          className="px-3 py-1.5 rounded-xl studio-gold-btn text-[11px] font-bold cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setGuestRequests((prev) =>
-                              prev.filter((x) => x.id !== g.id)
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] text-rose-200 text-[11px] font-bold cursor-pointer"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </>
-          )}
-
-          {activeSheet.type === 'pkMenu' && (
-            <>
-              <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                <div>
-                  <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                    PK Functions
-                  </span>
-                  <h3 className="text-sm font-bold">Select PK Mode</h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSheet({ type: 'none' })}
-                  className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="p-4 space-y-2.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSheet({ type: 'none' });
-                    setScreen('pk_1v1');
-                  }}
-                  className="w-full p-3.5 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex items-center justify-between cursor-pointer"
-                >
-                  <div className="text-left">
-                    <div className="font-bold">1V1 PK</div>
-                    <div className="text-[11px] text-[#FFF6EB]/65">
-                      Normal PK (1m expiry) &amp; Official PK (4h expiry)
-                    </div>
-                  </div>
-                  <span className="text-[#F5D680] font-bold">›</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSheet({ type: 'none' });
-                    setScreen('multi_pk');
-                  }}
-                  className="w-full p-3.5 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex items-center justify-between cursor-pointer"
-                >
-                  <div className="text-left">
-                    <div className="font-bold">Multi PK</div>
-                    <div className="text-[11px] text-[#FFF6EB]/65">
-                      Configurable slots, teams, timer &amp; scores
-                    </div>
-                  </div>
-                  <span className="text-[#F5D680] font-bold">›</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveSheet({ type: 'none' });
-                    setScreen('punishment_pk');
-                  }}
-                  className="w-full p-3.5 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/35 flex items-center justify-between cursor-pointer"
-                >
-                  <div className="text-left">
-                    <div className="font-bold text-[#F5D680]">Punishment PK</div>
-                    <div className="text-[11px] text-[#FFF6EB]/65">
-                      Configurable rules, confirmation &amp; result
-                    </div>
-                  </div>
-                  <span className="text-[#F5D680] font-bold">›</span>
-                </button>
-                <div className="p-3.5 rounded-2xl bg-[#110A07] border border-[#E5B95C]/25 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="font-bold">PK Timing Settings</span>
-                    <span className="text-[10px] font-mono text-[#F5D680]">
-                      {normalDuration} mins
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {([5, 10, 15] as const).map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => {
-                          setNormalDuration(d);
-                          onShowToast(`PK timing set to ${d} mins`);
-                        }}
-                        className={`py-1.5 rounded-xl text-[11px] font-bold border cursor-pointer ${
-                          normalDuration === d
-                            ? 'studio-gold-btn border-[#FCE9B2]'
-                            : 'bg-[#090503] text-[#FFF6EB]/70 border-[#E5B95C]/20'
-                        }`}
-                      >
-                        {d}m
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activeSheet.type === 'gifts' && (() => {
-            const giftItems =
-              activeSheet.tab === 'free' ? mergedFreeGifts : mergedPaidGifts;
-            return (
-              <>
-                <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                  <div>
-                    <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                      {activeSheet.contextLabel}
-                    </span>
-                    <h3 className="text-sm font-bold">Send Gift</h3>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveSheet({ type: 'none' })}
-                    className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                  >
-                    ✕
-                  </button>
-                </div>
-                <div className="p-4 space-y-3 text-xs">
-                  <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#110A07] border border-[#E5B95C]/20">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveSheet({
-                          ...activeSheet,
-                          tab: 'free',
-                        })
-                      }
-                      className={`py-2 rounded-xl font-bold cursor-pointer ${
-                        activeSheet.tab === 'free'
-                          ? 'studio-gold-btn'
-                          : 'text-[#FFF6EB]/70'
-                      }`}
-                    >
-                      Free Gifts 🎁
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActiveSheet({
-                          ...activeSheet,
-                          tab: 'paid',
-                        })
-                      }
-                      className={`py-2 rounded-xl font-bold cursor-pointer ${
-                        activeSheet.tab === 'paid'
-                          ? 'studio-gold-btn'
-                          : 'text-[#FFF6EB]/70'
-                      }`}
-                    >
-                      VIP Gifts 💎🎁
-                    </button>
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {giftItems.map((g) => (
-                      <button
-                        key={g.id}
-                        type="button"
-                        onClick={() => handleSendGift(g.name, g.icon, g.points)}
-                        className="p-3 rounded-2xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 flex flex-col items-center gap-1 cursor-pointer"
-                      >
-                        <span className="text-2xl">{g.icon}</span>
-                        <span className="font-bold">{g.name}</span>
-                        <span
-                          className={`text-[10px] font-mono ${
-                            activeSheet.tab === 'free'
-                              ? 'text-emerald-300'
-                              : 'text-[#F5D680]'
-                          }`}
-                        >
-                          {g.label}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </>
-            );
-          })()}
-
-          {activeSheet.type === 'audioRequests' && (
-            <>
-              <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                <div>
-                  <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                    Audio Seats
-                  </span>
-                  <h3 className="text-sm font-bold">
-                    Seat Requests ({audioSeatRequests.length})
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSheet({ type: 'none' })}
-                  className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="p-4 space-y-2.5 text-xs">
-                {audioSeatRequests.length === 0 ? (
-                  <div className="p-4 rounded-2xl bg-[#110A07] text-center text-[#FFF6EB]/60">
-                    No pending seat requests.
-                  </div>
-                ) : (
-                  audioSeatRequests.map((r) => (
-                    <div
-                      key={r.id}
-                      className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/25 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="font-bold">{r.name}</div>
-                        <div className="text-[10px] font-mono text-[#F5D680]">
-                          {r.publicId}
-                        </div>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const openIdx = audioSeats.findIndex((s) => !s.name);
-                            if (openIdx === -1) {
-                              onShowToast('No open seat available');
-                              return;
-                            }
-                            const seatNo = audioSeats[openIdx].seatNo;
-                            setAudioSeats((prev) =>
-                              prev.map((s) =>
-                                s.seatNo === seatNo
-                                  ? { ...s, name: r.name, publicId: r.publicId }
-                                  : s
-                              )
-                            );
-                            setAudioSeatRequests((prev) =>
-                              prev.filter((x) => x.id !== r.id)
-                            );
-                            setActiveSheet({ type: 'none' });
-                            onShowToast(`${r.name} seated at #${seatNo}`);
-                          }}
-                          className="px-3 py-1.5 rounded-xl studio-gold-btn font-bold cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setAudioSeatRequests((prev) =>
-                              prev.filter((x) => x.id !== r.id)
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] text-rose-200 font-bold cursor-pointer"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </>
-          )}
-
-          {activeSheet.type === 'privateRequests' && (
-            <>
-              <div className="px-5 py-4 border-b border-[#E5B95C]/20 flex items-center justify-between bg-[#110A07]">
-                <div>
-                  <span className="text-[10px] font-mono uppercase text-[#E5B95C]">
-                    Private Approval
-                  </span>
-                  <h3 className="text-sm font-bold">
-                    Join Requests ({privateJoinRequests.length})
-                  </h3>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveSheet({ type: 'none' })}
-                  className="w-8 h-8 rounded-full bg-[#1D120C] border border-[#E5B95C]/25 text-[#F5D680] cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-              <div className="p-4 space-y-2.5 text-xs">
-                {privateJoinRequests.length === 0 ? (
-                  <div className="p-4 rounded-2xl bg-[#110A07] text-center text-[#FFF6EB]/60">
-                    No pending join requests.
-                  </div>
-                ) : (
-                  privateJoinRequests.map((r) => (
-                    <div
-                      key={r.id}
-                      className="p-3 rounded-2xl bg-[#110A07] border border-[#E5B95C]/25 flex items-center justify-between gap-2"
-                    >
-                      <div>
-                        <div className="font-bold">{r.name}</div>
-                        <div className="text-[10px] font-mono text-[#F5D680]">
-                          {r.publicId}
-                        </div>
-                      </div>
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPrivateJoinRequests((prev) =>
-                              prev.filter((x) => x.id !== r.id)
-                            );
-                            setActiveSheet({ type: 'none' });
-                            onShowToast(`${r.name} approved into Private Room`);
-                          }}
-                          className="px-3 py-1.5 rounded-xl studio-gold-btn font-bold cursor-pointer"
-                        >
-                          Approve
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setPrivateJoinRequests((prev) =>
-                              prev.filter((x) => x.id !== r.id)
-                            )
-                          }
-                          className="px-2.5 py-1.5 rounded-xl bg-[#1D120C] text-rose-200 font-bold cursor-pointer"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  };
-
+  // Strict 18+ Safety Age Gate (preserved)
   if (!canAccessLive18Plus) {
     return (
-      <div className="relative w-full h-full flex flex-col items-center justify-center bg-[#090503] text-[#FFF6EB] p-6 text-center space-y-4">
-        <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center text-2xl">
-          🔒
+      <div
+        style={{ backgroundColor: theme.canvasBg, color: theme.textPrimary }}
+        className="w-full h-full flex flex-col items-center justify-center p-6 text-center space-y-4"
+      >
+        <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/50 flex items-center justify-center text-amber-300">
+          <Lock className="w-7 h-7" />
         </div>
-        <div className="space-y-1.5 max-w-[280px]">
-          <h3 className="font-serif text-lg font-bold text-[#F5D680]">
-            {isPermanentlyUnder18
-              ? 'Creator Studio Locked (Under 18)'
-              : '18+ Age Confirmation Required'}
-          </h3>
-          <p className="text-xs text-[#FFF6EB]/75 leading-relaxed">
-            {isPermanentlyUnder18
-              ? 'Live broadcasting, PK rooms, and Audio lounges require age 18+.'
-              : 'Please confirm you are 18+ in Live or Settings -> Privacy before entering Creator Studio.'}
-          </p>
-        </div>
+        <h2 className="text-lg font-extrabold">
+          {isPermanentlyUnder18 ? 'Broadcasting Disabled (Under 18)' : 'Verify Age 18+ for Creator Studio'}
+        </h2>
+        <p className="text-xs max-w-xs" style={{ color: theme.textSecondary }}>
+          {isPermanentlyUnder18
+            ? `Your account age (${userPrivacy?.verifiedAge}) is under 18. Creator Studio is disabled.`
+            : 'MEEi Live, Multi PK, Audio & Private Rooms require confirmed age 18 or older.'}
+        </p>
+        {!isPermanentlyUnder18 && onUpdatePrivacy && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const parsed = Math.floor(Number(ageGateInput) || 0);
+              if (parsed < 13 || parsed > 110) {
+                onShowToast('Enter valid age (13–110)');
+                return;
+              }
+              const base = userPrivacy || getDefaultUserPrivacySettings();
+              await onUpdatePrivacy({
+                ...base,
+                verifiedAge: parsed,
+                age18Confirmed: parsed >= 18,
+                updatedAtMs: Date.now(),
+              });
+              onShowToast(parsed >= 18 ? '18+ verified! Opening Studio' : 'Under 18 saved');
+            }}
+            className="flex items-center gap-2 w-full max-w-xs"
+          >
+            <input
+              type="number"
+              min={13}
+              max={110}
+              value={ageGateInput}
+              onChange={(e) => setAgeGateInput(e.target.value)}
+              className="flex-1 rounded-xl border border-amber-400/40 bg-black/40 px-3 py-2 text-xs font-bold text-white"
+            />
+            <button type="submit" className="px-4 py-2 rounded-xl studio-gold-btn text-xs font-extrabold cursor-pointer">
+              Confirm
+            </button>
+          </form>
+        )}
         <button
           type="button"
           onClick={onClose}
-          className="px-5 py-2.5 rounded-xl studio-gold-btn text-xs font-extrabold cursor-pointer"
+          className="px-5 py-2.5 rounded-xl bg-white/10 text-xs font-extrabold cursor-pointer"
         >
           Back to App
         </button>
@@ -4496,60 +1937,2820 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     );
   }
 
+  const mmStr = String(Math.floor(pkSecondsLeft / 60)).padStart(2, '0');
+  const ssStr = String(pkSecondsLeft % 60).padStart(2, '0');
+  const isSeatMode = currentMode === 'Audio Room' || currentMode === 'Private Room';
+  const elapsedSec = Math.max(1, Math.floor((Date.now() - liveStartedAt) / 1000));
+  const elapsedFormatted = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(
+    elapsedSec % 60
+  ).padStart(2, '0')}`;
+
+  // Merge Firestore live comments + studio comments for display
+  const mergedComments = useMemo(() => {
+    const remote = liveMessages.map((m) => ({
+      id: m.id,
+      user: {
+        id: m.senderUid,
+        uid: m.senderUid,
+        name: m.senderName,
+        userId: m.senderPublicId || getMeeiPublicId(m.senderUid),
+        idLevel: 'Lv. 18',
+        avatar: DEFAULT_AVATAR,
+      } as StudioPersonProfile,
+      text: m.text,
+    }));
+    const blockedUids = new Set(
+      allViewers.filter((v) => v.blocked).map((v) => v.userId)
+    );
+    return [...chatItems, ...remote]
+      .filter((c) => !blockedUids.has(c.user.userId))
+      .slice(-5);
+  }, [chatItems, liveMessages, allViewers]);
+
+  const cardBg = isLightMode ? '#FFFFFF' : theme.cardBg;
+  const surfaceBg = isLightMode ? '#F8F7F4' : theme.elevBg;
+  const borderCol = isLightMode ? '#ECEAE4' : theme.borderSubtle;
+  const inkPrimary = isLightMode ? '#060606' : theme.textPrimary;
+  const inkMuted = isLightMode ? '#5A5852' : theme.textMuted;
+  const goldAccent = isLightMode ? '#9A7214' : '#F6E27A';
+
   return (
-    <div className="relative w-full h-full flex flex-col bg-[#090503] text-[#FFF6EB] overflow-hidden">
-      {screen === 'live_setup' && renderPreLiveSetup()}
-      {screen === 'creator_live' && renderCreatorLive()}
-      {screen === 'pk_1v1' && render1v1Pk()}
-      {screen === 'multi_pk' && renderMultiPk()}
-      {screen === 'punishment_pk' && renderPunishmentPk()}
-      {screen === 'audio_room' && renderAudioRoom()}
-      {screen === 'private_room' && renderPrivateRoom()}
+    <div className="relative w-full h-full flex flex-col bg-[#0A0A0E] text-[#FFF6EB] overflow-hidden select-none">
+      {/* Big-Screen Virtual Gift Overlay (Admin Managed Lottie/MP4/WebP) */}
+      <BigScreenGiftOverlay events={combinedGiftEvents} />
 
-      {renderBottomSheet()}
+      {/* ===================================================================
+           (1) PRE-LIVE STUDIO SCREEN
+           =================================================================== */}
+      {!isLiveRunning ? (
+        <section className="relative flex-1 w-full h-full bg-[#0B0B0F] flex flex-col justify-between overflow-hidden">
+          <video
+            ref={preVideoRef}
+            autoPlay
+            playsInline
+            muted
+            style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
+            className={`absolute inset-0 w-full h-full object-cover z-0 ${
+              usingHardwareCamera ? 'opacity-100' : 'opacity-0 pointer-events-none'
+            }`}
+          />
+          <canvas
+            ref={preCanvasRef}
+            style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
+            className={`absolute inset-0 w-full h-full object-cover z-0 ${
+              usingHardwareCamera ? 'opacity-0 pointer-events-none' : 'opacity-100'
+            }`}
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#060606]/92 via-black/15 to-[#060606]/72 pointer-events-none z-10" />
 
-      {confirmState && (
-        <div
-          className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setConfirmState(null);
-          }}
-        >
-          <div className="studio-sheet-up w-full max-w-[330px] rounded-3xl bg-[#1D120C] border border-[#E5B95C]/50 p-5 shadow-2xl space-y-4">
-            <div className="space-y-1.5">
-              <div className="text-[10px] font-mono uppercase tracking-wider text-[#E5B95C]">
-                Confirmation Dialog
+          {/* Locked Center Framing Guide */}
+          {stabilizerLocked && (
+            <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10">
+              <div className="w-40 h-52 rounded-3xl border border-[#F6E27A]/30 relative">
+                <span className="w-3 h-3 border-t-2 border-l-2 border-[#F6E27A]/80 absolute top-0 left-0 rounded-tl-sm" />
+                <span className="w-3 h-3 border-t-2 border-r-2 border-[#F6E27A]/80 absolute top-0 right-0 rounded-tr-sm" />
+                <span className="w-3 h-3 border-b-2 border-l-2 border-[#F6E27A]/80 absolute bottom-0 left-0 rounded-bl-sm" />
+                <span className="w-3 h-3 border-b-2 border-r-2 border-[#F6E27A]/80 absolute bottom-0 right-0 rounded-br-sm" />
               </div>
-              <h3 className="text-base font-bold text-[#FFF6EB]">
-                {confirmState.title}
-              </h3>
-              <p className="text-xs text-[#FFF6EB]/75 leading-relaxed">
-                {confirmState.message}
-              </p>
             </div>
-            <div className="flex items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => setConfirmState(null)}
-                className="flex-1 py-2.5 px-3 rounded-xl bg-[#110A07] hover:bg-[#2A1A11] border border-[#E5B95C]/25 text-xs font-semibold text-[#FFF6EB]/85 cursor-pointer"
-              >
-                Cancel
-              </button>
+          )}
+
+          {/* Top Bar: Close + HD 1080P + Camera Retry + Studio Cam */}
+          <div className="relative z-20 px-3 pt-3 space-y-2">
+            <div className="flex items-center justify-between gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopHardwareCamera();
+                    onClose();
+                  }}
+                  aria-label="Back to App"
+                  className="w-7 h-7 rounded-full bg-[#0E0E12]/88 border border-white/25 text-white flex items-center justify-center cursor-pointer"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = hdProfile === '1080p' ? '720p' : '1080p';
+                    setHdProfile(next);
+                    if (usingHardwareCamera) {
+                      startOrRetryHardwareCamera(false, facingModePref, activeDeviceIdRef.current || undefined, next);
+                    }
+                    onShowToast(`Quality: HD ${next.toUpperCase()}`);
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/55 text-[10px] font-mono font-extrabold text-[#F6E27A] flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      usingHardwareCamera ? 'bg-emerald-400' : 'bg-amber-300'
+                    }`}
+                  />
+                  <span>HD {hdProfile.toUpperCase()}</span>
+                  <span className="text-white/40">•</span>
+                  <span>{stabilizerLocked ? '0° LOCKED' : '0° OPEN'}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1">
+                {isAdmin && onOpenAdminPanel && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenAdminPanel('sa_hub')}
+                    className="px-2 py-1 rounded-full bg-[#060606] border border-[#D4AF37]/80 text-[#F6E27A] text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Shield className="w-3 h-3" />
+                    <span>SA</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => startOrRetryHardwareCamera(true)}
+                  className="px-2.5 py-1 rounded-full bg-[#F6E27A] hover:bg-[#FBE98E] text-[#060606] text-[10px] font-extrabold flex items-center gap-1 shadow cursor-pointer"
+                >
+                  <Video className="w-3 h-3" />
+                  <span>{cameraStarting ? 'Starting...' : 'Retry Cam'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopHardwareCamera();
+                    setCameraStatusMsg('Studio HD Feed active (0° locked)');
+                    onShowToast('Studio Cam active');
+                  }}
+                  className="px-2 py-1 rounded-full bg-white/[0.15] border border-white/25 text-[10px] font-extrabold text-white cursor-pointer"
+                >
+                  Studio Cam
+                </button>
+              </div>
+            </div>
+
+            {/* Camera Status Banner */}
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0E0E12]/82 backdrop-blur-md border border-white/15 px-2.5 py-1">
+              <span className="text-[10px] font-semibold text-white/90 truncate">
+                {cameraStatusMsg}
+              </span>
               <button
                 type="button"
                 onClick={() => {
-                  const fn = confirmState.onConfirm;
-                  setConfirmState(null);
-                  fn();
+                  setStabilizerLocked((v) => {
+                    onShowToast(!v ? 'Steady Lock ON (0° Upright)' : 'Steady Lock OFF');
+                    return !v;
+                  });
                 }}
-                className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold cursor-pointer ${
-                  confirmState.danger
-                    ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-lg shadow-rose-600/25'
-                    : 'studio-gold-btn'
+                className="text-[9px] font-extrabold text-[#F6E27A] shrink-0 cursor-pointer"
+              >
+                {stabilizerLocked ? 'Steady Lock: ON' : 'Steady Lock: OFF'}
+              </button>
+            </div>
+
+            {/* Pre-Live 3 Modes Only: Go Live first, then send PK Requests in-live (BIGO style) */}
+            <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#0E0E12]/84 backdrop-blur-md border border-white/15">
+              {(
+                [
+                  { id: 'Live', label: 'Live' },
+                  { id: 'Audio Room', label: 'Audio Room' },
+                  { id: 'Private Room', label: 'Private Room' },
+                ] as Array<{ id: StudioModeLabel; label: string }>
+              ).map((m) => {
+                const active = currentMode === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setCurrentMode(m.id)}
+                    className={`py-2 rounded-xl text-[10.5px] font-extrabold transition truncate cursor-pointer ${
+                      active
+                        ? 'bg-[#F6E27A] text-[#060606]'
+                        : 'text-[#FFFDF7] hover:bg-white/10'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="rounded-xl bg-[#0E0E12]/72 border border-[#F6E27A]/35 px-3 py-1.5 flex items-center justify-between gap-2">
+              <span className="text-[10px] font-bold text-white/85 flex items-center gap-1.5">
+                <Swords className="w-3 h-3 text-[#F6E27A] shrink-0" />
+                <span>Go Live first — tap PK in-live to challenge live hosts</span>
+              </span>
+            </div>
+
+            {/* Audio & Private Room Setup: Strictly 6, 9, 12 Seats + Passcode */}
+            {(currentMode === 'Audio Room' || currentMode === 'Private Room') && (
+              <div className="rounded-2xl bg-[#0E0E12]/88 backdrop-blur-md border border-[#F6E27A]/50 p-2.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6E27A]">
+                    ROOM SEATS
+                  </span>
+                  <div className="flex items-center gap-1">
+                    {([6, 9, 12] as SeatCountOption[]).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => {
+                          setSeatTotal(sz);
+                          onShowToast(`${sz} Seats selected`);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-extrabold cursor-pointer ${
+                          seatTotal === sz
+                            ? 'bg-[#F6E27A] text-[#060606]'
+                            : 'bg-white/10 text-white'
+                        }`}
+                      >
+                        {sz} Seats
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {currentMode === 'Private Room' && (
+                  <div className="flex items-center gap-2 rounded-xl bg-white/10 border border-white/15 px-2.5 py-1.5">
+                    <KeyRound className="w-3.5 h-3.5 text-[#F6E27A] shrink-0" />
+                    <input
+                      type="text"
+                      value={roomPasscode}
+                      onChange={(e) => setRoomPasscode(e.target.value)}
+                      placeholder="Enter room passcode..."
+                      className="flex-1 bg-transparent text-xs font-mono font-bold text-white placeholder-white/50 focus:outline-none min-w-0"
+                    />
+                    <span className="text-[9px] font-mono text-white/75 truncate">
+                      meei.live/{roomPasscode || 'MEEI-888'}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Lower Studio Controls + 4x2 Icon Grid + Go Live */}
+          <div className="relative z-20 px-4 pb-5 pt-2 space-y-2.5">
+            <div className="space-y-0.5">
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#F6E27A]">
+                {currentMode === 'Live'
+                  ? 'SOLO LIVE · HD 1080P CENTER LOCK'
+                  : currentMode === 'Audio Room'
+                  ? `VOICE STAGE · ${seatTotal} LUXURY SEATS`
+                  : `PRIVATE ROOM · PASSCODE & ${seatTotal} SEATS`}
+              </p>
+              <h1 className="text-xl font-extrabold text-white/95 leading-tight">
+                {currentMode === 'Live'
+                  ? 'MEEi Creator Live Studio'
+                  : currentMode === 'Audio Room'
+                  ? 'MEEi Audio Room'
+                  : 'MEEi Private Room'}
+              </h1>
+              <p className="text-[11px] font-bold text-white/80 leading-snug">
+                {currentMode === 'Audio Room' || currentMode === 'Private Room'
+                  ? 'Choose 6, 9, or 12 luxury voice seats • Admin Gift Box & room controls'
+                  : 'Go Live first, then challenge live hosts to 1V1 or Multi PK • 8-Preset Filters Kit'}
+              </p>
+            </div>
+
+            {/* Editable Room Title + Active Filter Pill */}
+            <div className="flex items-center gap-2 rounded-2xl bg-white/[0.14] backdrop-blur-md border border-white/20 px-3 py-2">
+              <Sparkles className="w-3.5 h-3.5 text-[#F6E27A] shrink-0" />
+              <input
+                type="text"
+                value={roomTopic}
+                onChange={(e) => setRoomTopic(e.target.value)}
+                placeholder="Enter live room title..."
+                className="flex-1 bg-transparent text-xs font-bold text-white placeholder-white/60 focus:outline-none min-w-0"
+              />
+              <span className="px-2 py-0.5 rounded-full bg-white/15 text-[#F6E27A] text-[9px] font-extrabold shrink-0">
+                {filterKit.name}
+              </span>
+            </div>
+
+            {/* 4x2 Translucent Toolbar Above Go Live */}
+            <div className="grid grid-cols-4 gap-2">
+              <button
+                type="button"
+                onClick={() => startOrRetryHardwareCamera(true)}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <Video className="w-3.5 h-3.5 text-[#F6E27A]" />
+                <span className="text-[9px] font-bold truncate w-full text-center">Cam Retry</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleFlipCamera}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <RotateCw className="w-3.5 h-3.5 text-[#F6E27A]" />
+                <span className="text-[9px] font-bold truncate w-full text-center">
+                  {facingModePref === 'user' ? 'Camera Flip' : 'Rear Flip'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const idx =
+                    (FILTER_KIT_PRESETS.findIndex((p) => p.id === activePresetId) + 1) %
+                    FILTER_KIT_PRESETS.length;
+                  applyFilterPreset(FILTER_KIT_PRESETS[idx].id);
+                }}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <Wand2 className="w-3.5 h-3.5 text-[#F6E27A]" />
+                <span className="text-[9px] font-bold truncate w-full text-center">Filters Kit</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStabilizerLocked((v) => !v)}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <Crosshair className="w-3.5 h-3.5 text-[#F6E27A]" />
+                <span className="text-[9px] font-bold truncate w-full text-center">Steady Lock</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = hdProfile === '1080p' ? '720p' : '1080p';
+                  setHdProfile(next);
+                  if (usingHardwareCamera) {
+                    startOrRetryHardwareCamera(
+                      false,
+                      facingModePref,
+                      activeDeviceIdRef.current || undefined,
+                      next
+                    );
+                  }
+                  onShowToast(`Quality: HD ${next.toUpperCase()}`);
+                }}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <Camera className="w-3.5 h-3.5 text-[#F6E27A]" />
+                <span className="text-[9px] font-bold truncate w-full text-center">
+                  HD {hdProfile.toUpperCase()}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setCurrentMode('Audio Room')}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <Crown className="w-3.5 h-3.5 text-[#F6E27A]" />
+                <span className="text-[9px] font-bold truncate w-full text-center">
+                  {seatTotal} Seats
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShareSheetOpen(true)}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                <Share2 className="w-3.5 h-3.5 text-[#F6E27A]" />
+                <span className="text-[9px] font-bold truncate w-full text-center">Share/Invite</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMicActive((m) => {
+                    onShowToast(!m ? 'Mic ON' : 'Mic Muted');
+                    return !m;
+                  });
+                }}
+                className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
+              >
+                {micActive ? (
+                  <Mic className="w-3.5 h-3.5 text-[#F6E27A]" />
+                ) : (
+                  <MicOff className="w-3.5 h-3.5 text-rose-300" />
+                )}
+                <span className="text-[9px] font-bold truncate w-full text-center">
+                  {micActive ? 'Mic On' : 'Muted'}
+                </span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={startingLive}
+              onClick={handleGoLive}
+              className="w-full py-3.5 rounded-2xl bg-[#F6E27A] hover:bg-[#FBE98E] text-[#060606] text-sm font-extrabold tracking-wide shadow-xl flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+            >
+              <Radio className="w-4 h-4" />
+              <span>
+                {startingLive
+                  ? 'Starting Live...'
+                  : currentMode === 'Live'
+                  ? 'Go Live'
+                  : `Go Live · ${currentMode}`}
+              </span>
+            </button>
+          </div>
+        </section>
+      ) : (
+        /* ===================================================================
+           (2) ACTIVE LIVE STUDIO SCREEN
+           =================================================================== */
+        <section className="relative flex-1 w-full h-full bg-[#0A0A0E] flex flex-col justify-between overflow-hidden">
+          {/* Solo Live Full-Screen Background */}
+          {currentMode === 'Live' && (
+            <div className="absolute inset-0 z-0 border-[1.5px] border-[#D4AF37]/70 pointer-events-none">
+              <video
+                ref={soloVideoRef}
+                autoPlay
+                playsInline
+                muted
+                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
+                className={`absolute inset-0 w-full h-full object-cover ${
+                  usingHardwareCamera ? 'opacity-100' : 'opacity-0 pointer-events-none'
+                }`}
+              />
+              <canvas
+                ref={soloCanvasRef}
+                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
+                className={`absolute inset-0 w-full h-full object-cover ${
+                  usingHardwareCamera ? 'opacity-0 pointer-events-none' : 'opacity-100'
+                }`}
+              />
+              <div className="absolute inset-0 bg-gradient-to-b from-[#060606]/70 via-transparent to-[#060606]/85" />
+            </div>
+          )}
+
+          {/* Top Bar: Host Avatar + Name + ID | SA Badge | 3 Rotating Viewers + Count + X */}
+          <header className="relative z-30 px-3 pt-3 pb-1.5 flex items-center justify-between gap-1.5 bg-gradient-to-b from-[#060606]/90 via-[#060606]/55 to-transparent shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                setManageModOpen(false);
+                setInspectedUser(hostProfile);
+              }}
+              className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+            >
+              <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-br from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] shrink-0">
+                <ResilientImage
+                  src={activeRoom?.hostAvatar || effectiveAvatar}
+                  alt="Host Avatar"
+                  fallbackLabel={effectiveName}
+                  className="w-full h-full rounded-full object-cover bg-[#0E0E12]"
+                />
+              </div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#F6E27A] animate-pulse shrink-0" />
+                  <p className="text-[11px] font-extrabold text-white truncate">
+                    {activeRoom?.hostName || effectiveName}
+                  </p>
+                </div>
+                <p className="text-[9px] font-mono font-bold text-[#F6E27A] truncate">
+                  ID: {activeRoom?.hostPublicId || effectiveMeeiId}
+                </p>
+              </div>
+            </button>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {isAdmin && onOpenAdminPanel && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAdminPanel('sa_hub')}
+                  className="px-1.5 py-1 rounded-full bg-[#060606] border border-[#D4AF37] text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-0.5 cursor-pointer"
+                  title="SA Admin Hub"
+                >
+                  <Shield className="w-2.5 h-2.5" />
+                  <span>SA</span>
+                </button>
+              )}
+
+              <div className="flex items-center -space-x-1.5">
+                {rotatingViewers.slice(0, 3).map((v) => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => {
+                      setManageModOpen(false);
+                      setInspectedUser(v);
+                    }}
+                    title={`${v.name} (ID: ${v.userId})`}
+                    className="w-6 h-6 rounded-full p-[1.5px] bg-gradient-to-br from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] overflow-hidden shrink-0 cursor-pointer"
+                  >
+                    <ResilientImage
+                      src={v.avatar}
+                      alt={v.name}
+                      fallbackLabel={v.name}
+                      className="w-full h-full rounded-full object-cover"
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setViewersModalOpen(true)}
+                className="px-2 py-1 rounded-full bg-[#0E0E12]/90 border border-[#F6E27A]/55 text-white text-[10px] font-mono font-extrabold flex items-center gap-1 cursor-pointer"
+              >
+                <span>{viewersTotal.toLocaleString()}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSummaryModalOpen(true)}
+                aria-label="End Live Stream"
+                className="w-7 h-7 rounded-full bg-[#FFFFFF] text-[#060606] border border-[#D4AF37] flex items-center justify-center shadow cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </header>
+
+          {/* SA Stream Marquee (when enabled by Admin) */}
+          {activeStreamTicker?.active && activeStreamTicker.text && (
+            <div className="relative z-20 mx-3 mb-1 rounded-full bg-[#060606]/90 border border-[#D4AF37]/70 px-3 py-1 overflow-hidden shrink-0">
+              <p className="meei-marquee-medium text-[10px] font-extrabold text-[#F6E27A]">
+                👑 {activeStreamTicker.text}
+              </p>
+            </div>
+          )}
+
+          {/* Real-Time Incoming 1V1 / Multi PK Challenge Banner */}
+          {pendingIncomingPk && (
+            <div className="relative z-30 mx-3 mb-1.5 rounded-2xl bg-[#0E0E12]/95 border border-[#F6E27A] px-3 py-2 flex items-center justify-between gap-2 shadow-xl shrink-0">
+              <div className="min-w-0">
+                <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6E27A]">
+                  {pendingIncomingPk.pkMode === 'multi_pk' ? 'MULTI PK INVITE' : '1V1 PK CHALLENGE'}
+                </p>
+                <p className="text-[11px] font-extrabold text-white truncate">
+                  {pendingIncomingPk.fromName} · {pendingIncomingPk.durationMin}m
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => handleDeclinePkInvite(pendingIncomingPk)}
+                  className="px-2 py-1 rounded-lg bg-white/10 text-white text-[10px] font-bold cursor-pointer"
+                >
+                  Decline
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAcceptPkInvite(pendingIncomingPk)}
+                  className="px-2.5 py-1 rounded-lg bg-[#F6E27A] text-[#060606] text-[10px] font-extrabold cursor-pointer"
+                >
+                  Accept PK
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Outgoing PK Request Waiting Banner (Waiting for Invited Host to Accept) */}
+          {outgoingWaitingPk && (
+            <div className="relative z-30 mx-3 mb-1.5 rounded-2xl bg-[#0E0E12]/95 border border-[#F6E27A] px-3 py-2 flex items-center justify-between gap-2 shadow-xl shrink-0">
+              <div className="flex items-center gap-2 min-w-0">
+                <ResilientImage
+                  src={outgoingWaitingPk.hostAvatar}
+                  alt={outgoingWaitingPk.hostName}
+                  fallbackLabel={outgoingWaitingPk.hostName}
+                  className="w-8 h-8 rounded-full object-cover border border-[#F6E27A] shrink-0"
+                />
+                <div className="min-w-0">
+                  <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6E27A] flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-300 animate-ping" />
+                    <span>
+                      WAITING FOR ACCEPT ·{' '}
+                      {outgoingWaitingPk.pkMode === 'multi' ? 'MULTI PK' : '1V1 PK'} (
+                      {outgoingWaitingPk.durationMin}m)
+                    </span>
+                  </p>
+                  <p className="text-[11px] font-extrabold text-white truncate">
+                    Invited {outgoingWaitingPk.hostName} ·{' '}
+                    {Math.max(
+                      0,
+                      Math.ceil((outgoingWaitingPk.expiresAtMs - waitingTickNow) / 1000)
+                    )}
+                    s
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleCancelOutgoingPk(false)}
+                className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-400/60 text-rose-200 text-[10px] font-extrabold shrink-0 cursor-pointer"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {/* Stage Body */}
+          <div className="relative z-10 flex-1 w-full flex flex-col justify-between overflow-hidden px-3 py-1">
+            {/* SOLO STAGE OVERLAY */}
+            {currentMode === 'Live' && (
+              <div className="relative flex-1 w-full flex flex-col justify-between pointer-events-none">
+                <div className="pointer-events-auto flex items-center justify-between gap-2 pt-0.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#060606]/78 text-[#F6E27A] border border-[#D4AF37]/50 text-[9px] font-mono font-extrabold uppercase flex items-center gap-1 shrink-0">
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          usingHardwareCamera ? 'bg-emerald-400' : 'bg-amber-300'
+                        }`}
+                      />
+                      <span>
+                        HD {hdProfile.toUpperCase()} · {facingModePref === 'user' ? 'FRONT' : 'REAR'}
+                      </span>
+                    </span>
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#0E0E12]/72 text-white text-[9px] font-bold truncate">
+                      {roomTopic}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    {!usingHardwareCamera && (
+                      <button
+                        type="button"
+                        onClick={() => startOrRetryHardwareCamera(true)}
+                        className="px-2 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Video className="w-2.5 h-2.5" />
+                        <span>Cam On</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTargetMultiSlotId(undefined);
+                        setPkConnectTab('1v1');
+                        setPkConnectOpen(true);
+                      }}
+                      className="px-2.5 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold flex items-center gap-1 shadow cursor-pointer"
+                    >
+                      <Swords className="w-2.5 h-2.5" />
+                      <span>PK</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleFlipCamera}
+                      aria-label="Flip Camera"
+                      className="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 border border-[#F6E27A]/55 text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCw className="w-2.5 h-2.5" />
+                      <span>Flip</span>
+                    </button>
+                  </div>
+                </div>
+
+                {guestInSolo && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManageModOpen(false);
+                      setInspectedUser(INITIAL_VIEWERS[2]);
+                    }}
+                    className="pointer-events-auto self-end my-auto w-24 rounded-2xl bg-[#0E0E12]/90 border border-[#F6E27A] p-1.5 shadow-xl text-left cursor-pointer"
+                  >
+                    <div className="relative aspect-square rounded-xl overflow-hidden bg-[#181822]">
+                      <ResilientImage
+                        src={INITIAL_VIEWERS[2].avatar}
+                        alt="Guest"
+                        fallbackLabel="Guest"
+                        className="w-full h-full object-cover"
+                      />
+                      <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/75 text-[#F6E27A] text-[7px] font-extrabold">
+                        GUEST
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[9px] font-extrabold text-white truncate">
+                      {INITIAL_VIEWERS[2].name}
+                    </p>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* ===============================================================
+                 1V1 PK ARENA STAGE (HEAD-TO-HEAD DUEL WITH LIVE VIDEO & CONNECT)
+                 =============================================================== */}
+            {currentMode === '1V1 PK' && (
+              <div className="w-full flex flex-col gap-1.5 shrink-0">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1">
+                    <span className="px-2 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold uppercase">
+                      1V1 {pk1v1Variant === 'punishment_pk' ? 'PUNISH' : pk1v1Variant === 'official_1v1' ? 'OFFICIAL' : 'PK'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTargetMultiSlotId(undefined);
+                        setPkConnectTab('multi');
+                        setPkConnectOpen(true);
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 text-white border border-white/25 text-[9px] font-extrabold cursor-pointer"
+                    >
+                      Invite Multi PK
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTargetMultiSlotId(undefined);
+                        setPkConnectTab('1v1');
+                        setPkConnectOpen(true);
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 border border-[#D4AF37]/70 text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <Swords className="w-2.5 h-2.5" />
+                      <span>+ Challenge Host</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleEndPkBattle}
+                      className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[9px] font-extrabold cursor-pointer"
+                    >
+                      End PK
+                    </button>
+                  </div>
+                </div>
+
+                {/* Top 1V1 Split Score Progress Bar */}
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono font-extrabold px-0.5">
+                    <span className="text-[#F6E27A]">{leftScore.toLocaleString()}</span>
+                    <span className="text-sky-300">{rightScore.toLocaleString()}</span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full overflow-hidden bg-[#1D1D28] border border-white/25 flex">
+                    <div
+                      style={{ width: `${leftSplitPct}%` }}
+                      className="h-full bg-gradient-to-r from-[#D97706] via-[#F6E27A] to-[#FBBF24] transition-all duration-300"
+                    />
+                    <div className="flex-1 h-full bg-gradient-to-r from-[#2563EB] via-[#38BDF8] to-[#EC4899]" />
+                  </div>
+                </div>
+
+                {/* Big 2-Host Split Duel Arena */}
+                <div className="relative w-full rounded-2xl overflow-hidden border border-[#D4AF37] bg-[#0B0B10] shadow-2xl">
+                  {/* Top-Center PK Countdown Timer */}
+                  <div className="pointer-events-auto absolute top-1.5 left-1/2 -translate-x-1/2 z-30">
+                    <div className="px-2.5 py-0.5 rounded-full bg-[#060606]/92 text-[#F6E27A] border border-[#D4AF37] flex items-center gap-1 shadow-lg">
+                      <Zap className="w-3 h-3 text-amber-300" />
+                      <span className="text-[10px] font-mono font-extrabold">
+                        PK {mmStr}:{ssStr}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPkRunning((r) => !r)}
+                        aria-label="Play/Pause PK Timer"
+                        className="w-3.5 h-3.5 rounded-full bg-[#F6E27A] text-[#060606] flex items-center justify-center cursor-pointer"
+                      >
+                        {pkRunning ? <Pause className="w-2 h-2" /> : <Play className="w-2 h-2" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Central Fire & Bijli Vertical Clash Beam */}
+                  <div className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 z-20 flex flex-col items-center justify-center">
+                    <div className="w-1 h-full bg-gradient-to-b from-[#FFF296] via-[#FF8800] to-[#EC4899] shadow-[0_0_12px_rgba(255,136,0,0.95)]" />
+                    <Zap className="w-4 h-4 text-[#FFF7B2] fill-[#38BDF8] absolute top-1/2 -translate-y-1/2 drop-shadow-[0_0_8px_rgba(56,189,248,0.95)]" />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-[1.5px] bg-[#D4AF37]/40">
+                    {[visibleLeftHosts[0], visibleRightHosts[0]].map((cap) => {
+                      if (!cap) return null;
+                      const isLeft = cap.side === 'left';
+                      const followed = isUidFollowed(cap.uid);
+                      return (
+                        <div
+                          key={cap.id}
+                          className="relative h-[238px] bg-[#14141C] overflow-hidden border border-white/15"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManageModOpen(false);
+                              setInspectedUser({
+                                id: cap.id,
+                                uid: cap.uid,
+                                name: cap.name,
+                                userId: cap.userId,
+                                idLevel: cap.idLevel,
+                                avatar: cap.avatar,
+                                muted: cap.muted,
+                              });
+                            }}
+                            className="absolute inset-0 w-full h-full cursor-pointer"
+                          >
+                            {isLeft && usingHardwareCamera ? (
+                              <video
+                                ref={pkHostVideoRef}
+                                autoPlay
+                                playsInline
+                                muted
+                                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <ResilientImage
+                                src={cap.photo}
+                                alt={cap.name}
+                                fallbackLabel={cap.name}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </button>
+
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/30 pointer-events-none" />
+
+                          <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-10">
+                            <OrnateCrownCrest variant={isLeft ? 'gold' : 'crimson'} />
+                          </div>
+
+                          {cap.streak && (
+                            <span className="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#D97706] to-[#FBBF24] text-[#060606] text-[8.5px] font-extrabold shadow">
+                              {cap.streak} Streak
+                            </span>
+                          )}
+
+                          <div className="pointer-events-none absolute bottom-7 right-1.5 z-10">
+                            <DragonEmblemBadge />
+                          </div>
+
+                          <div className="absolute bottom-1.5 inset-x-1.5 z-20 flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="w-4 h-4 rounded-full bg-black/75 border border-white/30 flex items-center justify-center shrink-0">
+                                {cap.muted ? (
+                                  <MicOff className="w-2.5 h-2.5 text-rose-400" />
+                                ) : (
+                                  <Mic className="w-2.5 h-2.5 text-emerald-300" />
+                                )}
+                              </span>
+                              <span className="text-[10px] font-extrabold text-white truncate">
+                                {cap.name}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {!isLeft && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleFollowToggle(cap.uid, cap.name)}
+                                  className={`px-1.5 py-0.5 rounded-full text-[8px] font-extrabold cursor-pointer ${
+                                    followed ? 'bg-white text-[#060606]' : 'bg-[#F6E27A] text-[#060606]'
+                                  }`}
+                                >
+                                  {followed ? '✓' : '+'}
+                                </button>
+                              )}
+                              <span
+                                className={`text-[10px] font-mono font-extrabold ${
+                                  isLeft ? 'text-[#F6E27A]' : 'text-sky-300'
+                                }`}
+                              >
+                                {cap.score >= 1000
+                                  ? `${(cap.score / 1000).toFixed(0)}K`
+                                  : cap.score}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 1V1 Score Boost Controls */}
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextLeft = leftScore + 250;
+                      setPkParticipants((prev) =>
+                        prev.map((p, idx) =>
+                          idx === 0 ? { ...p, score: p.score + 250 } : p
+                        )
+                      );
+                      if (activePkInviteId) {
+                        boostPkInviteScore({
+                          inviteId: activePkInviteId,
+                          fromScore: nextLeft,
+                          toScore: rightScore,
+                        }).catch(() => {});
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-xl bg-[#060606]/90 border border-[#D4AF37]/75 flex items-center gap-1.5 text-[9.5px] font-extrabold text-[#F6E27A] cursor-pointer"
+                  >
+                    <span>YOU (+250)</span>
+                    <span className="font-mono text-white">{leftScore.toLocaleString()}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextRight = rightScore + 250;
+                      setPkParticipants((prev) =>
+                        prev.map((p, idx) =>
+                          idx === 1 ? { ...p, score: p.score + 250 } : p
+                        )
+                      );
+                      if (activePkInviteId) {
+                        boostPkInviteScore({
+                          inviteId: activePkInviteId,
+                          fromScore: leftScore,
+                          toScore: nextRight,
+                        }).catch(() => {});
+                      }
+                    }}
+                    className="px-2.5 py-1 rounded-xl bg-[#060606]/90 border border-sky-400/60 flex items-center gap-1.5 text-[9.5px] font-extrabold text-sky-300 cursor-pointer"
+                  >
+                    <span>OPPONENT (+250)</span>
+                    <span className="font-mono text-white">{rightScore.toLocaleString()}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ===============================================================
+                 MULTI-PK STAGE (BIGO REFERENCE CAPTAIN + SUB-HOST WINDOWS & 4 OR 6 HOSTS)
+                 =============================================================== */}
+            {currentMode === 'Multi PK' && (
+              <div className="w-full flex flex-col gap-1.5 shrink-0">
+                {/* Inline Quick Controls: 4 Hosts vs 6 Hosts + Invite Host + End PK */}
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1">
+                    {([4, 6] as MultiPkHostCount[]).map((count) => (
+                      <button
+                        key={count}
+                        type="button"
+                        onClick={() => {
+                          setPkHostCount(count);
+                          onShowToast(`Multi PK grid set to ${count} Hosts`);
+                        }}
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border transition cursor-pointer ${
+                          pkHostCount === count
+                            ? 'bg-[#F6E27A] text-[#060606] border-[#F6E27A]'
+                            : 'bg-[#0E0E12]/85 text-white border-white/25'
+                        }`}
+                      >
+                        {count} Hosts
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTargetMultiSlotId(undefined);
+                        setPkConnectTab('multi');
+                        setPkConnectOpen(true);
+                      }}
+                      className="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 border border-[#D4AF37]/60 text-[#F6E27A] text-[9px] font-extrabold cursor-pointer"
+                    >
+                      + Invite PK Host
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleEndPkBattle}
+                      className="px-2 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-200 text-[9px] font-extrabold cursor-pointer"
+                    >
+                      End PK
+                    </button>
+                  </div>
+                </div>
+
+                {/* Top PK Split Score Progress Bar (Gold Left vs Crimson/Cyan Right) */}
+                <div className="space-y-0.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono font-extrabold px-0.5">
+                    <span className="text-[#F6E27A]">{leftScore.toLocaleString()}</span>
+                    <span className="text-sky-300">{rightScore.toLocaleString()}</span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full overflow-hidden bg-[#1D1D28] border border-white/25 flex">
+                    <div
+                      style={{ width: `${leftSplitPct}%` }}
+                      className="h-full bg-gradient-to-r from-[#D97706] via-[#F6E27A] to-[#FBBF24] transition-all duration-300"
+                    />
+                    <div className="flex-1 h-full bg-gradient-to-r from-[#2563EB] via-[#38BDF8] to-[#EC4899]" />
+                  </div>
+                </div>
+
+                {/* Reference BIGO Multi-PK Grid: Top Row 2 Captain Frames + Bottom Row 2 (4-Host) or 4 (6-Host) Sub-Frames */}
+                <div className="relative w-full rounded-2xl overflow-hidden border border-[#D4AF37] bg-[#0B0B10] shadow-2xl">
+                  {/* Top-Center PK Countdown Timer */}
+                  <div className="pointer-events-auto absolute top-1 left-1/2 -translate-x-1/2 z-30">
+                    <div className="px-2 py-0.5 rounded-full bg-[#060606]/92 text-[#F6E27A] border border-[#D4AF37] flex items-center gap-1 shadow-lg">
+                      <Zap className="w-3 h-3 text-amber-300" />
+                      <span className="text-[10px] font-mono font-extrabold">
+                        PK {mmStr}:{ssStr}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setPkRunning((r) => !r)}
+                        aria-label="Play/Pause PK Timer"
+                        className="w-3.5 h-3.5 rounded-full bg-[#F6E27A] text-[#060606] flex items-center justify-center cursor-pointer"
+                      >
+                        {pkRunning ? <Pause className="w-2 h-2" /> : <Play className="w-2 h-2" />}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const opts = [3, 5, 10, 15] as const;
+                          const next = opts[(opts.indexOf(pkMinutes) + 1) % opts.length];
+                          setPkMinutes(next);
+                          setPkSecondsLeft(next * 60);
+                        }}
+                        className="px-1 rounded-full bg-white/15 text-[#F6E27A] text-[8px] font-mono font-extrabold cursor-pointer"
+                      >
+                        {String(pkMinutes).padStart(2, '0')}m
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Central Fire & Bijli Vertical Clash Beam Dividing Left & Right Teams */}
+                  <div className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-5 z-20 flex flex-col items-center justify-center">
+                    <div className="w-1 h-full bg-gradient-to-b from-[#FFF296] via-[#FF8800] to-[#EC4899] shadow-[0_0_12px_rgba(255,136,0,0.95)]" />
+                    <Zap className="w-4 h-4 text-[#FFF7B2] fill-[#38BDF8] absolute top-1/2 -translate-y-1/2 drop-shadow-[0_0_8px_rgba(56,189,248,0.95)]" />
+                  </div>
+
+                  {/* Top Row: 2 Big Captain Windows (Left Captain vs Right Captain) */}
+                  <div className="grid grid-cols-2 gap-[1.5px] bg-[#D4AF37]/40">
+                    {[visibleLeftHosts[0], visibleRightHosts[0]].map((cap) => {
+                      if (!cap) return null;
+                      const isLeft = cap.side === 'left';
+                      const followed = isUidFollowed(cap.uid);
+                      return (
+                        <div
+                          key={cap.id}
+                          className="relative h-[156px] bg-[#14141C] overflow-hidden border border-white/15"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setManageModOpen(false);
+                              setInspectedUser({
+                                id: cap.id,
+                                uid: cap.uid,
+                                name: cap.name,
+                                userId: cap.userId,
+                                idLevel: cap.idLevel,
+                                avatar: cap.avatar,
+                                muted: cap.muted,
+                              });
+                            }}
+                            className="absolute inset-0 w-full h-full cursor-pointer"
+                          >
+                            {isLeft && usingHardwareCamera ? (
+                              <video
+                                ref={pkHostVideoRef}
+                                autoPlay
+                                playsInline
+                                muted
+                                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <ResilientImage
+                                src={cap.photo}
+                                alt={cap.name}
+                                fallbackLabel={cap.name}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </button>
+
+                          <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-black/30 pointer-events-none" />
+
+                          {/* Ornate Top-Center Crown Crest */}
+                          <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-10">
+                            <OrnateCrownCrest variant={isLeft ? 'gold' : 'crimson'} />
+                          </div>
+
+                          {/* Top-Left Streak Pill */}
+                          {cap.streak && (
+                            <span className="absolute top-1.5 left-1.5 z-10 px-1.5 py-0.5 rounded-full bg-gradient-to-r from-[#D97706] to-[#FBBF24] text-[#060606] text-[8.5px] font-extrabold shadow">
+                              {cap.streak} Streak
+                            </span>
+                          )}
+
+                          {/* Dragon Emblem Badge Bottom-Right above footer */}
+                          <div className="pointer-events-none absolute bottom-6 right-1.5 z-10">
+                            <DragonEmblemBadge />
+                          </div>
+
+                          {/* Bottom Captain Footer: Mic + Name + Follow + Points */}
+                          <div className="absolute bottom-1 inset-x-1.5 z-20 flex items-center justify-between gap-1">
+                            <div className="flex items-center gap-1 min-w-0">
+                              <span className="w-4 h-4 rounded-full bg-black/75 border border-white/30 flex items-center justify-center shrink-0">
+                                {cap.muted ? (
+                                  <MicOff className="w-2.5 h-2.5 text-rose-400" />
+                                ) : (
+                                  <Mic className="w-2.5 h-2.5 text-emerald-300" />
+                                )}
+                              </span>
+                              <span className="text-[10px] font-extrabold text-white truncate">
+                                {cap.name}
+                              </span>
+                            </div>
+
+                            <div className="flex items-center gap-1 shrink-0">
+                              {!isLeft && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleFollowToggle(cap.uid, cap.name)}
+                                  className={`px-1.5 py-0.5 rounded-full text-[8px] font-extrabold cursor-pointer ${
+                                    followed
+                                      ? 'bg-white text-[#060606]'
+                                      : 'bg-[#F6E27A] text-[#060606]'
+                                  }`}
+                                >
+                                  {followed ? '✓' : '+'}
+                                </button>
+                              )}
+                              <span
+                                className={`text-[10px] font-mono font-extrabold ${
+                                  isLeft ? 'text-[#F6E27A]' : 'text-sky-300'
+                                }`}
+                              >
+                                {cap.score >= 1000
+                                  ? `${(cap.score / 1000).toFixed(0)}K`
+                                  : cap.score}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  {/* Bottom Row: 2 Sub-Hosts (4-Host mode) OR 4 Sub-Hosts (6-Host mode matching BIGO screenshot) */}
+                  <div
+                    className={`grid gap-[1.5px] bg-[#D4AF37]/30 ${
+                      pkHostCount === 4 ? 'grid-cols-2' : 'grid-cols-4'
+                    }`}
+                  >
+                    {[...visibleLeftHosts.slice(1), ...visibleRightHosts.slice(1)].map(
+                      (sub) => {
+                        const isLeft = sub.side === 'left';
+                        return (
+                          <div
+                            key={sub.id}
+                            className="relative h-[88px] bg-[#101828] overflow-hidden border-t border-white/15"
+                          >
+                            {sub.joined ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setManageModOpen(false);
+                                    setInspectedUser({
+                                      id: sub.id,
+                                      uid: sub.uid,
+                                      name: sub.name,
+                                      userId: sub.userId,
+                                      idLevel: sub.idLevel,
+                                      avatar: sub.avatar,
+                                      muted: sub.muted,
+                                    });
+                                  }}
+                                  className="absolute inset-0 w-full h-full cursor-pointer"
+                                >
+                                  <ResilientImage
+                                    src={sub.photo}
+                                    alt={sub.name}
+                                    fallbackLabel={sub.name}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </button>
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-transparent to-black/25 pointer-events-none" />
+
+                                <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 z-10">
+                                  <OrnateCrownCrest
+                                    variant={isLeft ? 'gold' : 'crimson'}
+                                    small
+                                  />
+                                </div>
+
+                                <div className="pointer-events-none absolute bottom-5 right-1 z-10">
+                                  <DragonEmblemBadge small />
+                                </div>
+
+                                <div className="absolute bottom-1 inset-x-1 z-20 flex items-center justify-between gap-0.5">
+                                  <div className="flex items-center gap-0.5 min-w-0">
+                                    <span className="w-3.5 h-3.5 rounded-full bg-black/75 flex items-center justify-center shrink-0">
+                                      {sub.muted ? (
+                                        <MicOff className="w-2 h-2 text-rose-400" />
+                                      ) : (
+                                        <Mic className="w-2 h-2 text-emerald-300" />
+                                      )}
+                                    </span>
+                                    <span className="text-[8.5px] font-extrabold text-white truncate">
+                                      {sub.name}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`text-[9px] font-mono font-extrabold shrink-0 ${
+                                      isLeft ? 'text-[#F6E27A]' : 'text-sky-300'
+                                    }`}
+                                  >
+                                    {sub.score >= 1000
+                                      ? `${(sub.score / 1000).toFixed(0)}K`
+                                      : sub.score}
+                                  </span>
+                                </div>
+                              </>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setTargetMultiSlotId(sub.id);
+                                  setPkConnectTab('multi');
+                                  setPkConnectOpen(true);
+                                }}
+                                className="w-full h-full flex flex-col items-center justify-center gap-1 text-white/80 hover:bg-white/10 cursor-pointer"
+                              >
+                                <Plus className="w-4 h-4 text-[#F6E27A]" />
+                                <span className="text-[8.5px] font-bold">Invite Host</span>
+                              </button>
+                            )}
+                          </div>
+                        );
+                      }
+                    )}
+                  </div>
+                </div>
+
+                {/* Manual / Tap Team Score Boost Chips */}
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPkParticipants((prev) =>
+                        prev.map((p, idx) =>
+                          idx === 0 ? { ...p, score: p.score + 250 } : p
+                        )
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-xl bg-[#060606]/90 border border-[#D4AF37]/75 flex items-center gap-1.5 text-[9.5px] font-extrabold text-[#F6E27A] cursor-pointer"
+                  >
+                    <span>LEFT TEAM</span>
+                    <span className="font-mono text-white">{leftScore.toLocaleString()}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setPkParticipants((prev) =>
+                        prev.map((p, idx) =>
+                          idx === 1 ? { ...p, score: p.score + 250 } : p
+                        )
+                      )
+                    }
+                    className="px-2.5 py-1 rounded-xl bg-[#060606]/90 border border-sky-400/60 flex items-center gap-1.5 text-[9.5px] font-extrabold text-sky-300 cursor-pointer"
+                  >
+                    <span>RIGHT TEAM</span>
+                    <span className="font-mono text-white">{rightScore.toLocaleString()}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* ===============================================================
+                 AUDIO ROOM & PRIVATE ROOM STAGE (STYLISH SEATS · 6 / 9 / 12 OPTIONS)
+                 =============================================================== */}
+            {isSeatMode && (
+              <div className="w-full flex flex-col gap-2 pt-0.5 shrink-0">
+                <div className="flex items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="px-2.5 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold uppercase shrink-0">
+                      {currentMode === 'Private Room' ? 'PRIVATE ROOM' : 'AUDIO ROOM'}
+                    </span>
+                    {currentMode === 'Private Room' && (
+                      <button
+                        type="button"
+                        onClick={() => setShareSheetOpen(true)}
+                        className="px-2 py-0.5 rounded-full bg-[#0E0E12]/90 text-[#F6E27A] border border-[#D4AF37]/60 text-[9px] font-mono font-bold truncate cursor-pointer"
+                      >
+                        CODE: {roomPasscode}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Strictly 6, 9, 12 Seat Selector Pills */}
+                  <div className="flex items-center gap-1 shrink-0 bg-[#0E0E12]/85 p-0.5 rounded-full border border-white/20">
+                    {([6, 9, 12] as SeatCountOption[]).map((sz) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => {
+                          setSeatTotal(sz);
+                          onShowToast(`${sz} Seats active`);
+                        }}
+                        className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-extrabold transition cursor-pointer ${
+                          seatTotal === sz
+                            ? 'bg-[#F6E27A] text-[#060606]'
+                            : 'text-white/80 hover:text-white'
+                        }`}
+                      >
+                        {sz}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Luxury Frosted Dark-Gold Grid with Crisp Thin White Hairlines */}
+                <div className="rounded-2xl border border-white/80 bg-[radial-gradient(ellipse_at_50%_0%,rgba(246,226,122,0.16),rgba(14,14,20,0.92))] backdrop-blur-md grid grid-cols-3 overflow-hidden shadow-2xl">
+                  {seatSlots.slice(0, seatTotal).map((seat) => {
+                    const isHostOn = seat.isHost && micActive && seat.micOn;
+                    const guestMuted = Boolean(seat.guest?.muted || !seat.micOn);
+                    return (
+                      <button
+                        key={seat.index}
+                        type="button"
+                        onClick={() => {
+                          if (seat.isHost) {
+                            setSeatSlots((prev) =>
+                              prev.map((s) =>
+                                s.index === 0 ? { ...s, micOn: !s.micOn } : s
+                              )
+                            );
+                            onShowToast(!seat.micOn ? 'Host mic ON' : 'Host mic OFF');
+                            return;
+                          }
+                          setSelectedSeatIdx(seat.index);
+                        }}
+                        className={`relative border-r border-b border-white/75 px-1.5 flex flex-col items-center justify-center gap-1 hover:bg-white/[0.08] transition cursor-pointer ${
+                          seatTotal === 12 ? 'py-1.5 min-h-[62px]' : 'py-2.5 min-h-[76px]'
+                        }`}
+                      >
+                        {seat.isHost ? (
+                          <>
+                            <div className="relative w-10 h-10 rounded-full p-[2px] bg-gradient-to-br from-[#B88B1E] via-[#FFF0A8] to-[#D4AF37] shadow-[0_0_16px_rgba(246,226,122,0.45)]">
+                              <ResilientImage
+                                src={effectiveAvatar}
+                                alt="Host"
+                                fallbackLabel={effectiveName}
+                                className="w-full h-full rounded-full object-cover"
+                              />
+                              <span className="absolute -top-1.5 left-1/2 -translate-x-1/2 px-1 py-[1px] rounded-full bg-[#060606] border border-[#F6E27A] text-[#F6E27A] text-[7px] font-black">
+                                HOST
+                              </span>
+                              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#060606] border border-white flex items-center justify-center">
+                                {isHostOn ? (
+                                  <Mic className="w-2.5 h-2.5 text-emerald-300" />
+                                ) : (
+                                  <MicOff className="w-2.5 h-2.5 text-rose-400" />
+                                )}
+                              </span>
+                            </div>
+                            <span className="text-[9px] font-extrabold text-[#F6E27A] truncate w-full text-center">
+                              {effectiveName.split(' ')[0]}
+                            </span>
+                          </>
+                        ) : seat.guest ? (
+                          <>
+                            <div
+                              className={`relative w-10 h-10 rounded-full p-[1.5px] ${
+                                guestMuted
+                                  ? 'bg-white/45'
+                                  : 'bg-gradient-to-br from-emerald-300 via-[#F6E27A] to-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.4)]'
+                              }`}
+                            >
+                              <ResilientImage
+                                src={seat.guest.avatar}
+                                alt={seat.guest.name}
+                                fallbackLabel={seat.guest.name}
+                                className="w-full h-full rounded-full object-cover"
+                              />
+                              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#060606] border border-white flex items-center justify-center">
+                                {guestMuted ? (
+                                  <MicOff className="w-2.5 h-2.5 text-rose-400" />
+                                ) : (
+                                  <Mic className="w-2.5 h-2.5 text-emerald-300" />
+                                )}
+                              </span>
+                            </div>
+                            <span className="text-[9px] font-extrabold text-white truncate w-full text-center">
+                              {seat.guest.name}
+                              {guestMuted ? ' · Muted' : ''}
+                            </span>
+                          </>
+                        ) : seat.locked ? (
+                          <>
+                            <div className="w-10 h-10 rounded-full bg-white/[0.08] border border-[#F6E27A]/60 flex items-center justify-center text-[#F6E27A] shadow-inner">
+                              <Lock className="w-3.5 h-3.5" />
+                            </div>
+                            <span className="text-[9px] font-bold text-white/75 truncate w-full text-center">
+                              Locked
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <div className="w-10 h-10 rounded-full bg-white/[0.07] border border-dashed border-[#F6E27A]/70 flex items-center justify-center text-[#F6E27A] shadow-inner">
+                              <Plus className="w-3.5 h-3.5" />
+                            </div>
+                            <span className="text-[9px] font-bold text-white/85 truncate w-full text-center">
+                              Seat {seat.index + 1}
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Big Animated Emoji Burst Overlay */}
+            {bigBursts.length > 0 && (
+              <div className="pointer-events-none absolute inset-x-0 bottom-20 flex flex-col items-center justify-end z-30">
+                {bigBursts.map((b) => (
+                  <div key={b.id} className="text-5xl leading-none animate-bounce">
+                    {b.glyph}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Live Comments Stream */}
+            <div className="relative z-20 flex flex-col gap-1 max-h-24 overflow-y-auto no-scrollbar pt-1 mt-auto">
+              {mergedComments.map((c) => (
+                <div
+                  key={c.id}
+                  className="self-start px-3 py-1 rounded-full text-[10px] max-w-full flex items-center gap-1 bg-[#0E0E12]/78 backdrop-blur-md border border-[#F6E27A]/28 text-[#FFFDF7]"
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setManageModOpen(false);
+                      setInspectedUser(c.user);
+                    }}
+                    className="font-extrabold text-[#F6E27A] hover:underline shrink-0 cursor-pointer"
+                  >
+                    {c.user.name}:
+                  </button>
+                  <span className="font-medium text-white truncate">{c.text}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Three-Lines (☰) Drawer: 8-Preset Filters Kit + 6 Sliders + Creator Tools + Emojis */}
+          {threeLinesOpen && (
+            <div
+              style={{ backgroundColor: cardBg, color: inkPrimary }}
+              className="relative z-30 mx-3 mb-2 rounded-3xl border border-[#D4AF37] p-3 space-y-2.5 shadow-2xl max-h-[365px] overflow-y-auto no-scrollbar"
+            >
+              <div
+                style={{ borderColor: borderCol }}
+                className="flex items-center justify-between gap-2 pb-1.5 border-b"
+              >
+                <span className="text-xs font-extrabold flex items-center gap-1.5">
+                  <Menu className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                  <span>Filters Kit &amp; Studio Menu</span>
+                </span>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFacingModePref('user');
+                      setStabilizerLocked(true);
+                      applyFilterPreset('studio-raw');
+                    }}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol, color: goldAccent }}
+                    className="px-2 py-0.5 rounded-lg border text-[9px] font-extrabold cursor-pointer"
+                  >
+                    Reset Kit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setThreeLinesOpen(false)}
+                    style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                    className="w-6 h-6 rounded-full flex items-center justify-center cursor-pointer"
+                    aria-label="Close Menu"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 8-Preset Filters Kit */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: goldAccent }}>
+                    8-Preset Filters Kit
+                  </p>
+                  <span className="text-[10px] font-mono font-bold">{filterKit.name}</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {FILTER_KIT_PRESETS.map((p) => {
+                    const active = p.id === activePresetId;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => applyFilterPreset(p.id)}
+                        className={`py-1.5 px-1 rounded-xl text-[9px] font-extrabold truncate cursor-pointer ${
+                          active
+                            ? 'bg-[#060606] text-[#F6E27A]'
+                            : 'bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606]'
+                        }`}
+                      >
+                        {p.name}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 6 Fine-Tune Sliders */}
+                <div
+                  style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                  className="rounded-2xl border p-2 space-y-1.5"
+                >
+                  {[
+                    { key: 'smooth', label: 'Smoothness', min: 0, max: 100, suffix: '%' },
+                    { key: 'bright', label: 'Brightness', min: 70, max: 130, suffix: '%' },
+                    { key: 'contrast', label: 'Contrast', min: 75, max: 135, suffix: '%' },
+                    { key: 'warm', label: 'Gold Tone', min: -30, max: 40, suffix: '' },
+                    { key: 'clarity', label: 'Clarity', min: 0, max: 100, suffix: '%' },
+                    { key: 'vignette', label: 'Vignette', min: 0, max: 80, suffix: '%' },
+                  ].map((s) => {
+                    const val = Number(filterKit[s.key as keyof FilterKitPreset] || 0);
+                    return (
+                      <div key={s.key} className="flex items-center justify-between gap-2">
+                        <span className="text-[9px] font-extrabold w-20 shrink-0" style={{ color: inkMuted }}>
+                          {s.label}
+                        </span>
+                        <input
+                          type="range"
+                          min={s.min}
+                          max={s.max}
+                          value={val}
+                          onChange={(e) => {
+                            const nextVal = Number(e.target.value);
+                            setActivePresetId('custom');
+                            setFilterKit((prev) => ({
+                              ...prev,
+                              name: 'Custom Kit',
+                              [s.key]: nextVal,
+                            }));
+                          }}
+                          className="flex-1 accent-[#D4AF37] cursor-pointer"
+                        />
+                        <span className="text-[9px] font-mono font-bold w-8 text-right">
+                          {s.key === 'warm' && val > 0 ? `+${val}` : `${val}${s.suffix}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Creator Tools */}
+              <div className="space-y-1.5 pt-1.5 border-t" style={{ borderColor: borderCol }}>
+                <p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: goldAccent }}>
+                  Creator Tools
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => startOrRetryHardwareCamera(true)}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Video className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    <span>Retry Cam</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleFlipCamera}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    <span>Flip Cam</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMicActive((m) => !m)}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    {micActive ? (
+                      <Mic className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    ) : (
+                      <MicOff className="w-3.5 h-3.5 text-rose-500" />
+                    )}
+                    <span>{micActive ? 'Mic On' : 'Muted'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const guestSlots = seatSlots.slice(0, seatTotal).filter((s) => !s.isHost);
+                      const lockTarget = guestSlots.some((s) => !s.locked);
+                      setSeatSlots((prev) =>
+                        prev.map((s) =>
+                          !s.isHost && s.index < seatTotal ? { ...s, locked: lockTarget } : s
+                        )
+                      );
+                      onShowToast(lockTarget ? 'Guest seats locked' : 'Guest seats unlocked');
+                    }}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    <span>Lock Seats</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThreeLinesOpen(false);
+                      setTargetMultiSlotId(undefined);
+                      setPkConnectTab('1v1');
+                      setPkConnectOpen(true);
+                    }}
+                    className="p-2 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Swords className="w-3.5 h-3.5" />
+                    <span>1V1 PK Req</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThreeLinesOpen(false);
+                      setTargetMultiSlotId(undefined);
+                      setPkConnectTab('multi');
+                      setPkConnectOpen(true);
+                    }}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Users className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    <span>Multi PK Req</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThreeLinesOpen(false);
+                      onOpenProfile?.();
+                    }}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <UserCheck className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    <span>Profile</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Small & Big Animated Emojis */}
+              <div className="space-y-1.5 pt-1.5 border-t" style={{ borderColor: borderCol }}>
+                <p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: goldAccent }}>
+                  Small Emojis
+                </p>
+                <div className="grid grid-cols-8 gap-1">
+                  {SMALL_EMOJI_LIST.map((em) => (
+                    <button
+                      key={em}
+                      type="button"
+                      onClick={() => setChatInput((prev) => `${prev}${em}`)}
+                      className="h-7 rounded-lg bg-[#F8F7F4] border border-[#ECEAE4] text-sm flex items-center justify-center cursor-pointer"
+                    >
+                      {em}
+                    </button>
+                  ))}
+                </div>
+
+                <p className="text-[10px] font-extrabold uppercase tracking-wider pt-1" style={{ color: goldAccent }}>
+                  Big Animated Emojis
+                </p>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {BIG_EMOJI_LIST.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => triggerBigEmoji(item)}
+                      className="p-1.5 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] flex flex-col items-center gap-0.5 cursor-pointer"
+                    >
+                      <span className="text-xl leading-none">{item.emoji}</span>
+                      <span className="text-[9px] font-bold text-[#060606]">{item.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Bottom Action Bar */}
+          <div className="relative z-30 px-3 pb-3 pt-1.5 flex items-center gap-1.5 bg-gradient-to-t from-[#060606]/92 via-[#060606]/60 to-transparent shrink-0">
+            <form
+              onSubmit={handlePostComment}
+              className="flex-1 flex items-center gap-1 rounded-full bg-[#0E0E12]/82 backdrop-blur-md border border-[#F6E27A]/35 px-2.5 py-1.5 min-w-0"
+            >
+              <input
+                type="text"
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                placeholder="Say something..."
+                className="flex-1 bg-transparent text-xs font-medium text-white placeholder-white/60 focus:outline-none min-w-0"
+              />
+              <button
+                type="submit"
+                aria-label="Send Comment"
+                className="w-6 h-6 rounded-full bg-[#F6E27A] text-[#060606] flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <Send className="w-3 h-3" />
+              </button>
+            </form>
+
+            {!isSeatMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGiftBoxOpen(false);
+                  setThreeLinesOpen(false);
+                  setTargetMultiSlotId(undefined);
+                  setPkConnectTab(currentMode === 'Multi PK' ? 'multi' : '1v1');
+                  setPkConnectOpen(true);
+                }}
+                aria-label="Open PK Challenge"
+                className="px-2.5 h-9 rounded-full bg-[#F6E27A] text-[#060606] border border-[#D4AF37] text-[10px] font-extrabold flex items-center gap-1 shrink-0 shadow cursor-pointer"
+              >
+                <Swords className="w-3.5 h-3.5" />
+                <span>PK</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setGiftBoxOpen(false);
+                setThreeLinesOpen((v) => !v);
+              }}
+              aria-label="Open Studio Menu"
+              className="w-9 h-9 rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/60 text-[#F6E27A] flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShareSheetOpen(true)}
+              aria-label="Share and Invite"
+              className="w-9 h-9 rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/60 text-[#F6E27A] flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <Share2 className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                if (isSeatMode) {
+                  const freeIdx = seatSlots.findIndex(
+                    (s, i) => i < seatTotal && !s.isHost && !s.guest && !s.locked
+                  );
+                  if (freeIdx === -1) {
+                    onShowToast('No unlocked seats open');
+                    return;
+                  }
+                  setSeatSlots((prev) =>
+                    prev.map((s) =>
+                      s.index === freeIdx
+                        ? { ...s, guest: INITIAL_VIEWERS[2] }
+                        : s
+                    )
+                  );
+                  onShowToast(`Joined Seat ${freeIdx + 1}`);
+                } else {
+                  setGuestInSolo((v) => {
+                    onShowToast(!v ? 'Guest Live active' : 'Guest Live removed');
+                    return !v;
+                  });
+                }
+              }}
+              className="px-2 h-9 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/80 text-[#060606] text-[10px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+            >
+              <UserPlus className="w-3 h-3 text-[#9A7214]" />
+              <span>{isSeatMode ? 'Join Seat' : 'Guest Live'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setThreeLinesOpen(false);
+                setGiftBoxOpen(true);
+              }}
+              aria-label="Open Admin Gift Box"
+              className="w-10 h-10 rounded-full bg-[#FFFFFF] border border-[#D4AF37] text-lg flex items-center justify-center shrink-0 shadow-lg cursor-pointer"
+            >
+              <span>🎁</span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {/* ===================================================================
+           VIEWERS LIST MODAL
+           =================================================================== */}
+      {viewersModalOpen && (
+        <div
+          onClick={() => setViewersModalOpen(false)}
+          className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl max-h-[65%] flex flex-col"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto shrink-0" />
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <span
+                  style={{ backgroundColor: surfaceBg, color: goldAccent }}
+                  className="px-2 py-0.5 rounded-full border border-[#D4AF37]/75 text-[9px] font-extrabold uppercase"
+                >
+                  ACTIVE VIEWERS
+                </span>
+                <h3 className="text-sm font-extrabold mt-0.5">
+                  Active Viewers ({viewersTotal.toLocaleString()})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewersModalOpen(false)}
+                style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-y-auto no-scrollbar space-y-2 flex-1">
+              {allViewers
+                .filter((v) => !v.blocked)
+                .map((v) => (
+                  <div
+                    key={v.id}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="rounded-2xl border p-2.5 flex items-center justify-between gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewersModalOpen(false);
+                        setManageModOpen(false);
+                        setInspectedUser(v);
+                      }}
+                      className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                    >
+                      <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-br from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] shrink-0">
+                        <ResilientImage
+                          src={v.avatar}
+                          alt={v.name}
+                          fallbackLabel={v.name}
+                          className="w-full h-full rounded-full object-cover"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold truncate">{v.name}</p>
+                        <p className="text-[10px] font-mono font-bold" style={{ color: inkMuted }}>
+                          ID: {v.userId} · <span style={{ color: goldAccent }}>{v.idLevel}</span>
+                        </p>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setViewersModalOpen(false);
+                        setManageModOpen(false);
+                        setInspectedUser(v);
+                      }}
+                      className="px-2.5 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
+                    >
+                      Profile
+                    </button>
+                  </div>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+           SHARE & INVITE MODAL
+           =================================================================== */}
+      {shareSheetOpen && (
+        <div
+          onClick={() => setShareSheetOpen(false)}
+          className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span
+                  style={{ backgroundColor: surfaceBg, color: goldAccent }}
+                  className="px-2 py-0.5 rounded-full border border-[#D4AF37]/75 text-[9px] font-extrabold uppercase"
+                >
+                  SHARE &amp; INVITE
+                </span>
+                <h3 className="text-sm font-extrabold mt-0.5">
+                  Share &amp; Invite · {currentMode}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShareSheetOpen(false)}
+                style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+              className="rounded-2xl border p-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between text-[10px]">
+                <span className="font-extrabold uppercase" style={{ color: goldAccent }}>
+                  Room Passcode &amp; Link
+                </span>
+                <span className="font-mono font-bold" style={{ color: inkMuted }}>
+                  {currentMode}
+                </span>
+              </div>
+              <div
+                style={{ backgroundColor: cardBg, borderColor: borderCol }}
+                className="flex items-center gap-2 rounded-xl border px-2.5 py-1.5"
+              >
+                <KeyRound className="w-3.5 h-3.5 shrink-0" style={{ color: goldAccent }} />
+                <input
+                  type="text"
+                  value={roomPasscode}
+                  onChange={(e) => setRoomPasscode(e.target.value)}
+                  className="flex-1 bg-transparent text-xs font-mono font-bold focus:outline-none min-w-0"
+                />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = `https://meei.live/room/${roomPasscode}?mode=${encodeURIComponent(
+                      currentMode
+                    )}`;
+                    try {
+                      await navigator.clipboard?.writeText(url);
+                    } catch {
+                      // ignore clipboard restrictions
+                    }
+                    onShowToast(`Copied invite (${roomPasscode})`);
+                  }}
+                  className="px-2.5 py-1 rounded-lg bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 flex items-center gap-1 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" />
+                  <span>Copy Link</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 max-h-40 overflow-y-auto no-scrollbar">
+              {inviteFriends.map((fr) => (
+                <div
+                  key={fr.id}
+                  style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                  className="rounded-xl border px-2.5 py-1.5 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ResilientImage
+                      src={fr.avatar}
+                      alt={fr.name}
+                      fallbackLabel={fr.name}
+                      className="w-7 h-7 rounded-full object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-extrabold truncate">{fr.name}</p>
+                      <p className="text-[9px] font-mono" style={{ color: inkMuted }}>
+                        ID: {fr.userId}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInviteFriends((prev) =>
+                        prev.map((x) =>
+                          x.id === fr.id ? { ...x, invited: !x.invited } : x
+                        )
+                      );
+                      onShowToast(
+                        fr.invited ? `Removed invite for ${fr.name}` : `Invited ${fr.name}`
+                      );
+                    }}
+                    className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 cursor-pointer ${
+                      fr.invited
+                        ? 'bg-[#F8F7F4] border border-[#D4AF37] text-[#9A7214]'
+                        : 'bg-[#060606] text-[#F6E27A]'
+                    }`}
+                  >
+                    {fr.invited ? 'Invited ✓' : 'Invite'}
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+           CREATOR 1V1 PK & MULTI-PK CHALLENGE MODAL (PICK TIME -> SEND REQUEST TO LIVE HOST)
+           =================================================================== */}
+      {pkConnectOpen && (
+        <div
+          onClick={() => setPkConnectOpen(false)}
+          className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[2px] flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl max-h-[84%] flex flex-col"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto shrink-0" />
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div>
+                <span
+                  style={{ backgroundColor: surfaceBg, color: goldAccent }}
+                  className="px-2 py-0.5 rounded-full border border-[#D4AF37]/75 text-[9px] font-extrabold uppercase"
+                >
+                  PK CHALLENGE · LIVE ONLY
+                </span>
+                <h3 className="text-base font-extrabold mt-0.5">
+                  Select PK Time &amp; Send Request to Live Host
+                </h3>
+                <p className="text-[10.5px] font-medium" style={{ color: inkMuted }}>
+                  PK battle tabhi start hoga jab dusra live host request accept karega.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPkConnectOpen(false)}
+                style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* 1V1 vs Multi-PK Mode Switcher */}
+            <div
+              style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+              className="grid grid-cols-2 gap-1 p-1 rounded-2xl border shrink-0"
+            >
+              <button
+                type="button"
+                onClick={() => setPkConnectTab('1v1')}
+                className={`py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
+                  pkConnectTab === '1v1'
+                    ? 'bg-[#F6E27A] text-[#060606]'
+                    : 'opacity-75 hover:opacity-100'
                 }`}
               >
-                {confirmState.confirmText}
+                <Swords className="w-3.5 h-3.5" />
+                <span>1V1 PK</span>
               </button>
+              <button
+                type="button"
+                onClick={() => setPkConnectTab('multi')}
+                className={`py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer ${
+                  pkConnectTab === 'multi'
+                    ? 'bg-[#F6E27A] text-[#060606]'
+                    : 'opacity-75 hover:opacity-100'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>Multi PK ({pkHostCount} Hosts)</span>
+              </button>
+            </div>
+
+            {/* Duration (3 / 5 / 10 / 15 min) & Mode Options */}
+            <div className="flex items-center justify-between gap-2 flex-wrap shrink-0">
+              {pkConnectTab === '1v1' ? (
+                <div className="flex items-center gap-1">
+                  {(
+                    [
+                      { id: 'normal_1v1', label: 'Normal' },
+                      { id: 'official_1v1', label: 'Official' },
+                      { id: 'punishment_pk', label: 'Punish' },
+                    ] as const
+                  ).map((v) => (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setPk1v1Variant(v.id)}
+                      className={`px-2 py-1 rounded-lg text-[10px] font-extrabold cursor-pointer ${
+                        pk1v1Variant === v.id
+                          ? 'bg-[#060606] text-[#F6E27A] border border-[#D4AF37]'
+                          : 'bg-black/15 border border-white/10'
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex items-center gap-1">
+                  {([4, 6] as MultiPkHostCount[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => setPkHostCount(c)}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-mono font-extrabold cursor-pointer ${
+                        pkHostCount === c
+                          ? 'bg-[#060606] text-[#F6E27A] border border-[#D4AF37]'
+                          : 'bg-black/15 border border-white/10'
+                      }`}
+                    >
+                      {c} Hosts ({c === 4 ? '2v2' : '3v3'})
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex items-center gap-1">
+                <Timer className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                {([3, 5, 10, 15] as const).map((mins) => (
+                  <button
+                    key={mins}
+                    type="button"
+                    onClick={() => setPkMinutes(mins)}
+                    className={`px-2 py-1 rounded-lg text-[10px] font-mono font-extrabold cursor-pointer ${
+                      pkMinutes === mins
+                        ? 'bg-[#F6E27A] text-[#060606]'
+                        : 'bg-black/15 border border-white/10'
+                    }`}
+                  >
+                    {mins}m
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Send PK Request by Creator MEEi ID / UID */}
+            <form onSubmit={handleSendCustomPkInvite} className="flex items-center gap-1.5 shrink-0">
+              <input
+                type="text"
+                value={pkTargetInput}
+                onChange={(e) => setPkTargetInput(e.target.value)}
+                placeholder="Live Host MEEi ID or UID (e.g. 209411)"
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                className="flex-1 rounded-xl border px-3 py-2 text-xs font-semibold focus:outline-none min-w-0"
+              />
+              <input
+                type="text"
+                value={pkTargetNameInput}
+                onChange={(e) => setPkTargetNameInput(e.target.value)}
+                placeholder="Name (opt)"
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                className="w-24 rounded-xl border px-2.5 py-2 text-xs font-semibold focus:outline-none shrink-0"
+              />
+              <button
+                type="submit"
+                disabled={sendingPkInvite || Boolean(outgoingWaitingPk)}
+                className="px-3 py-2 rounded-xl bg-[#060606] text-[#F6E27A] border border-[#D4AF37] text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-50"
+              >
+                {sendingPkInvite ? 'Sending...' : 'Send Req'}
+              </button>
+            </form>
+
+            {/* Incoming / Outgoing Pending PK Requests */}
+            {pkInvites.filter((i) => i.status === 'pending').length > 0 && (
+              <div className="space-y-1.5 shrink-0">
+                <p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: goldAccent }}>
+                  Pending PK Requests
+                </p>
+                {pkInvites
+                  .filter((i) => i.status === 'pending')
+                  .slice(0, 3)
+                  .map((inv) => {
+                    const isIncoming = inv.toUid === user?.uid;
+                    return (
+                      <div
+                        key={inv.inviteId}
+                        style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                        className="rounded-xl border px-2.5 py-1.5 flex items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-extrabold truncate">
+                            {isIncoming ? `From ${inv.fromName}` : `To ${inv.toName}`}
+                          </p>
+                          <p className="text-[9px]" style={{ color: inkMuted }}>
+                            {inv.pkMode === 'multi_pk' ? 'Multi PK' : '1V1 PK'} · {inv.durationMin}m
+                          </p>
+                        </div>
+                        {isIncoming ? (
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleDeclinePkInvite(inv)}
+                              className="px-2 py-1 rounded-lg bg-white/10 text-[10px] font-bold cursor-pointer"
+                            >
+                              Decline
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleAcceptPkInvite(inv)}
+                              className="px-2.5 py-1 rounded-lg bg-[#F6E27A] text-[#060606] text-[10px] font-extrabold cursor-pointer"
+                            >
+                              Accept
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-[#F6E27A] text-[9px] font-bold">
+                            Waiting...
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+              </div>
+            )}
+
+            {/* Live Hosts Below (Send PK Request) */}
+            <div className="flex-1 overflow-y-auto no-scrollbar space-y-1.5">
+              <p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: goldAccent }}>
+                Live Hosts Currently Broadcasting
+              </p>
+              {pkCandidates.map((cand) => {
+                const alreadyInPk =
+                  (currentMode === '1V1 PK' || currentMode === 'Multi PK') &&
+                  pkParticipants.some((p) => p.uid === cand.uid && p.joined);
+                const isWaitingThisHost = outgoingWaitingPk?.hostUid === cand.uid;
+                return (
+                  <div
+                    key={cand.uid}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="rounded-2xl border px-2.5 py-2 flex items-center justify-between gap-2"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <ResilientImage
+                        src={cand.avatar}
+                        alt={cand.name}
+                        fallbackLabel={cand.name}
+                        className="w-9 h-9 rounded-full object-cover shrink-0 border border-[#D4AF37]/50"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-extrabold truncate">{cand.name}</p>
+                          {cand.isLiveNow && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-400 text-[8px] font-extrabold">
+                              LIVE
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[10px] font-mono truncate" style={{ color: inkMuted }}>
+                          ID: {cand.publicId} · {cand.roomTitle}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={sendingPkInvite || alreadyInPk || Boolean(outgoingWaitingPk)}
+                      onClick={() => handleSendPkRequest(cand, pkConnectTab)}
+                      className={`px-2.5 py-1.5 rounded-xl text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-60 ${
+                        alreadyInPk
+                          ? 'bg-emerald-500/20 border border-emerald-400/40 text-emerald-300'
+                          : isWaitingThisHost
+                          ? 'bg-amber-500/25 border border-[#F6E27A] text-[#F6E27A]'
+                          : 'bg-[#F6E27A] text-[#060606]'
+                      }`}
+                    >
+                      {alreadyInPk
+                        ? 'In PK'
+                        : isWaitingThisHost
+                        ? 'Waiting...'
+                        : 'Send PK Request'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+           SEAT CONTROLS SHEET (Audio & Private Rooms)
+           =================================================================== */}
+      {selectedSeatIdx !== null && seatSlots[selectedSeatIdx] && (
+        <div
+          onClick={() => setSelectedSeatIdx(null)}
+          className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span
+                  style={{ backgroundColor: surfaceBg, color: goldAccent }}
+                  className="px-2 py-0.5 rounded-full border border-[#D4AF37]/75 text-[9px] font-extrabold uppercase"
+                >
+                  SEAT CONTROLS
+                </span>
+                <h3 className="text-sm font-extrabold mt-0.5">
+                  {seatSlots[selectedSeatIdx].guest
+                    ? `Seat ${selectedSeatIdx + 1} · ${seatSlots[selectedSeatIdx].guest?.name}`
+                    : `Seat ${selectedSeatIdx + 1}`}
+                </h3>
+                <p className="text-[11px] font-medium" style={{ color: inkMuted }}>
+                  {seatSlots[selectedSeatIdx].guest
+                    ? `ID: ${seatSlots[selectedSeatIdx].guest?.userId} · ${seatSlots[selectedSeatIdx].guest?.idLevel}`
+                    : seatSlots[selectedSeatIdx].locked
+                    ? 'Locked seat'
+                    : 'Available voice seat'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedSeatIdx(null)}
+                style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {seatSlots[selectedSeatIdx].guest ? (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const seat = seatSlots[selectedSeatIdx];
+                    const nextMuted = !seat.guest?.muted;
+                    setSeatSlots((prev) =>
+                      prev.map((s) =>
+                        s.index === selectedSeatIdx && s.guest
+                          ? { ...s, guest: { ...s.guest, muted: nextMuted } }
+                          : s
+                      )
+                    );
+                    onShowToast(
+                      nextMuted
+                        ? `Muted ${seat.guest?.name}`
+                        : `Unmuted ${seat.guest?.name}`
+                    );
+                    setSelectedSeatIdx(null);
+                  }}
+                  style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                  className="py-2 px-3 rounded-xl border text-xs font-extrabold cursor-pointer"
+                >
+                  {seatSlots[selectedSeatIdx].guest?.muted ? 'Unmute Guest' : 'Mute Guest'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nm = seatSlots[selectedSeatIdx].guest?.name || 'Guest';
+                    setSeatSlots((prev) =>
+                      prev.map((s) =>
+                        s.index === selectedSeatIdx ? { ...s, guest: null } : s
+                      )
+                    );
+                    onShowToast(`Kicked out ${nm}`);
+                    setSelectedSeatIdx(null);
+                  }}
+                  className="py-2 px-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-xs font-extrabold cursor-pointer"
+                >
+                  Kickout Guest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const g = seatSlots[selectedSeatIdx].guest;
+                    setSelectedSeatIdx(null);
+                    if (g) {
+                      setManageModOpen(false);
+                      setInspectedUser(g);
+                    }
+                  }}
+                  className="col-span-2 py-2 px-3 rounded-xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold cursor-pointer"
+                >
+                  View Profile
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextLock = !seatSlots[selectedSeatIdx].locked;
+                    setSeatSlots((prev) =>
+                      prev.map((s) =>
+                        s.index === selectedSeatIdx ? { ...s, locked: nextLock } : s
+                      )
+                    );
+                    onShowToast(
+                      nextLock
+                        ? `Locked Seat ${selectedSeatIdx + 1}`
+                        : `Unlocked Seat ${selectedSeatIdx + 1}`
+                    );
+                    setSelectedSeatIdx(null);
+                  }}
+                  className="py-2 px-3 rounded-xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  {seatSlots[selectedSeatIdx].locked ? (
+                    <>
+                      <Unlock className="w-3.5 h-3.5" />
+                      <span>Unlock Seat</span>
+                    </>
+                  ) : (
+                    <>
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Lock Seat</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={seatSlots[selectedSeatIdx].locked}
+                  onClick={() => {
+                    setSeatSlots((prev) =>
+                      prev.map((s) =>
+                        s.index === selectedSeatIdx
+                          ? { ...s, guest: INITIAL_VIEWERS[2] }
+                          : s
+                      )
+                    );
+                    onShowToast(`Joined Seat ${selectedSeatIdx + 1}`);
+                    setSelectedSeatIdx(null);
+                  }}
+                  className="py-2 px-3 rounded-xl bg-[#F8F7F4] border border-[#D4AF37] text-[#060606] text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                >
+                  Join Seat
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+           HALF-SCREEN USER PROFILE SHEET + MANAGE (KICKOUT, MUTE, BLOCK, MAKE ADMIN)
+           =================================================================== */}
+      {inspectedUser && (
+        <div
+          onClick={() => setInspectedUser(null)}
+          className="absolute inset-0 z-40 bg-black/45 backdrop-blur-[1px] flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-14 h-14 rounded-full p-[2px] bg-gradient-to-br from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] shrink-0">
+                  <ResilientImage
+                    src={inspectedUser.avatar}
+                    alt={inspectedUser.name}
+                    fallbackLabel={inspectedUser.name}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <h3 className="text-sm font-extrabold truncate">{inspectedUser.name}</h3>
+                    <span
+                      style={{ backgroundColor: surfaceBg, color: goldAccent }}
+                      className="px-2 py-0.5 rounded-full border border-[#D4AF37]/75 text-[9px] font-mono font-extrabold"
+                    >
+                      {inspectedUser.idLevel}
+                    </span>
+                    {(inspectedUser.admin || inspectedUser.muted || inspectedUser.blocked) && (
+                      <span className="px-2 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] text-[9px] font-extrabold uppercase">
+                        {[
+                          inspectedUser.admin ? 'ADMIN' : '',
+                          inspectedUser.muted ? 'MUTED' : '',
+                          inspectedUser.blocked ? 'BLOCKED' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] font-mono font-bold truncate mt-0.5" style={{ color: inkMuted }}>
+                    ID: {inspectedUser.userId}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setManageModOpen((v) => !v)}
+                  style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                  className="px-3 py-1.5 rounded-xl border border-[#D4AF37] text-[11px] font-extrabold cursor-pointer"
+                >
+                  Manage
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInspectedUser(null)}
+                  style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                  className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {manageModOpen && (
+              <div
+                style={{ backgroundColor: surfaceBg }}
+                className="rounded-2xl border border-[#D4AF37]/80 p-2.5 space-y-2"
+              >
+                <p className="text-[10px] font-extrabold uppercase tracking-wider" style={{ color: goldAccent }}>
+                  Moderation Actions
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => applyModeration('Kickout')}
+                    className="py-2 px-2.5 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#B91C1C] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <UserX className="w-3.5 h-3.5" />
+                    <span>Kickout</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyModeration('Mute')}
+                    className="py-2 px-2.5 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <MicOff className="w-3.5 h-3.5 text-[#9A7214]" />
+                    <span>{inspectedUser.muted ? 'Unmute' : 'Mute'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyModeration('Block')}
+                    className="py-2 px-2.5 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Ban className="w-3.5 h-3.5 text-[#B91C1C]" />
+                    <span>{inspectedUser.blocked ? 'Unblock' : 'Block'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyModeration('Make Admin')}
+                    className="py-2 px-2.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <Shield className="w-3.5 h-3.5" />
+                    <span>{inspectedUser.admin ? 'Remove Admin' : 'Make Admin'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleFollowToggle(inspectedUser.uid, inspectedUser.name)}
+                className={`px-3.5 py-2 rounded-2xl text-xs font-extrabold shrink-0 cursor-pointer ${
+                  isUidFollowed(inspectedUser.uid)
+                    ? 'bg-[#F8F7F4] border border-[#D4AF37] text-[#060606]'
+                    : 'bg-[#060606] text-[#F6E27A]'
+                }`}
+              >
+                {isUidFollowed(inspectedUser.uid) ? 'Following ✓' : 'Follow'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setInspectedUser(null);
+                  onOpenProfile?.();
+                }}
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol, color: inkPrimary }}
+                className="px-3 py-2 rounded-2xl border text-xs font-extrabold shrink-0 cursor-pointer"
+              >
+                Profile
+              </button>
+
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  const msg = directMsgInput.trim() || 'Hello!';
+                  setDirectMsgInput('');
+                  onSendDirectMessage?.(inspectedUser.name, inspectedUser.uid, msg);
+                  onShowToast(`Sent to ${inspectedUser.name}: "${msg}"`);
+                }}
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                className="flex-1 flex items-center gap-1.5 rounded-2xl border px-3 py-1.5 min-w-0"
+              >
+                <input
+                  type="text"
+                  value={directMsgInput}
+                  onChange={(e) => setDirectMsgInput(e.target.value)}
+                  placeholder="Message..."
+                  className="flex-1 bg-transparent text-xs font-semibold focus:outline-none min-w-0"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
+                >
+                  Send
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+           LIVE SUMMARY MODAL ('X')
+           =================================================================== */}
+      {summaryModalOpen && (
+        <div
+          onClick={() => setSummaryModalOpen(false)}
+          className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto" />
+            <div className="flex items-center justify-between">
+              <div>
+                <span
+                  style={{ backgroundColor: surfaceBg, color: goldAccent }}
+                  className="px-2 py-0.5 rounded-full border border-[#D4AF37]/75 text-[9px] font-extrabold uppercase"
+                >
+                  LIVE SUMMARY
+                </span>
+                <h3 className="text-base font-extrabold mt-1">Session Recap</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSummaryModalOpen(false)}
+                style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                className="rounded-2xl border p-2.5"
+              >
+                <p className="text-[9px] font-extrabold uppercase" style={{ color: inkMuted }}>
+                  Duration
+                </p>
+                <p className="text-xs font-mono font-extrabold mt-0.5">{elapsedFormatted}</p>
+              </div>
+              <div
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                className="rounded-2xl border p-2.5"
+              >
+                <p className="text-[9px] font-extrabold uppercase" style={{ color: inkMuted }}>
+                  Viewers
+                </p>
+                <p className="text-xs font-mono font-extrabold mt-0.5">
+                  {viewersTotal.toLocaleString()}
+                </p>
+              </div>
+              <div
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                className="rounded-2xl border p-2.5"
+              >
+                <p className="text-[9px] font-extrabold uppercase" style={{ color: inkMuted }}>
+                  Mode
+                </p>
+                <p className="text-xs font-mono font-extrabold mt-0.5" style={{ color: goldAccent }}>
+                  {currentMode}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setSummaryModalOpen(false)}
+                style={{ backgroundColor: surfaceBg, borderColor: borderCol, color: inkPrimary }}
+                className="py-2.5 rounded-2xl border text-xs font-extrabold cursor-pointer"
+              >
+                Keep Live
+              </button>
+              <button
+                type="button"
+                onClick={handleEndLive}
+                className="py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold cursor-pointer"
+              >
+                End Live
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+           ADMIN-CONNECTED LIVE GIFT BOX & DIAMOND STORE (+18% GST)
+           =================================================================== */}
+      <LiveGiftBox
+        open={giftBoxOpen}
+        onClose={() => setGiftBoxOpen(false)}
+        gifts={virtualGifts}
+        diamondBalance={effectiveDiamonds}
+        hostName={activeRoom?.hostName || watchingRoom?.hostName || effectiveName}
+        theme={theme}
+        sending={sendingGift}
+        isAdmin={isAdmin}
+        onOpenAdminGifts={() => onOpenAdminPanel?.('gift_box')}
+        onOpenTopUp={() => {
+          setGiftBoxOpen(false);
+          setDiamondShopOpen(true);
+        }}
+        onSendGift={handleSendVirtualGift}
+      />
+
+      {diamondShopOpen && (
+        <div
+          className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end justify-center p-0 sm:p-3"
+          onClick={() => setDiamondShopOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, borderColor: borderCol, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-x p-4 space-y-3 shadow-2xl"
+          >
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-wider" style={{ color: goldAccent }}>
+                  MEEi Diamond Store · +18% GST
+                </p>
+                <h4 className="text-sm font-black">Recharge Diamonds &amp; Coins</h4>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDiamondShopOpen(false)}
+                style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div
+              style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+              className="rounded-xl border px-3 py-2 flex items-center justify-between text-xs"
+            >
+              <span style={{ color: inkMuted }}>Current Balance</span>
+              <span className="font-black tabular-nums flex items-center gap-1" style={{ color: goldAccent }}>
+                <Gem className="w-3.5 h-3.5" />
+                <span>{effectiveDiamonds.toLocaleString()}</span>
+              </span>
+            </div>
+            <div className="space-y-2 max-h-[48vh] overflow-y-auto no-scrollbar">
+              {DIAMOND_PACKS.map((pack) => {
+                const gst = calculateWithGst(pack.baseInr);
+                const coins = pack.diamonds + pack.bonusDiamonds;
+                return (
+                  <div
+                    key={pack.id}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="rounded-2xl border p-3 flex items-center justify-between gap-2"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-black">
+                        💎 {coins.toLocaleString()} · {pack.label}
+                      </div>
+                      <p className="text-[10px] tabular-nums mt-0.5" style={{ color: inkMuted }}>
+                        Service ₹{gst.baseAmount.toLocaleString('en-IN')} + 18% GST ₹
+                        {gst.gstAmount.toLocaleString('en-IN')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocalCoinBalance((c) => c + coins);
+                        onPurchaseDiamonds?.({
+                          id: pack.id,
+                          coins,
+                          label: pack.label,
+                          baseInr: gst.baseAmount,
+                          gstInr: gst.gstAmount,
+                          totalInr: gst.totalAmount,
+                        });
+                        onShowToast(`Added ${coins.toLocaleString()} Diamonds · Paid ₹${gst.totalAmount}`);
+                        setDiamondShopOpen(false);
+                      }}
+                      className="px-3 py-2 rounded-xl golden-shine-btn text-[11px] font-black shrink-0 cursor-pointer"
+                    >
+                      Pay ₹{gst.totalAmount.toLocaleString('en-IN')}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </div>
         </div>

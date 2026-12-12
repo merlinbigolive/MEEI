@@ -18,11 +18,19 @@ import {
   where,
   Unsubscribe,
 } from 'firebase/firestore';
+import {
+  deleteObject,
+  getDownloadURL,
+  getStorage,
+  ref as storageRef,
+  uploadBytes,
+} from 'firebase/storage';
 import firebaseConfig from '../firebase-applet-config.json';
 import {
   AppearanceMode,
   BlockedAccountRecord,
   CreatorAppState,
+  GiftTransactionRecord,
   GrievanceCategory,
   GrievanceTicketRecord,
   JobApplicationRecord,
@@ -33,11 +41,17 @@ import {
   JobWorkLocation,
   LegalPolicySection,
   MessageNotificationSettings,
+  RoomGiftEventRecord,
   UserPrivacySettings,
+  UserWalletRecord,
+  VirtualGiftAnimationType,
+  VirtualGiftCategory,
+  VirtualGiftRecord,
 } from './types/creator';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const storage = getStorage(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
@@ -3016,6 +3030,22 @@ export async function saveAdminBannerByAdmin(
   }
 }
 
+export async function uploadLiveEventBannerImage(
+  adminUser: User,
+  file: File
+): Promise<{ downloadUrl: string; storagePath: string }> {
+  if (!isMeeiAdminUser(adminUser)) {
+    throw new Error('Only verified MEEi Admin can upload the live event banner.');
+  }
+  const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  const storagePath = `live_event_banners/banner_${Date.now()}_${cleanFileName}`;
+  const fileRef = storageRef(storage, storagePath);
+  const contentType = file.type || 'image/jpeg';
+  await uploadBytes(fileRef, file, { contentType });
+  const downloadUrl = await getDownloadURL(fileRef);
+  return { downloadUrl, storagePath };
+}
+
 export interface ProfilePrivilegeRecord {
   targetUid: string;
   verified: boolean;
@@ -3781,66 +3811,80 @@ export async function deleteOpeningAdByAdmin(adminUser: User, adId: string): Pro
   }
 }
 
-// ---------- SHARED GIFT BOX (Admin Panel -> Live House + Creator Live Studio) ----------
-export type SharedGiftCategory = 'Event' | 'Hot' | 'Lucky' | 'SVIP' | 'Customized' | 'Free';
-
-export interface SharedGiftRecord {
-  giftId: string;
-  name: string;
-  emoji: string;
-  artType: string;
-  category: SharedGiftCategory;
-  price: number;
-  xp: string;
-  badge?: string;
-  badgeType?: 'music' | 'effect' | 'r' | 'svip' | 'lv';
-  owner?: string;
-  enabled: boolean;
-  addedByEmail: string;
-  updatedAtMs: number;
-}
-
-function mapDocToSharedGift(id: string, data: Record<string, unknown>): SharedGiftRecord {
-  const cat = String(data.category || 'Event') as SharedGiftCategory;
-  const validCat: SharedGiftCategory = ['Event', 'Hot', 'Lucky', 'SVIP', 'Customized', 'Free'].includes(cat)
-    ? cat
-    : 'Event';
-  const rawBadgeType = String(data.badgeType || 'effect');
-  const badgeType =
-    rawBadgeType === 'music' || rawBadgeType === 'r' || rawBadgeType === 'svip' || rawBadgeType === 'lv'
-      ? rawBadgeType
-      : 'effect';
+// ---------- BIG-SCREEN VIRTUAL GIFT MANAGER, WALLET & ATOMIC GIFT TRANSACTIONS ----------
+function mapDocToVirtualGift(id: string, data: Record<string, unknown>): VirtualGiftRecord {
+  const rawCat = String(data.category || 'Big Screen') as VirtualGiftCategory;
+  const category: VirtualGiftCategory = ['Big Screen', 'Luxury', 'SVIP', 'Event'].includes(rawCat)
+    ? rawCat
+    : 'Big Screen';
+  const rawAnim = String(data.animationType || 'none') as VirtualGiftAnimationType;
+  const animationType: VirtualGiftAnimationType = ['lottie', 'mp4', 'webp', 'none'].includes(
+    rawAnim
+  )
+    ? rawAnim
+    : 'none';
   return {
     giftId: String(data.giftId || id),
-    name: String(data.name || 'Golden Gift'),
-    emoji: String(data.emoji || '🎁'),
-    artType: String(data.artType || 'crown'),
-    category: validCat,
-    price: Math.max(0, Number(data.price || 0)),
-    xp: String(data.xp || '1000XP'),
-    badge: typeof data.badge === 'string' ? data.badge : undefined,
-    badgeType,
-    owner: typeof data.owner === 'string' ? data.owner : undefined,
-    enabled: data.enabled !== false,
-    addedByEmail: String(data.addedByEmail || ADMIN_EMAIL),
+    name: String(data.name || 'Royal Gift'),
+    category,
+    diamondPrice: Math.max(0, Math.round(Number(data.diamondPrice ?? 100))),
+    beansReward: Math.max(0, Math.round(Number(data.beansReward ?? 50))),
+    thumbnailUrl: String(data.thumbnailUrl || ''),
+    thumbnailPath: typeof data.thumbnailPath === 'string' ? data.thumbnailPath : undefined,
+    animationUrl: typeof data.animationUrl === 'string' ? data.animationUrl : undefined,
+    animationPath: typeof data.animationPath === 'string' ? data.animationPath : undefined,
+    animationType,
+    durationSeconds: Math.max(2, Math.min(20, Math.round(Number(data.durationSeconds ?? 5)))),
+    isActive: data.isActive !== false,
+    sortOrder: Math.max(0, Math.round(Number(data.sortOrder ?? 100))),
+    createdByEmail: String(data.createdByEmail || MAIN_ADMIN_EMAIL),
+    createdAtMs: Math.trunc(Number(data.createdAtMs || Date.now())),
     updatedAtMs: Math.trunc(Number(data.updatedAtMs || Date.now())),
   };
 }
 
-export function subscribeToSharedGiftCatalog(
-  onGifts: (gifts: SharedGiftRecord[]) => void,
+export async function uploadVirtualGiftAsset(params: {
+  adminUser: User;
+  giftId: string;
+  slot: 'thumbnail' | 'animation';
+  file: File;
+}): Promise<{ downloadUrl: string; storagePath: string }> {
+  const { adminUser, giftId, slot, file } = params;
+  if (!isMainAdminUser(adminUser)) {
+    throw new Error('Only verified Main Admin can upload virtual gift assets.');
+  }
+  const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  const storagePath = `virtual_gifts/${giftId}/${slot}_${Date.now()}_${cleanFileName}`;
+  const fileRef = storageRef(storage, storagePath);
+  const contentType =
+    file.type ||
+    (cleanFileName.endsWith('.json')
+      ? 'application/json'
+      : cleanFileName.endsWith('.mp4')
+      ? 'video/mp4'
+      : cleanFileName.endsWith('.webp')
+      ? 'image/webp'
+      : 'image/png');
+  await uploadBytes(fileRef, file, { contentType });
+  const downloadUrl = await getDownloadURL(fileRef);
+  return { downloadUrl, storagePath };
+}
+
+export function subscribeToVirtualGifts(
+  options: { activeOnly?: boolean },
+  onGifts: (gifts: VirtualGiftRecord[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  const path = 'giftCatalog';
-  const q = query(collection(db, path), limit(120));
+  const path = 'virtual_gifts';
+  const q = query(collection(db, path), limit(150));
   return onSnapshot(
     q,
     (snap) => {
-      onGifts(
-        snap.docs
-          .map((d) => mapDocToSharedGift(d.id, d.data() as Record<string, unknown>))
-          .sort((a, b) => b.updatedAtMs - a.updatedAtMs)
-      );
+      const mapped = snap.docs
+        .map((d) => mapDocToVirtualGift(d.id, d.data() as Record<string, unknown>))
+        .filter((g) => (options.activeOnly ? g.isActive : true))
+        .sort((a, b) => a.sortOrder - b.sortOrder || b.updatedAtMs - a.updatedAtMs);
+      onGifts(mapped);
     },
     (error) => {
       try {
@@ -3852,73 +3896,390 @@ export function subscribeToSharedGiftCatalog(
   );
 }
 
-export async function saveSharedGiftByAdmin(
+export async function saveVirtualGiftByAdmin(
   adminUser: User,
   input: {
     giftId?: string;
     name: string;
-    emoji: string;
-    artType: string;
-    category: SharedGiftCategory;
-    price: number;
-    xp?: string;
-    badge?: string;
-    badgeType?: 'music' | 'effect' | 'r' | 'svip' | 'lv';
-    owner?: string;
-    enabled?: boolean;
+    category: VirtualGiftCategory;
+    diamondPrice: number;
+    beansReward: number;
+    thumbnailUrl: string;
+    thumbnailPath?: string;
+    animationUrl?: string;
+    animationPath?: string;
+    animationType: VirtualGiftAnimationType;
+    durationSeconds: number;
+    isActive: boolean;
+    sortOrder: number;
+    createdAtMs?: number;
   }
-): Promise<SharedGiftRecord> {
-  if (!isMeeiAdminUser(adminUser)) {
-    throw new Error('Only verified MEEi SA Admin can add or update gifts in the Shared Gift Box.');
+): Promise<VirtualGiftRecord> {
+  if (!isMainAdminUser(adminUser)) {
+    throw new Error('Only verified Main Admin can create or edit virtual gifts.');
   }
-  const giftId = (input.giftId || `gift_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`).replace(
-    /[^a-zA-Z0-9_-]/g,
-    '_'
-  );
-  const path = `giftCatalog/${giftId}`;
+  const giftId = (
+    input.giftId || `vgift_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`
+  ).replace(/[^a-zA-Z0-9_-]/g, '_');
+  const path = `virtual_gifts/${giftId}`;
   const nowMs = Math.trunc(Date.now());
-  const cleanPrice = Math.max(0, Math.min(500000, Math.round(Number(input.price) || 0)));
-  const xpText = (input.xp?.trim() || `${Math.max(10, cleanPrice * 10)}XP`).slice(0, 32);
+  const cleanPrice = Math.max(0, Math.min(1000000, Math.round(Number(input.diamondPrice) || 0)));
+  const cleanBeans = Math.max(0, Math.min(2000000, Math.round(Number(input.beansReward) || 0)));
+  const cleanDuration = Math.max(2, Math.min(20, Math.round(Number(input.durationSeconds) || 5)));
+  const cleanSortOrder = Math.max(0, Math.min(9999, Math.round(Number(input.sortOrder) || 10)));
 
   const payload: Record<string, unknown> = {
     giftId,
-    name: (input.name.trim() || 'Royal Gift').slice(0, 60),
-    emoji: (input.emoji.trim() || '🎁').slice(0, 16),
-    artType: (input.artType.trim() || 'crown').slice(0, 24),
+    name: (input.name.trim() || 'Royal Gift').slice(0, 80),
     category: input.category,
-    price: cleanPrice,
-    xp: xpText,
-    badge: (input.badge?.trim() || (cleanPrice === 0 ? 'FREE' : '✨')).slice(0, 24),
-    badgeType: input.badgeType || (input.category === 'SVIP' ? 'svip' : input.category === 'Lucky' ? 'r' : 'effect'),
-    enabled: input.enabled !== false,
-    addedByEmail: adminUser.email || ADMIN_EMAIL,
+    diamondPrice: cleanPrice,
+    beansReward: cleanBeans,
+    thumbnailUrl: input.thumbnailUrl.trim().slice(0, 1500),
+    animationType: input.animationType,
+    durationSeconds: cleanDuration,
+    isActive: Boolean(input.isActive),
+    sortOrder: cleanSortOrder,
+    createdByEmail: adminUser.email || MAIN_ADMIN_EMAIL,
+    createdAtMs: Math.trunc(Number(input.createdAtMs || nowMs)),
     updatedAtMs: nowMs,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
 
-  if (input.owner && input.owner.trim()) {
-    payload.owner = input.owner.trim().slice(0, 60);
+  if (input.thumbnailPath?.trim()) {
+    payload.thumbnailPath = input.thumbnailPath.trim().slice(0, 500);
+  }
+  if (input.animationUrl?.trim()) {
+    payload.animationUrl = input.animationUrl.trim().slice(0, 1500);
+  }
+  if (input.animationPath?.trim()) {
+    payload.animationPath = input.animationPath.trim().slice(0, 500);
   }
 
   try {
-    await setDoc(doc(db, 'giftCatalog', giftId), payload);
-    return mapDocToSharedGift(giftId, payload);
+    const existingSnap = await getDocFromServer(doc(db, 'virtual_gifts', giftId)).catch(() => null);
+    if (existingSnap && existingSnap.exists()) {
+      const prevData = existingSnap.data();
+      if (prevData?.createdAt) {
+        payload.createdAt = prevData.createdAt;
+      }
+      if (typeof prevData?.createdAtMs === 'number') {
+        payload.createdAtMs = prevData.createdAtMs;
+      }
+    }
+    await setDoc(doc(db, 'virtual_gifts', giftId), payload);
+    return mapDocToVirtualGift(giftId, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
 
-export async function deleteSharedGiftByAdmin(adminUser: User, giftId: string): Promise<void> {
-  if (!isMeeiAdminUser(adminUser)) {
-    throw new Error('Only verified MEEi SA Admin can delete gifts.');
+export async function toggleVirtualGiftActiveByAdmin(
+  adminUser: User,
+  gift: VirtualGiftRecord
+): Promise<void> {
+  if (!isMainAdminUser(adminUser)) {
+    throw new Error('Only verified Main Admin can toggle virtual gift visibility.');
   }
-  const path = `giftCatalog/${giftId}`;
+  const path = `virtual_gifts/${gift.giftId}`;
   try {
-    await deleteDoc(doc(db, 'giftCatalog', giftId));
+    await updateDoc(doc(db, 'virtual_gifts', gift.giftId), {
+      isActive: !gift.isActive,
+      updatedAtMs: Math.trunc(Date.now()),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteVirtualGiftByAdmin(
+  adminUser: User,
+  gift: VirtualGiftRecord
+): Promise<void> {
+  if (!isMainAdminUser(adminUser)) {
+    throw new Error('Only verified Main Admin can permanently delete virtual gifts.');
+  }
+  const deleteStorageIfPresent = async (storagePath?: string) => {
+    if (!storagePath) return;
+    try {
+      await deleteObject(storageRef(storage, storagePath));
+    } catch {
+      // Ignore if file already removed or external asset URL
+    }
+  };
+  await Promise.all([
+    deleteStorageIfPresent(gift.thumbnailPath),
+    deleteStorageIfPresent(gift.animationPath),
+  ]);
+  const path = `virtual_gifts/${gift.giftId}`;
+  try {
+    await deleteDoc(doc(db, 'virtual_gifts', gift.giftId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export function subscribeToUserWallet(
+  uid: string,
+  onWallet: (wallet: UserWalletRecord) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = `wallets/${uid}`;
+  return onSnapshot(
+    doc(db, 'wallets', uid),
+    (snap) => {
+      if (!snap.exists()) {
+        onWallet({
+          uid,
+          diamondBalance: 2500,
+          beansBalance: 0,
+          updatedAtMs: Date.now(),
+        });
+        return;
+      }
+      const d = snap.data() as Record<string, unknown>;
+      onWallet({
+        uid,
+        diamondBalance: Math.max(0, Math.round(Number(d.diamondBalance ?? 0))),
+        beansBalance: Math.max(0, Math.round(Number(d.beansBalance ?? 0))),
+        updatedAtMs: Math.trunc(Number(d.updatedAtMs || Date.now())),
+      });
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function creditWalletDiamonds(uid: string, diamondsDelta: number): Promise<UserWalletRecord> {
+  const path = `wallets/${uid}`;
+  const cleanDelta = Math.max(0, Math.round(Number(diamondsDelta) || 0));
+  const nowMs = Math.trunc(Date.now());
+  try {
+    return await runTransaction(db, async (tx) => {
+      const wRef = doc(db, 'wallets', uid);
+      const snap = await tx.get(wRef);
+      const prevDiamonds = snap.exists() ? Math.max(0, Math.round(Number(snap.data().diamondBalance ?? 0))) : 2500;
+      const prevBeans = snap.exists() ? Math.max(0, Math.round(Number(snap.data().beansBalance ?? 0))) : 0;
+      const nextDiamonds = prevDiamonds + cleanDelta;
+      tx.set(wRef, {
+        uid,
+        diamondBalance: nextDiamonds,
+        beansBalance: prevBeans,
+        updatedAtMs: nowMs,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        uid,
+        diamondBalance: nextDiamonds,
+        beansBalance: prevBeans,
+        updatedAtMs: nowMs,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function sendVirtualGiftTransaction(params: {
+  senderUid: string;
+  senderName: string;
+  hostUid: string;
+  hostName: string;
+  gift: VirtualGiftRecord;
+  qty: number;
+  roomId: string;
+  roomType: 'live_house' | 'creator_studio';
+}): Promise<{ tx: GiftTransactionRecord; event: RoomGiftEventRecord }> {
+  const { senderUid, senderName, hostUid, hostName, gift, qty, roomId, roomType } = params;
+  const cleanQty = Math.max(1, Math.min(999, Math.round(Number(qty) || 1)));
+  const cleanRoomId = (roomId || 'global_live_house').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  const safeHostUid = (hostUid || 'host_stage_default').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  const txId = `gtx_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const eventId = `gevt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const nowMs = Math.trunc(Date.now());
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const giftRef = doc(db, 'virtual_gifts', gift.giftId);
+      const giftSnap = await tx.get(giftRef);
+      const liveGift = giftSnap.exists()
+        ? mapDocToVirtualGift(gift.giftId, giftSnap.data() as Record<string, unknown>)
+        : gift;
+      if (!liveGift.isActive) {
+        throw new Error('This gift is currently disabled by Main Admin.');
+      }
+
+      const diamondsSpent = liveGift.diamondPrice * cleanQty;
+      const beansEarned = liveGift.beansReward * cleanQty;
+
+      const senderWalletRef = doc(db, 'wallets', senderUid);
+      const senderWalletSnap = await tx.get(senderWalletRef);
+      const senderDiamonds = senderWalletSnap.exists()
+        ? Math.max(0, Math.round(Number(senderWalletSnap.data().diamondBalance ?? 0)))
+        : 2500;
+      const senderBeans = senderWalletSnap.exists()
+        ? Math.max(0, Math.round(Number(senderWalletSnap.data().beansBalance ?? 0)))
+        : 0;
+
+      if (senderDiamonds < diamondsSpent) {
+        throw new Error(
+          `Insufficient Diamonds. Need ${diamondsSpent.toLocaleString()} 💎, balance is ${senderDiamonds.toLocaleString()} 💎.`
+        );
+      }
+
+      const sameOwner = safeHostUid === senderUid;
+      let hostDiamonds = senderDiamonds - diamondsSpent;
+      let hostBeans = senderBeans;
+      const hostWalletRef = doc(db, 'wallets', safeHostUid);
+      if (!sameOwner) {
+        const hostSnap = await tx.get(hostWalletRef);
+        hostDiamonds = hostSnap.exists()
+          ? Math.max(0, Math.round(Number(hostSnap.data().diamondBalance ?? 0)))
+          : 2500;
+        hostBeans = hostSnap.exists()
+          ? Math.max(0, Math.round(Number(hostSnap.data().beansBalance ?? 0)))
+          : 0;
+      }
+
+      if (sameOwner) {
+        tx.set(senderWalletRef, {
+          uid: senderUid,
+          diamondBalance: senderDiamonds - diamondsSpent,
+          beansBalance: senderBeans + beansEarned,
+          updatedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(senderWalletRef, {
+          uid: senderUid,
+          diamondBalance: senderDiamonds - diamondsSpent,
+          beansBalance: senderBeans,
+          updatedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+        tx.set(hostWalletRef, {
+          uid: safeHostUid,
+          diamondBalance: hostDiamonds,
+          beansBalance: hostBeans + beansEarned,
+          updatedAtMs: nowMs,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const txRecord: GiftTransactionRecord = {
+        txId,
+        senderUid,
+        senderName: (senderName || 'MEEi Member').slice(0, 80),
+        hostUid: safeHostUid,
+        hostName: (hostName || 'Live Host').slice(0, 80),
+        giftId: liveGift.giftId,
+        giftName: liveGift.name,
+        thumbnailUrl: liveGift.thumbnailUrl,
+        animationUrl: liveGift.animationUrl,
+        animationType: liveGift.animationType,
+        durationSeconds: liveGift.durationSeconds,
+        diamondPrice: liveGift.diamondPrice,
+        diamondsSpent,
+        beansReward: liveGift.beansReward,
+        beansEarned,
+        qty: cleanQty,
+        roomId: cleanRoomId,
+        roomType,
+        createdAtMs: nowMs,
+      };
+
+      const eventRecord: RoomGiftEventRecord = {
+        eventId,
+        roomId: cleanRoomId,
+        roomType,
+        senderUid,
+        senderName: txRecord.senderName,
+        hostUid: safeHostUid,
+        hostName: txRecord.hostName,
+        giftId: liveGift.giftId,
+        giftName: liveGift.name,
+        thumbnailUrl: liveGift.thumbnailUrl,
+        animationUrl: liveGift.animationUrl,
+        animationType: liveGift.animationType,
+        durationSeconds: liveGift.durationSeconds,
+        qty: cleanQty,
+        diamondsSpent,
+        beansEarned,
+        createdAtMs: nowMs,
+      };
+
+      tx.set(doc(db, 'gift_transactions', txId), {
+        ...txRecord,
+        createdAt: serverTimestamp(),
+      });
+      tx.set(doc(db, 'roomGiftEvents', eventId), {
+        ...eventRecord,
+        createdAt: serverTimestamp(),
+      });
+
+      return { tx: txRecord, event: eventRecord };
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('Insufficient Diamonds')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `gift_transactions/${txId}`);
+  }
+}
+
+export function subscribeToRoomGiftEvents(
+  roomId: string,
+  onEvents: (events: RoomGiftEventRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const cleanRoomId = (roomId || 'global_live_house').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+  const path = 'roomGiftEvents';
+  const q = query(collection(db, path), where('roomId', '==', cleanRoomId), limit(30));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            eventId: String(data.eventId || d.id),
+            roomId: String(data.roomId || cleanRoomId),
+            roomType: data.roomType === 'creator_studio' ? 'creator_studio' : 'live_house',
+            senderUid: String(data.senderUid || ''),
+            senderName: String(data.senderName || 'MEEi Member'),
+            hostUid: String(data.hostUid || ''),
+            hostName: String(data.hostName || 'Host'),
+            giftId: String(data.giftId || ''),
+            giftName: String(data.giftName || 'Gift'),
+            thumbnailUrl: String(data.thumbnailUrl || ''),
+            animationUrl: typeof data.animationUrl === 'string' ? data.animationUrl : undefined,
+            animationType: (['lottie', 'mp4', 'webp', 'none'].includes(String(data.animationType))
+              ? String(data.animationType)
+              : 'none') as VirtualGiftAnimationType,
+            durationSeconds: Math.max(2, Math.min(20, Math.round(Number(data.durationSeconds ?? 5)))),
+            qty: Math.max(1, Math.round(Number(data.qty ?? 1))),
+            diamondsSpent: Math.max(0, Math.round(Number(data.diamondsSpent ?? 0))),
+            beansEarned: Math.max(0, Math.round(Number(data.beansEarned ?? 0))),
+            createdAtMs: Math.trunc(Number(data.createdAtMs || Date.now())),
+          } satisfies RoomGiftEventRecord;
+        })
+        .sort((a, b) => a.createdAtMs - b.createdAtMs);
+      onEvents(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
 }
 
 // ---------- SVIP PANEL & ADMIN APPROVAL / REFUND QUEUE ----------

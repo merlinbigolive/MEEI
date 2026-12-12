@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Check, Copy, Download, FileCode2, Smartphone } from 'lucide-react';
 import { CodeTab, CreatorAppState } from '../types/creator';
 import { generatePlatformCode } from '../utils/codeGenerators';
+import { downloadCompleteSourceZip } from '../utils/downloadSourceZip';
 import { PWAInstallButton } from './PWAInstallControl';
 
 interface CodeExportPanelProps {
@@ -56,15 +57,16 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
           </p>
 
           <div className="mt-4 flex flex-col gap-2.5">
-            <a
-              href="/meei_complete_source_code.zip"
-              download="meei-complete-source-code.zip"
-              onClick={() => onShowToast('Downloading MEEi complete source code ZIP kit...')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 px-4 py-2.5 text-xs font-bold hover:opacity-90 transition-opacity min-h-[44px]"
+            <button
+              type="button"
+              onClick={() => {
+                void downloadCompleteSourceZip(onShowToast);
+              }}
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 px-4 py-2.5 text-xs font-bold hover:opacity-90 transition-opacity min-h-[44px] cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>Download Complete Source Code (.zip)</span>
-            </a>
+            </button>
 
             <PWAInstallButton variant="card" />
 

@@ -8,6 +8,8 @@ import {
   Coins,
   Crown,
   DollarSign,
+  Download,
+  Edit3,
   Eye,
   EyeOff,
   Gift,
@@ -15,6 +17,7 @@ import {
   Megaphone,
   MessageSquare,
   Palette,
+  Play,
   Power,
   Radio,
   RotateCcw,
@@ -31,6 +34,7 @@ import {
   X,
 } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { downloadCompleteSourceZip } from '../utils/downloadSourceZip';
 import {
   ADMIN_EMAIL,
   AdPromotionRecord,
@@ -47,7 +51,7 @@ import {
   DEFAULT_STREAM_POPUP_MARQUEE,
   deleteOpeningAdByAdmin,
   deleteSaRoleByAdmin,
-  deleteSharedGiftByAdmin,
+  deleteVirtualGiftByAdmin,
   issueSaWalletCreditByAdmin,
   LiveRoomRecord,
   MAIN_ADMIN_EMAIL,
@@ -71,13 +75,15 @@ import {
   saveLiveHouseMarqueeByAdmin,
   saveProfilePrivilegesByAdmin,
   saveSaPricingByAdmin,
-  saveSharedGiftByAdmin,
   saveStreamPopupMarqueeByAdmin,
   saveSvipGrantsByAdmin,
+  saveVirtualGiftByAdmin,
   sendCountryAdminMessage,
-  SharedGiftRecord,
   SvipActionRequestRecord,
   toggleCountryPowerByAdmin,
+  toggleVirtualGiftActiveByAdmin,
+  uploadLiveEventBannerImage,
+  uploadVirtualGiftAsset,
   UserAdminRoleInfo,
 } from '../firebase';
 import { WORLD_COUNTRIES } from '../data/countries';
@@ -91,7 +97,11 @@ import {
   JobApplicationRecord,
   JobPostingRecord,
   LegalPolicySection,
+  VirtualGiftAnimationType,
+  VirtualGiftCategory,
+  VirtualGiftRecord,
 } from '../types/creator';
+import { BigScreenGiftOverlay } from './BigScreenGiftOverlay';
 import { MeeiJobsPage } from './MeeiJobsPage';
 import { MeeiPoliciesPage } from './MeeiPoliciesPage';
 
@@ -129,7 +139,7 @@ interface AdminPanelModalProps {
   adminBanner: AdminBannerConfigRecord;
   allAdPromotions: AdPromotionRecord[];
   allOpeningAds?: OpeningAdRecord[];
-  sharedGifts?: SharedGiftRecord[];
+  virtualGifts?: VirtualGiftRecord[];
   allSvipRequests?: SvipActionRequestRecord[];
   saMarquee?: SaMarqueeConfig;
   liveHouseMarquee?: SaMarqueeConfig;
@@ -197,8 +207,6 @@ const BANNER_ADMIN_PRESETS: Array<{
   },
 ];
 
-const QUICK_GIFT_EMOJIS = ['👑', '💎', '🦁', '🏎️', '🌹', '🚀', '🏆', '🎁', '🐉', '🦚', '✨', '💰'];
-
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   open,
   initialTab = 'sa_hub',
@@ -208,7 +216,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   adminBanner,
   allAdPromotions,
   allOpeningAds = [],
-  sharedGifts = [],
+  virtualGifts = [],
   allSvipRequests = [],
   saMarquee,
   liveHouseMarquee,
@@ -331,13 +339,25 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     },
   ]);
 
-  // Shared Gift Box state
-  const [giftName, setGiftName] = useState('');
-  const [giftEmoji, setGiftEmoji] = useState('👑');
-  const [giftCategory, setGiftCategory] = useState<SharedGiftRecord['category']>('Event');
-  const [giftPrice, setGiftPrice] = useState<number>(100);
-  const [giftXp, setGiftXp] = useState<string>('1000XP');
+  // Big-Screen Virtual Gift Manager state (Main Admin only)
+  const [editingGiftId, setEditingGiftId] = useState<string | null>(null);
+  const [draftGiftId, setDraftGiftId] = useState<string>(() => `vgift_${Date.now()}`);
+  const [vgName, setVgName] = useState('');
+  const [vgCategory, setVgCategory] = useState<VirtualGiftCategory>('Big Screen');
+  const [vgDiamondPrice, setVgDiamondPrice] = useState<number>(299);
+  const [vgBeansReward, setVgBeansReward] = useState<number>(150);
+  const [vgDurationSec, setVgDurationSec] = useState<number>(6);
+  const [vgSortOrder, setVgSortOrder] = useState<number>(10);
+  const [vgIsActive, setVgIsActive] = useState<boolean>(true);
+  const [vgThumbUrl, setVgThumbUrl] = useState<string>('');
+  const [vgThumbPath, setVgThumbPath] = useState<string | undefined>(undefined);
+  const [vgAnimUrl, setVgAnimUrl] = useState<string>('');
+  const [vgAnimPath, setVgAnimPath] = useState<string | undefined>(undefined);
+  const [vgAnimType, setVgAnimType] = useState<VirtualGiftAnimationType>('none');
+  const [uploadingThumb, setUploadingThumb] = useState(false);
+  const [uploadingAnim, setUploadingAnim] = useState(false);
   const [savingGift, setSavingGift] = useState(false);
+  const [previewingGift, setPreviewingGift] = useState<VirtualGiftRecord | null>(null);
 
   // Banner & Ads state + Admin Direct Opening Banner Publisher
   const [bannerPresetKey, setBannerPresetKey] = useState<string>(
@@ -351,6 +371,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   );
   const [bannerActive, setBannerActive] = useState<boolean>(adminBanner.active);
   const [savingBanner, setSavingBanner] = useState(false);
+  const [uploadingEventBanner, setUploadingEventBanner] = useState(false);
 
   const [directOpTitle, setDirectOpTitle] = useState('MEEi Golden Launch Banner');
   const [directOpSlot, setDirectOpSlot] = useState<number>(1);
@@ -803,62 +824,173 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
-  const handleAddSharedGift = async (e: React.FormEvent) => {
+  const resetVirtualGiftForm = () => {
+    setEditingGiftId(null);
+    setDraftGiftId(`vgift_${Date.now()}`);
+    setVgName('');
+    setVgCategory('Big Screen');
+    setVgDiamondPrice(299);
+    setVgBeansReward(150);
+    setVgDurationSec(6);
+    setVgSortOrder(10);
+    setVgIsActive(true);
+    setVgThumbUrl('');
+    setVgThumbPath(undefined);
+    setVgAnimUrl('');
+    setVgAnimPath(undefined);
+    setVgAnimType('none');
+  };
+
+  const handleUploadGiftThumbnail = async (file: File) => {
+    const admin = requireAdminUser();
+    if (!admin || !isMainAdmin) {
+      onShowToast('Only Main Admin can upload virtual gift assets.');
+      return;
+    }
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith('.png') && !lower.endsWith('.webp')) {
+      onShowToast('Thumbnail must be a PNG or WebP file.');
+      return;
+    }
+    setUploadingThumb(true);
+    try {
+      const targetId = editingGiftId || draftGiftId;
+      const res = await uploadVirtualGiftAsset({
+        adminUser: admin,
+        giftId: targetId,
+        slot: 'thumbnail',
+        file,
+      });
+      setVgThumbUrl(res.downloadUrl);
+      setVgThumbPath(res.storagePath);
+      onShowToast('Gift thumbnail uploaded to Cloud Storage!');
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Thumbnail upload failed');
+    } finally {
+      setUploadingThumb(false);
+    }
+  };
+
+  const handleUploadGiftAnimation = async (file: File) => {
+    const admin = requireAdminUser();
+    if (!admin || !isMainAdmin) {
+      onShowToast('Only Main Admin can upload gift animations.');
+      return;
+    }
+    const lower = file.name.toLowerCase();
+    let detectedType: VirtualGiftAnimationType = 'none';
+    if (lower.endsWith('.json')) detectedType = 'lottie';
+    else if (lower.endsWith('.mp4')) detectedType = 'mp4';
+    else if (lower.endsWith('.webp')) detectedType = 'webp';
+    else {
+      onShowToast('Animation must be Lottie (.json), Video (.mp4), or Animated (.webp).');
+      return;
+    }
+    setUploadingAnim(true);
+    try {
+      const targetId = editingGiftId || draftGiftId;
+      const res = await uploadVirtualGiftAsset({
+        adminUser: admin,
+        giftId: targetId,
+        slot: 'animation',
+        file,
+      });
+      setVgAnimUrl(res.downloadUrl);
+      setVgAnimPath(res.storagePath);
+      setVgAnimType(detectedType);
+      onShowToast(`Full-screen ${detectedType.toUpperCase()} animation uploaded!`);
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Animation upload failed');
+    } finally {
+      setUploadingAnim(false);
+    }
+  };
+
+  const handleSaveVirtualGift = async (e: React.FormEvent) => {
     e.preventDefault();
     const admin = requireAdminUser();
-    if (!admin) return;
-    const cleanName = giftName.trim();
+    if (!admin || !isMainAdmin) {
+      onShowToast('Only Main Admin can manage Big-Screen Virtual Gifts.');
+      return;
+    }
+    const cleanName = vgName.trim();
     if (!cleanName) {
-      onShowToast('Enter a gift name');
+      onShowToast('Enter a gift name.');
+      return;
+    }
+    if (!vgThumbUrl.trim()) {
+      onShowToast('Upload a PNG/WebP thumbnail or provide a thumbnail URL.');
       return;
     }
     setSavingGift(true);
     try {
-      await saveSharedGiftByAdmin(admin, {
+      await saveVirtualGiftByAdmin(admin, {
+        giftId: editingGiftId || draftGiftId,
         name: cleanName,
-        emoji: giftEmoji.trim() || '🎁',
-        artType: 'crown',
-        category: giftCategory,
-        price: giftCategory === 'Free' ? 0 : Math.max(0, Number(giftPrice) || 0),
-        xp: giftXp.trim() || `${Math.max(50, (Number(giftPrice) || 10) * 10)}XP`,
-        enabled: true,
+        category: vgCategory,
+        diamondPrice: Math.max(0, Number(vgDiamondPrice) || 0),
+        beansReward: Math.max(0, Number(vgBeansReward) || 0),
+        thumbnailUrl: vgThumbUrl.trim(),
+        thumbnailPath: vgThumbPath,
+        animationUrl: vgAnimUrl.trim() || undefined,
+        animationPath: vgAnimPath,
+        animationType: vgAnimUrl.trim() ? vgAnimType : 'none',
+        durationSeconds: Math.max(2, Math.min(20, Number(vgDurationSec) || 5)),
+        isActive: vgIsActive,
+        sortOrder: Math.max(0, Number(vgSortOrder) || 10),
       });
-      pushAudit(`GIFT_ADDED_${cleanName}`, 'GLOBAL');
-      setGiftName('');
-      onShowToast(`"${cleanName}" added to Live House & Creator Studio Gift Box!`);
+      pushAudit(`VIRTUAL_GIFT_${editingGiftId ? 'UPDATED' : 'CREATED'}_${cleanName}`, 'GLOBAL');
+      onShowToast(
+        editingGiftId
+          ? `Updated "${cleanName}" across Live House & Creator Studio!`
+          : `Published "${cleanName}" to Live House & Creator Studio Gift Box!`
+      );
+      resetVirtualGiftForm();
     } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Unable to save gift');
+      onShowToast(err instanceof Error ? err.message : 'Unable to save virtual gift');
     } finally {
       setSavingGift(false);
     }
   };
 
-  const handleToggleGiftEnabled = async (gift: SharedGiftRecord) => {
+  const handleEditVirtualGift = (gift: VirtualGiftRecord) => {
+    setEditingGiftId(gift.giftId);
+    setDraftGiftId(gift.giftId);
+    setVgName(gift.name);
+    setVgCategory(gift.category);
+    setVgDiamondPrice(gift.diamondPrice);
+    setVgBeansReward(gift.beansReward);
+    setVgDurationSec(gift.durationSeconds);
+    setVgSortOrder(gift.sortOrder);
+    setVgIsActive(gift.isActive);
+    setVgThumbUrl(gift.thumbnailUrl);
+    setVgThumbPath(gift.thumbnailPath);
+    setVgAnimUrl(gift.animationUrl || '');
+    setVgAnimPath(gift.animationPath);
+    setVgAnimType(gift.animationType);
+  };
+
+  const handleToggleVirtualGift = async (gift: VirtualGiftRecord) => {
     const admin = requireAdminUser();
-    if (!admin) return;
+    if (!admin || !isMainAdmin) return;
     try {
-      await saveSharedGiftByAdmin(admin, {
-        giftId: gift.giftId,
-        name: gift.name,
-        emoji: gift.emoji,
-        artType: gift.artType || 'crown',
-        category: gift.category,
-        price: gift.price,
-        xp: gift.xp,
-        enabled: !gift.enabled,
-      });
-      onShowToast(`${gift.name} ${gift.enabled ? 'hidden' : 'enabled'} in both gift boxes`);
+      await toggleVirtualGiftActiveByAdmin(admin, gift);
+      onShowToast(`${gift.name} is now ${gift.isActive ? 'Hidden' : 'Active'} in Gift Boxes`);
     } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Update failed');
+      onShowToast(err instanceof Error ? err.message : 'Toggle failed');
     }
   };
 
-  const handleDeleteGift = async (gift: SharedGiftRecord) => {
+  const handleDeleteVirtualGift = async (gift: VirtualGiftRecord) => {
     const admin = requireAdminUser();
-    if (!admin) return;
+    if (!admin || !isMainAdmin) return;
     try {
-      await deleteSharedGiftByAdmin(admin, gift.giftId);
-      onShowToast(`Removed ${gift.name} from shared gift catalog`);
+      await deleteVirtualGiftByAdmin(admin, gift);
+      if (editingGiftId === gift.giftId) {
+        resetVirtualGiftForm();
+      }
+      pushAudit(`VIRTUAL_GIFT_DELETED_${gift.name}`, 'GLOBAL');
+      onShowToast(`Permanently deleted "${gift.name}" from Firestore & Storage`);
     } catch (err) {
       onShowToast(err instanceof Error ? err.message : 'Delete failed');
     }
@@ -980,6 +1112,33 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
+  const handleUploadEventBannerImage = async (file: File) => {
+    const admin = requireAdminUser();
+    if (!admin || !isMainAdmin) {
+      onShowToast('Only Main Admin can upload the Live Event Banner.');
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      onShowToast('Please select a JPG, PNG, or WebP banner image.');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      onShowToast('Banner image must be 5 MB or smaller.');
+      return;
+    }
+    setUploadingEventBanner(true);
+    try {
+      const res = await uploadLiveEventBannerImage(admin, file);
+      setBannerPresetKey('custom');
+      setBannerImageUrl(res.downloadUrl);
+      onShowToast('Live Event Banner uploaded! Tap Publish Banner Live to apply.');
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Banner image upload failed');
+    } finally {
+      setUploadingEventBanner(false);
+    }
+  };
+
   const handleSaveBanner = async () => {
     const admin = requireAdminUser();
     if (!admin) return;
@@ -993,7 +1152,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         imageUrl: bannerImageUrl,
         active: bannerActive,
       });
-      onShowToast('MEEi Live Golden Event Banner updated');
+      onShowToast('MEEi Live Golden Event Banner published live!');
     } catch (err) {
       onShowToast(err instanceof Error ? err.message : 'Unable to update banner');
     } finally {
@@ -1160,8 +1319,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     ? ([
         { id: 'sa_hub', label: 'Main Admin Hub', icon: ShieldCheck, badge: countryAdminMessages.length },
         { id: 'stealth_live', label: 'Stealth Live', icon: EyeOff, badge: publicLiveRooms.filter((r) => r.status === 'live').length },
-        { id: 'gift_box', label: 'Gift Box Sync', icon: Gift, badge: sharedGifts.length },
-        { id: 'ads_banners', label: 'Ads & Opening', icon: Megaphone, badge: totalPendingAds },
+        { id: 'gift_box', label: 'Big Gifts', icon: Gift, badge: virtualGifts.length },
+        { id: 'ads_banners', label: 'Ads & Banners', icon: Megaphone, badge: totalPendingAds },
         { id: 'svip_queue', label: 'SVIP Privileges', icon: Crown, badge: pendingSvipCount },
         { id: 'wallet_center', label: 'Wallet & Bans', icon: Wallet, badge: pendingPremiumCount },
       ] as const)
@@ -1210,51 +1369,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-              {/* 3-Theme Switcher Swatches inside Admin Profile */}
-              {onChangeThemeKey && (
-                <div
-                  className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-black/50 border border-white/15"
-                  title="Switch App Theme"
-                >
-                  <Palette className="w-3.5 h-3.5 text-amber-300 mr-0.5" />
-                  {(['espresso', 'ivory', 'sapphire'] as const).map((k) => {
-                    const preset = THEME_PRESETS[k];
-                    const active = resolvedThemeKey === k;
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => onChangeThemeKey(k)}
-                        title={preset.name}
-                        className={`w-5 h-5 rounded-full border transition-transform cursor-pointer ${
-                          active
-                            ? 'border-amber-300 scale-110 ring-2 ring-amber-400/50'
-                            : 'border-white/30 opacity-80 hover:opacity-100'
-                        }`}
-                        style={{
-                          background: `linear-gradient(135deg, ${preset.canvasBg} 55%, ${preset.accentColor} 100%)`,
-                        }}
-                      />
-                    );
-                  })}
-                </div>
-              )}
-
-              {isMainAdmin && onTogglePublicPreview && (
+              {isMainAdmin && (
                 <button
                   type="button"
-                  onClick={() => onTogglePublicPreview(!publicPreviewAsUser)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[10.5px] font-bold cursor-pointer ${
-                    publicPreviewAsUser
-                      ? 'bg-emerald-500/20 border-emerald-400/50 text-emerald-200'
-                      : 'bg-black/50 border-amber-400/35 text-amber-200 hover:bg-black/70'
-                  }`}
+                  onClick={() => {
+                    void downloadCompleteSourceZip(onShowToast);
+                  }}
+                  className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 border border-amber-400/40 text-amber-200 text-[11px] font-extrabold flex items-center gap-1.5 transition-colors cursor-pointer"
                 >
-                  <Eye className="w-3 h-3" />
-                  <span>{publicPreviewAsUser ? 'Public User View: ON' : 'Public Preview'}</span>
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Source ZIP</span>
                 </button>
               )}
-
               <button
                 type="button"
                 onClick={onClose}
@@ -1362,46 +1488,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             <>
           {activeTab === 'sa_hub' && (
             <div className="space-y-4">
-              {/* Mobile Theme Swatch Picker inside Admin Body */}
-              {onChangeThemeKey && (
-                <div className="p-3.5 rounded-2xl border border-amber-400/25 bg-[#1b130d] flex flex-wrap items-center justify-between gap-2.5">
-                  <div>
-                    <h3 className="text-xs font-extrabold uppercase tracking-wider text-amber-200 flex items-center gap-1.5">
-                      <Palette className="w-3.5 h-3.5 text-amber-300" />
-                      <span>App-Wide Persistent Theme</span>
-                    </h3>
-                    <p className="text-[10.5px] text-white/60">
-                      {THEME_PRESETS[resolvedThemeKey]?.name} · Saved locally &amp; synced to account
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {(['espresso', 'ivory', 'sapphire'] as const).map((k) => {
-                      const preset = THEME_PRESETS[k];
-                      const active = resolvedThemeKey === k;
-                      return (
-                        <button
-                          key={k}
-                          type="button"
-                          onClick={() => onChangeThemeKey(k)}
-                          className={`px-2.5 py-1.5 rounded-xl border text-[10.5px] font-bold flex items-center gap-1.5 cursor-pointer ${
-                            active
-                              ? 'border-amber-400 bg-amber-500/20 text-amber-100'
-                              : 'border-white/15 bg-black/40 text-white/75'
-                          }`}
-                        >
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-white/40 shrink-0"
-                            style={{
-                              background: `linear-gradient(135deg, ${preset.canvasBg} 55%, ${preset.accentColor} 100%)`,
-                            }}
-                          />
-                          <span>{k === 'espresso' ? 'Espresso' : k === 'ivory' ? 'Ivory' : 'Sapphire'}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
 
               {/* MAIN ADMIN EXCLUSIVE CONTROLS */}
               {isMainAdmin && (
@@ -2164,154 +2250,323 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
             </div>
           )}
 
-          {activeTab === 'gift_box' && (
+          {activeTab === 'gift_box' && isMainAdmin && (
             <div className="space-y-4">
               <form
-                onSubmit={handleAddSharedGift}
-                className="p-4 rounded-2xl border border-amber-400/30 bg-[#1b130d] space-y-3"
+                onSubmit={handleSaveVirtualGift}
+                className="p-4 rounded-2xl border border-amber-400/35 bg-[#1b130d] space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="text-sm font-bold text-amber-200 flex items-center gap-1.5">
+                    <h3 className="text-sm font-extrabold text-amber-200 flex items-center gap-1.5">
                       <Gift className="w-4 h-4 text-amber-300" />
-                      <span>Unified Shared Gift Box (Live House + Creator Studio)</span>
+                      <span>
+                        {editingGiftId
+                          ? 'Edit Big-Screen Virtual Gift'
+                          : 'Big-Screen Virtual Gift Manager (Main Admin Only)'}
+                      </span>
                     </h3>
-                    <p className="text-xs text-white/65 mt-0.5">
-                      Add one gift here and it appears automatically in BOTH MEEi Live House &amp; Creator Live Gift Drawers.
+                    <p className="text-[11px] text-white/70 mt-0.5">
+                      Upload PNG/WebP Thumbnail &amp; Full-Screen Animation (.json Lottie, .mp4, or .webp) to Firebase Storage. Syncs live to Live House &amp; Creator Studio Gift Boxes.
                     </p>
+                  </div>
+                  {editingGiftId && (
+                    <button
+                      type="button"
+                      onClick={resetVirtualGiftForm}
+                      className="px-2.5 py-1 rounded-lg bg-white/10 text-[11px] font-bold text-white cursor-pointer"
+                    >
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+
+                {/* Upload Thumbnail + Full-Screen Animation */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl border border-white/15 bg-black/40 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-amber-200">
+                        Gift Thumbnail (PNG / WebP)
+                      </span>
+                      {vgThumbUrl && (
+                        <img
+                          src={vgThumbUrl}
+                          alt="Thumb preview"
+                          className="w-9 h-9 rounded-lg object-contain bg-black/50 border border-amber-400/40"
+                        />
+                      )}
+                    </div>
+                    <label className="w-full py-2 px-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/25">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploadingThumb ? 'Uploading Thumbnail...' : 'Upload PNG / WebP'}</span>
+                      <input
+                        type="file"
+                        accept=".png,.webp,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingThumb}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) handleUploadGiftThumbnail(f);
+                        }}
+                      />
+                    </label>
+                    <input
+                      type="url"
+                      value={vgThumbUrl}
+                      onChange={(e) => setVgThumbUrl(e.target.value)}
+                      placeholder="Or paste Thumbnail HTTPS URL"
+                      className="w-full rounded-lg bg-black/50 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
+
+                  <div className="p-3 rounded-xl border border-white/15 bg-black/40 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-amber-200">
+                        Full-Screen Animation (.json / .mp4 / .webp)
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-extrabold uppercase text-amber-300">
+                        {vgAnimType}
+                      </span>
+                    </div>
+                    <label className="w-full py-2 px-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/25">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingAnim ? 'Uploading Animation...' : 'Upload Lottie / MP4 / WebP'}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".json,.mp4,.webp,application/json,video/mp4,image/webp"
+                        className="hidden"
+                        disabled={uploadingAnim}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) handleUploadGiftAnimation(f);
+                        }}
+                      />
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        value={vgAnimUrl}
+                        onChange={(e) => setVgAnimUrl(e.target.value)}
+                        placeholder="Or paste Animation URL"
+                        className="flex-1 rounded-lg bg-black/50 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-amber-400"
+                      />
+                      <select
+                        value={vgAnimType}
+                        onChange={(e) => setVgAnimType(e.target.value as VirtualGiftAnimationType)}
+                        className="rounded-lg bg-black/60 border border-white/15 px-2 py-1.5 text-[11px] text-amber-200 font-bold outline-none"
+                      >
+                        <option value="none">None</option>
+                        <option value="lottie">Lottie JSON</option>
+                        <option value="mp4">MP4 Video</option>
+                        <option value="webp">WebP Anim</option>
+                      </select>
+                    </div>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                  {QUICK_GIFT_EMOJIS.map((em) => (
-                    <button
-                      key={em}
-                      type="button"
-                      onClick={() => setGiftEmoji(em)}
-                      className={`w-9 h-9 rounded-xl border text-lg flex items-center justify-center shrink-0 cursor-pointer ${
-                        giftEmoji === em
-                          ? 'border-amber-400 bg-amber-500/25'
-                          : 'border-white/10 bg-black/40'
-                      }`}
-                    >
-                      {em}
-                    </button>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                  <input
-                    type="text"
-                    value={giftName}
-                    onChange={(e) => setGiftName(e.target.value)}
-                    placeholder="Gift Name (e.g. Royal Peacock)"
-                    className="sm:col-span-2 rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-amber-400"
-                  />
-                  <input
-                    type="text"
-                    value={giftEmoji}
-                    onChange={(e) => setGiftEmoji(e.target.value)}
-                    placeholder="Emoji"
-                    className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white text-center outline-none"
-                  />
-                  <select
-                    value={giftCategory}
-                    onChange={(e) =>
-                      setGiftCategory(e.target.value as SharedGiftRecord['category'])
-                    }
-                    className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-white outline-none"
-                  >
-                    <option value="Event">Event</option>
-                    <option value="Hot">Hot</option>
-                    <option value="Lucky">Lucky</option>
-                    <option value="SVIP">SVIP</option>
-                    <option value="Customized">Customized</option>
-                    <option value="Free">Free (0 Coins)</option>
-                  </select>
-                </div>
-
+                {/* Metadata Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[10.5px] text-white/70 mb-1">Gift Name</label>
+                    <input
+                      type="text"
+                      value={vgName}
+                      onChange={(e) => setVgName(e.target.value)}
+                      placeholder="e.g. Imperial Phoenix Entry"
+                      className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-bold text-white outline-none focus:border-amber-400"
+                    />
+                  </div>
                   <div>
-                    <label className="block text-[10.5px] text-white/65 mb-1">
-                      Coin Price (0 = Free Gift)
-                    </label>
+                    <label className="block text-[10.5px] text-white/70 mb-1">Category</label>
+                    <select
+                      value={vgCategory}
+                      onChange={(e) => setVgCategory(e.target.value as VirtualGiftCategory)}
+                      className="w-full rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs font-bold text-white outline-none"
+                    >
+                      <option value="Big Screen">Big Screen</option>
+                      <option value="Luxury">Luxury</option>
+                      <option value="SVIP">SVIP</option>
+                      <option value="Event">Event</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                  <div>
+                    <label className="block text-[10.5px] text-white/70 mb-1">Diamond Price</label>
                     <input
                       type="number"
                       min={0}
-                      max={500000}
-                      value={giftCategory === 'Free' ? 0 : giftPrice}
-                      disabled={giftCategory === 'Free'}
-                      onChange={(e) => setGiftPrice(Math.max(0, Number(e.target.value) || 0))}
-                      className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                      max={1000000}
+                      value={vgDiamondPrice}
+                      onChange={(e) => setVgDiamondPrice(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-bold text-white outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[10.5px] text-white/65 mb-1">XP Reward Label</label>
+                    <label className="block text-[10.5px] text-white/70 mb-1">Beans Reward</label>
                     <input
-                      type="text"
-                      value={giftXp}
-                      onChange={(e) => setGiftXp(e.target.value)}
-                      placeholder="1000XP"
-                      className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                      type="number"
+                      min={0}
+                      max={2000000}
+                      value={vgBeansReward}
+                      onChange={(e) => setVgBeansReward(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-bold text-white outline-none"
                     />
                   </div>
-                  <div className="flex items-end">
-                    <button
-                      type="submit"
-                      disabled={savingGift}
-                      className="w-full py-2.5 rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-60"
-                    >
-                      {savingGift ? 'Publishing Gift...' : '+ Add to Both Gift Boxes'}
-                    </button>
+                  <div>
+                    <label className="block text-[10.5px] text-white/70 mb-1">Duration (sec)</label>
+                    <input
+                      type="number"
+                      min={2}
+                      max={20}
+                      value={vgDurationSec}
+                      onChange={(e) =>
+                        setVgDurationSec(Math.max(2, Math.min(20, Number(e.target.value) || 5)))
+                      }
+                      className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-bold text-white outline-none"
+                    />
                   </div>
+                  <div>
+                    <label className="block text-[10.5px] text-white/70 mb-1">Sort Order</label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={9999}
+                      value={vgSortOrder}
+                      onChange={(e) => setVgSortOrder(Math.max(0, Number(e.target.value) || 0))}
+                      className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-bold text-white outline-none"
+                    />
+                  </div>
+                  <div className="flex flex-col justify-end">
+                    <label className="flex items-center gap-2 rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-bold text-white cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={vgIsActive}
+                        onChange={(e) => setVgIsActive(e.target.checked)}
+                      />
+                      <span>Active</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  {vgThumbUrl && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setPreviewingGift({
+                          giftId: editingGiftId || draftGiftId,
+                          name: vgName.trim() || 'Big-Screen Gift Preview',
+                          category: vgCategory,
+                          diamondPrice: vgDiamondPrice,
+                          beansReward: vgBeansReward,
+                          thumbnailUrl: vgThumbUrl,
+                          animationUrl: vgAnimUrl || undefined,
+                          animationType: vgAnimUrl ? vgAnimType : 'none',
+                          durationSeconds: vgDurationSec,
+                          isActive: vgIsActive,
+                          sortOrder: vgSortOrder,
+                          createdByEmail: authUser?.email || MAIN_ADMIN_EMAIL,
+                          createdAtMs: Date.now(),
+                          updatedAtMs: Date.now(),
+                        })
+                      }
+                      className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5" />
+                      <span>Preview Full Screen</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="submit"
+                    disabled={savingGift || uploadingThumb || uploadingAnim}
+                    className="flex-1 py-2.5 px-4 rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {savingGift
+                      ? 'Saving Gift...'
+                      : editingGiftId
+                      ? 'Update Virtual Gift'
+                      : '+ Publish Virtual Gift to Both Gift Boxes'}
+                  </button>
                 </div>
               </form>
 
+              {/* Published Virtual Gifts Inventory */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs font-bold text-amber-200">
-                  <span>Live Synced Admin Gift Catalog ({sharedGifts.length})</span>
-                  <span className="text-[10.5px] text-white/55">
-                    Baseline built-in gifts remain active automatically
+                  <span>Big-Screen Virtual Gifts ({virtualGifts.length})</span>
+                  <span className="text-[10.5px] text-white/60">
+                    Synced in real-time to Live House &amp; Creator Studio
                   </span>
                 </div>
-                {sharedGifts.length === 0 ? (
-                  <div className="p-6 rounded-2xl border border-white/10 bg-black/35 text-center text-xs text-white/60">
-                    No custom SA Admin gifts added yet. Use the form above to add a gift — it syncs live into both Live House and Creator Studio!
+                {virtualGifts.length === 0 ? (
+                  <div className="p-6 rounded-2xl border border-white/10 bg-black/35 text-center text-xs text-white/65">
+                    No virtual gifts published yet. Upload a PNG/WebP thumbnail + Lottie/MP4/WebP animation above to launch your Big-Screen Gift catalog.
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {sharedGifts.map((g) => (
+                    {virtualGifts.map((g) => (
                       <div
                         key={g.giftId}
-                        className="p-3 rounded-2xl border border-amber-400/20 bg-[#1b130d] flex items-center justify-between gap-2"
+                        className="p-3 rounded-2xl border border-amber-400/25 bg-[#1b130d] flex items-center justify-between gap-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <span className="w-10 h-10 rounded-xl bg-black/50 border border-amber-400/30 flex items-center justify-center text-xl shrink-0">
-                            {g.emoji}
-                          </span>
+                          <div className="w-12 h-12 rounded-xl bg-black/50 border border-amber-400/30 flex items-center justify-center overflow-hidden shrink-0">
+                            <img
+                              src={g.thumbnailUrl}
+                              alt={g.name}
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
                           <div className="min-w-0">
-                            <p className="text-xs font-bold text-white truncate">{g.name}</p>
-                            <p className="text-[10.5px] text-amber-200/80">
-                              {g.category} · {g.price === 0 ? 'FREE' : `${g.price} Coins`} · {g.xp}
+                            <p className="text-xs font-extrabold text-white truncate">{g.name}</p>
+                            <p className="text-[10.5px] text-amber-200/85">
+                              {g.category} · 💎 {g.diamondPrice.toLocaleString()} · +{g.beansReward} Beans
+                            </p>
+                            <p className="text-[10px] text-white/55">
+                              #{g.sortOrder} · {g.animationType.toUpperCase()} ({g.durationSeconds}s)
                             </p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+
+                        <div className="flex items-center gap-1 shrink-0">
                           <button
                             type="button"
-                            onClick={() => handleToggleGiftEnabled(g)}
+                            onClick={() => setPreviewingGift(g)}
+                            title="Preview Full Screen"
+                            className="p-1.5 rounded-lg bg-white/10 text-amber-200 hover:bg-white/20 cursor-pointer"
+                          >
+                            <Play className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleEditVirtualGift(g)}
+                            title="Edit Gift"
+                            className="p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleVirtualGift(g)}
                             className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
-                              g.enabled
+                              g.isActive
                                 ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
                                 : 'bg-white/10 text-white/60'
                             }`}
                           >
-                            {g.enabled ? 'Active' : 'Hidden'}
+                            {g.isActive ? 'Active' : 'Hidden'}
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleDeleteGift(g)}
-                            aria-label={`Delete ${g.name}`}
+                            onClick={() => handleDeleteVirtualGift(g)}
+                            aria-label={`Permanently delete ${g.name}`}
                             className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/35 cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -2327,7 +2582,157 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
           {activeTab === 'ads_banners' && (
             <div className="space-y-5">
-              {/* 0. Main Admin Direct Full-Size App Opening Banner Publisher (Slots 1-4) */}
+              {/* 0. MEEi Live Page ~202px Golden Event Banner Upload & Publisher (Main Admin Only) */}
+              {isMainAdmin && (
+                <div className="p-4 rounded-2xl border border-amber-400/45 bg-gradient-to-br from-[#24160a] to-[#170f0a] space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <h3 className="text-sm font-bold text-amber-200 flex items-center gap-1.5">
+                        <Sparkles className="w-4 h-4 text-amber-300" />
+                        <span>Live Page ~202px Golden Event Banner Upload</span>
+                      </h3>
+                      <p className="text-[11px] text-white/65">
+                        Upload an event banner photo from device or paste an image URL, then publish directly to MEEi Live House.
+                      </p>
+                    </div>
+                    <label className="px-3.5 py-2 rounded-xl golden-shine-btn text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingEventBanner ? 'Uploading...' : 'Upload Banner Photo'}
+                      </span>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        className="hidden"
+                        disabled={uploadingEventBanner}
+                        onChange={async (e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) await handleUploadEventBannerImage(f);
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Live ~202px Golden Event Banner Preview */}
+                  <div className="relative h-32 w-full rounded-2xl overflow-hidden border border-amber-400/50 bg-[#0d0d12]">
+                    {bannerImageUrl ? (
+                      <img
+                        src={bannerImageUrl}
+                        alt={bannerTitle || 'Live Event Banner Preview'}
+                        className="w-full h-full object-cover opacity-85"
+                      />
+                    ) : null}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/45 to-black/25 p-3 flex flex-col justify-between">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2 py-0.5 rounded-full bg-amber-300 text-stone-950 text-[9px] font-extrabold uppercase tracking-wider">
+                          {bannerTag || 'GLOBAL GALA'}
+                        </span>
+                        <span className="px-2 py-0.5 rounded-full bg-black/70 border border-amber-400/40 text-amber-200 text-[9px] font-bold">
+                          {bannerActive ? 'Visible on Live Page' : 'Hidden'}
+                        </span>
+                      </div>
+                      <div>
+                        <p className="text-sm font-extrabold text-white truncate">
+                          {bannerTitle || 'Golden Star Creator Awards'}
+                        </p>
+                        <p className="text-[10px] font-semibold text-amber-200 truncate">
+                          {bannerSchedule || 'TONIGHT · 20:00 UTC'}
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {BANNER_ADMIN_PRESETS.map((preset) => (
+                      <button
+                        key={preset.key}
+                        type="button"
+                        onClick={() => {
+                          setBannerPresetKey(preset.key);
+                          setBannerTag(preset.tag);
+                          setBannerTitle(preset.title);
+                          setBannerSchedule(preset.scheduleText);
+                          setBannerImageUrl(preset.imageUrl);
+                        }}
+                        className={`p-2.5 rounded-xl border text-left cursor-pointer ${
+                          bannerPresetKey === preset.key
+                            ? 'border-amber-400 bg-amber-500/15'
+                            : 'border-white/10 bg-black/35'
+                        }`}
+                      >
+                        <div className="text-[10px] font-bold text-amber-300">{preset.tag}</div>
+                        <div className="text-xs font-bold text-white truncate">{preset.label}</div>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <input
+                      type="text"
+                      value={bannerTag}
+                      onChange={(e) => {
+                        setBannerPresetKey('custom');
+                        setBannerTag(e.target.value);
+                      }}
+                      placeholder="Banner Tag (e.g. GLOBAL GALA)"
+                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={bannerSchedule}
+                      onChange={(e) => {
+                        setBannerPresetKey('custom');
+                        setBannerSchedule(e.target.value);
+                      }}
+                      placeholder="Schedule Text"
+                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={bannerTitle}
+                      onChange={(e) => {
+                        setBannerPresetKey('custom');
+                        setBannerTitle(e.target.value);
+                      }}
+                      placeholder="Event Headline"
+                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={bannerImageUrl}
+                      onChange={(e) => {
+                        setBannerPresetKey('custom');
+                        setBannerImageUrl(e.target.value);
+                      }}
+                      placeholder="Uploaded URL or Image URL (<= 500 chars)"
+                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <label className="inline-flex items-center gap-2 text-xs text-white/80 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={bannerActive}
+                        onChange={(e) => setBannerActive(e.target.checked)}
+                        className="w-4 h-4 accent-amber-400"
+                      />
+                      <span>Show Golden Event Banner on MEEi Live</span>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={savingBanner || uploadingEventBanner}
+                      onClick={handleSaveBanner}
+                      className="px-4 py-2 rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-50"
+                    >
+                      {savingBanner ? 'Publishing...' : 'Publish Banner Live'}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* 1. Main Admin Direct Full-Size App Opening Banner Publisher (Slots 1-4) */}
               {isMainAdmin && (
                 <form
                   onSubmit={handlePublishDirectOpeningAd}
@@ -2722,104 +3127,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 )}
               </div>
 
-              {/* 3. MEEi Live Golden Event Banner Control (Main Admin Only) */}
-              {isMainAdmin && (
-                <div className="p-4 rounded-2xl border border-amber-400/25 bg-[#1b130d] space-y-3">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-sm font-bold text-amber-200 flex items-center gap-1.5">
-                      <Sparkles className="w-4 h-4 text-amber-300" />
-                      <span>MEEi Live ~202px Golden Event Banner</span>
-                    </h3>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {BANNER_ADMIN_PRESETS.map((preset) => (
-                      <button
-                        key={preset.key}
-                        type="button"
-                        onClick={() => {
-                          setBannerPresetKey(preset.key);
-                          setBannerTag(preset.tag);
-                          setBannerTitle(preset.title);
-                          setBannerSchedule(preset.scheduleText);
-                          setBannerImageUrl(preset.imageUrl);
-                        }}
-                        className={`p-2.5 rounded-xl border text-left cursor-pointer ${
-                          bannerPresetKey === preset.key
-                            ? 'border-amber-400 bg-amber-500/15'
-                            : 'border-white/10 bg-black/35'
-                        }`}
-                      >
-                        <div className="text-[10px] font-bold text-amber-300">{preset.tag}</div>
-                        <div className="text-xs font-bold text-white truncate">{preset.label}</div>
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <input
-                      type="text"
-                      value={bannerTag}
-                      onChange={(e) => {
-                        setBannerPresetKey('custom');
-                        setBannerTag(e.target.value);
-                      }}
-                      placeholder="Banner Tag"
-                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={bannerSchedule}
-                      onChange={(e) => {
-                        setBannerPresetKey('custom');
-                        setBannerSchedule(e.target.value);
-                      }}
-                      placeholder="Schedule Text"
-                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={bannerTitle}
-                      onChange={(e) => {
-                        setBannerPresetKey('custom');
-                        setBannerTitle(e.target.value);
-                      }}
-                      placeholder="Headline"
-                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
-                    />
-                    <input
-                      type="text"
-                      value={bannerImageUrl}
-                      onChange={(e) => {
-                        setBannerPresetKey('custom');
-                        setBannerImageUrl(e.target.value);
-                      }}
-                      placeholder="Background Image URL"
-                      className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
-                    />
-                  </div>
-
-                  <div className="flex items-center justify-between">
-                    <label className="inline-flex items-center gap-2 text-xs text-white/80 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={bannerActive}
-                        onChange={(e) => setBannerActive(e.target.checked)}
-                        className="w-4 h-4 accent-amber-400"
-                      />
-                      <span>Show Golden Event Banner on MEEi Live</span>
-                    </label>
-                    <button
-                      type="button"
-                      disabled={savingBanner}
-                      onClick={handleSaveBanner}
-                      className="px-4 py-2 rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer"
-                    >
-                      {savingBanner ? 'Publishing...' : 'Publish Banner Live'}
-                    </button>
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -3319,6 +3626,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
           )}
         </div>
       </div>
+
+      {previewingGift && (
+        <>
+          <BigScreenGiftOverlay
+            events={[]}
+            previewGift={previewingGift}
+            onFinishPreview={() => setPreviewingGift(null)}
+          />
+          <button
+            type="button"
+            onClick={() => setPreviewingGift(null)}
+            className="fixed bottom-6 right-6 z-[60] px-4 py-2 rounded-full bg-rose-600 text-white text-xs font-extrabold shadow-2xl cursor-pointer"
+          >
+            Close Gift Preview
+          </button>
+        </>
+      )}
     </div>
   );
 };

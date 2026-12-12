@@ -1916,17 +1916,20 @@ service cloud.firestore {
       allow delete: if isValidId(adId) && isMainAdmin();
     }
 
-    function isValidGiftCatalogItem(data, giftId) {
+    function isValidVirtualGift(data, giftId) {
       return data.keys().hasAll([
           'giftId',
           'name',
-          'emoji',
-          'artType',
           'category',
-          'price',
-          'xp',
-          'enabled',
-          'addedByEmail',
+          'diamondPrice',
+          'beansReward',
+          'thumbnailUrl',
+          'animationType',
+          'durationSeconds',
+          'isActive',
+          'sortOrder',
+          'createdByEmail',
+          'createdAtMs',
           'updatedAtMs',
           'createdAt',
           'updatedAt'
@@ -1934,16 +1937,19 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'giftId',
           'name',
-          'emoji',
-          'artType',
           'category',
-          'price',
-          'xp',
-          'badge',
-          'badgeType',
-          'owner',
-          'enabled',
-          'addedByEmail',
+          'diamondPrice',
+          'beansReward',
+          'thumbnailUrl',
+          'thumbnailPath',
+          'animationUrl',
+          'animationPath',
+          'animationType',
+          'durationSeconds',
+          'isActive',
+          'sortOrder',
+          'createdByEmail',
+          'createdAtMs',
           'updatedAtMs',
           'createdAt',
           'updatedAt'
@@ -1952,49 +1958,130 @@ service cloud.firestore {
         && data.giftId == giftId
         && data.name is string
         && data.name.size() >= 1
-        && data.name.size() <= 60
-        && data.emoji is string
-        && data.emoji.size() >= 1
-        && data.emoji.size() <= 16
-        && data.artType is string
-        && data.artType.size() >= 1
-        && data.artType.size() <= 24
-        && data.category in ['Event', 'Hot', 'Lucky', 'SVIP', 'Customized', 'Free']
-        && (data.price is int || data.price is float)
-        && data.price >= 0
-        && data.price <= 500000
-        && data.xp is string
-        && data.xp.size() >= 1
-        && data.xp.size() <= 32
-        && (!('badge' in data) || (data.badge is string && data.badge.size() <= 24))
-        && (!('badgeType' in data) || data.badgeType in ['music', 'effect', 'r', 'svip', 'lv'])
-        && (!('owner' in data) || (data.owner is string && data.owner.size() <= 60))
-        && data.enabled is bool
-        && data.addedByEmail is string
-        && data.addedByEmail == request.auth.token.email
+        && data.name.size() <= 80
+        && data.category in ['Big Screen', 'Luxury', 'SVIP', 'Event']
+        && data.diamondPrice is int
+        && data.diamondPrice >= 0
+        && data.diamondPrice <= 1000000
+        && data.beansReward is int
+        && data.beansReward >= 0
+        && data.beansReward <= 2000000
+        && data.thumbnailUrl is string
+        && data.thumbnailUrl.size() >= 1
+        && data.thumbnailUrl.size() <= 1500
+        && (!('thumbnailPath' in data) || (data.thumbnailPath is string && data.thumbnailPath.size() <= 500))
+        && (!('animationUrl' in data) || (data.animationUrl is string && data.animationUrl.size() <= 1500))
+        && (!('animationPath' in data) || (data.animationPath is string && data.animationPath.size() <= 500))
+        && data.animationType in ['lottie', 'mp4', 'webp', 'none']
+        && data.durationSeconds is int
+        && data.durationSeconds >= 2
+        && data.durationSeconds <= 20
+        && data.isActive is bool
+        && data.sortOrder is int
+        && data.sortOrder >= 0
+        && data.createdByEmail is string
+        && data.createdAtMs is int
         && data.updatedAtMs is int
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    match /giftCatalog/{giftId} {
+    match /virtual_gifts/{giftId} {
       allow get: if isValidId(giftId);
       allow list: if true;
 
       allow create: if isValidId(giftId)
-        && isAdmin()
-        && isValidGiftCatalogItem(incoming(), giftId)
+        && isMainAdmin()
+        && isValidVirtualGift(incoming(), giftId)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
       allow update: if isValidId(giftId)
-        && isAdmin()
-        && isValidGiftCatalogItem(incoming(), giftId)
+        && isMainAdmin()
+        && isValidVirtualGift(incoming(), giftId)
         && incoming().giftId == existing().giftId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time;
 
-      allow delete: if isValidId(giftId) && isAdmin();
+      allow delete: if isValidId(giftId) && isMainAdmin();
+    }
+
+    function isValidWalletDoc(data, userId) {
+      return data.keys().hasAll(['uid', 'diamondBalance', 'beansBalance', 'updatedAtMs', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'diamondBalance', 'beansBalance', 'updatedAtMs', 'updatedAt'])
+        && data.uid is string
+        && data.uid == userId
+        && data.diamondBalance is int
+        && data.diamondBalance >= 0
+        && data.beansBalance is int
+        && data.beansBalance >= 0
+        && data.updatedAtMs is int
+        && data.updatedAt is timestamp;
+    }
+
+    match /wallets/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isMainAdmin());
+      allow list: if isMainAdmin();
+
+      allow create: if isValidId(userId)
+        && isAuthenticated()
+        && isValidWalletDoc(incoming(), userId)
+        && incoming().updatedAt == request.time
+        && (isOwner(userId) || incoming().diamondBalance == 2500);
+
+      allow update: if isValidId(userId)
+        && isAuthenticated()
+        && isValidWalletDoc(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().updatedAt == request.time
+        && (
+          isOwner(userId)
+          || isMainAdmin()
+          || (
+            incoming().diamondBalance == existing().diamondBalance
+            && incoming().beansBalance >= existing().beansBalance
+          )
+        );
+
+      allow delete: if isValidId(userId) && isMainAdmin();
+    }
+
+    match /gift_transactions/{txId} {
+      allow get: if isValidId(txId)
+        && isAuthenticated()
+        && (resource.data.senderUid == request.auth.uid || resource.data.hostUid == request.auth.uid || isMainAdmin());
+      allow list: if isAuthenticated() && (resource.data.senderUid == request.auth.uid || resource.data.hostUid == request.auth.uid || isMainAdmin());
+
+      allow create: if isValidId(txId)
+        && isAuthenticated()
+        && incoming().txId == txId
+        && incoming().senderUid == request.auth.uid
+        && incoming().qty is int
+        && incoming().qty >= 1
+        && incoming().qty <= 999
+        && incoming().diamondsSpent is int
+        && incoming().diamondsSpent >= 0
+        && incoming().beansEarned is int
+        && incoming().beansEarned >= 0
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
+    }
+
+    match /roomGiftEvents/{eventId} {
+      allow get: if isValidId(eventId);
+      allow list: if true;
+
+      allow create: if isValidId(eventId)
+        && isAuthenticated()
+        && incoming().eventId == eventId
+        && incoming().senderUid == request.auth.uid
+        && incoming().qty is int
+        && incoming().qty >= 1
+        && incoming().qty <= 999
+        && incoming().createdAt == request.time;
+
+      allow update, delete: if false;
     }
 
     function isValidSvipActionRequest(data, reqId) {

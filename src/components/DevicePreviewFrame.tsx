@@ -51,6 +51,8 @@ import {
   MessageNotificationSettings,
   QuickHubItem,
   UserPrivacySettings,
+  UserWalletRecord,
+  VirtualGiftRecord,
 } from '../types/creator';
 import {
   AVATAR_PRESETS,
@@ -86,7 +88,6 @@ import {
   SaPricingConfig,
   SaSvipGrantRecord,
   SaWalletCreditRecord,
-  SharedGiftRecord,
   subscribeToPublicLiveRooms,
   SVIP_COUNTRY_OPTIONS,
   SystemNotificationRecord,
@@ -95,12 +96,12 @@ import {
 } from '../firebase';
 import {
   FeedPostItem,
-  FeedTabView,
   INITIAL_FEED_POSTS,
   INITIAL_LIVE_STREAMS,
   LiveStreamItem,
-  SearchTabView,
 } from './AppTabsContent';
+import { MeeiFeedView } from './MeeiFeedView';
+import { MeeiSearchView } from './MeeiSearchView';
 import { MeeiGamesHub } from './MeeiGamesHub';
 import {
   ImBoxTab,
@@ -208,7 +209,8 @@ interface DevicePreviewFrameProps {
   onOpenAdminPanel?: (
     tab?: 'sa_hub' | 'stealth_live' | 'gift_box' | 'ads_banners' | 'svip_queue' | 'wallet_center'
   ) => void;
-  sharedGifts?: SharedGiftRecord[];
+  virtualGifts?: VirtualGiftRecord[];
+  userWallet?: UserWalletRecord;
   saMarquee?: SaMarqueeConfig;
   liveHouseMarquee?: SaMarqueeConfig;
   streamPopupMarquee?: SaMarqueeConfig;
@@ -322,7 +324,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   onOpenSvipPanel,
   onOpenOpeningAds,
   onOpenAdminPanel,
-  sharedGifts = [],
+  virtualGifts = [],
+  userWallet,
   saMarquee,
   liveHouseMarquee,
   streamPopupMarquee,
@@ -823,6 +826,47 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     );
   };
 
+  const handlePublishMediaFromFeed = (params: {
+    kind: ProfileMediaKind;
+    title: string;
+    caption: string;
+    mediaUrl: string;
+    isVideo: boolean;
+    duration?: string;
+  }) => {
+    const newItem: ProfileMediaItem = {
+      id: `pm_feed_${Date.now()}`,
+      kind: params.kind,
+      title: params.title,
+      caption: params.caption || params.title,
+      mediaUrl: params.mediaUrl || GENERATED_IMAGES.heroBanner,
+      isVideo: params.isVideo,
+      duration:
+        params.kind === 'reel'
+          ? params.duration || '0:30'
+          : params.kind === 'long_video'
+          ? params.duration || '06:40'
+          : undefined,
+      views: params.kind === 'post' ? undefined : '1',
+      createdAtLabel: 'Just now',
+    };
+    setUploadedMediaItems((prev) => [newItem, ...prev]);
+
+    const feedCreated: FeedPostItem = {
+      id: `fp_${Date.now()}`,
+      authorName: user?.displayName || profile.name,
+      authorAvatar: user?.photoURL || profile.avatarUrl,
+      handle: `@${(user?.displayName || profile.name).toLowerCase().replace(/\s+/g, '')}`,
+      timeAgo: 'Just now',
+      caption: `${params.kind === 'reel' ? '🎬 [Reel] ' : params.kind === 'long_video' ? '📺 [Long Video] ' : ''}${params.title}${params.caption ? ` — ${params.caption}` : ''}`,
+      image: params.isVideo ? undefined : params.mediaUrl || undefined,
+      likes: 1,
+      liked: true,
+      comments: [],
+    };
+    setFeedPosts((prev) => [feedCreated, ...prev]);
+  };
+
   const boostablePostOptions = React.useMemo<BoostablePostOption[]>(() => {
     const items: BoostablePostOption[] = [
       ...uploadedMediaItems.map((m) => ({
@@ -860,17 +904,30 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     setSheet({ type: 'boostPost', post: option });
   };
 
+  const isIvoryLight = activeThemeKey === 'ivory' || appearanceMode === 'light';
   const innerContent = (
     <div
-      className="relative w-full h-full flex flex-col overflow-hidden"
+      className={`meei-contrast-root relative w-full h-full flex flex-col overflow-hidden ${
+        isIvoryLight ? 'meei-theme-light' : 'meei-theme-dark'
+      }`}
+      data-meei-theme={isIvoryLight ? 'light' : 'dark'}
       style={{ backgroundColor: theme.canvasBg, color: theme.textPrimary }}
     >
       {activeAppTab === 'feed' && (
-        <FeedTabView
+        <MeeiFeedView
           theme={theme}
+          isLightMode={isIvoryLight}
+          profile={profile}
+          meeiPublicId={displayedMeeiId}
           posts={feedPosts}
+          uploadedMediaItems={uploadedMediaItems}
           liveStreams={mergedLiveStreams}
           approvedAds={approvedAdPromotions}
+          followedUids={followedUids}
+          isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
+          systemNotifications={systemNotifications}
+          localSystemAlerts={localSystemAlerts}
+          onToggleFollow={(targetUid, nextFollow) => onToggleFollow?.(targetUid, nextFollow)}
           onBoostFeedPost={(fp) =>
             openBoostPostSheet({
               id: fp.id,
@@ -881,22 +938,29 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
           }
           onToggleLike={handleToggleFeedLike}
           onAddComment={handleAddFeedComment}
+          onPublishMediaToProfile={handlePublishMediaFromFeed}
           onOpenLiveStream={handleOpenLiveStreamItem}
-          onOpenCreatePost={() =>
-            setSheet({ type: 'createMenu', mode: 'post' })
-          }
           onOpenProfile={() => setActiveAppTab('profile')}
+          onOpenAdminPanel={onOpenAdminPanel}
           onShowToast={onShowToast}
+          notificationPrefs={notificationPrefs}
         />
       )}
 
       {activeAppTab === 'search' && (
-        <SearchTabView
-          state={state}
+        <MeeiSearchView
+          theme={theme}
+          isLightMode={isIvoryLight}
+          profile={profile}
+          meeiPublicId={displayedMeeiId}
+          uploadedMediaItems={uploadedMediaItems}
           liveStreams={mergedLiveStreams}
+          followedUids={followedUids}
+          onToggleFollow={(targetUid, nextFollow) => onToggleFollow?.(targetUid, nextFollow)}
           onOpenProfile={() => setActiveAppTab('profile')}
           onOpenLiveStream={handleOpenLiveStreamItem}
-          onAddToCart={onAddToCart}
+          onMessageCreator={() => handleOpenProfileMessage('compose')}
+          onShowToast={onShowToast}
         />
       )}
 
@@ -904,16 +968,27 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         (canAccessLive18Plus ? (
           <MeeiLiveView
             theme={theme}
-            isLightMode={activeThemeKey === 'ivory' || appearanceMode === 'light'}
+            isLightMode={isIvoryLight}
+            currentUser={user}
+            userDisplayName={user?.displayName || profile.name}
+            profileName={profile.name}
+            profileAvatar={profile.avatarUrl}
+            meeiPublicId={displayedMeeiId}
             publicLiveRooms={publicLiveRooms}
             activeStream={activeLiveStream}
             onClearActiveStream={() => setActiveLiveStream(null)}
             adminBanner={adminBanner}
             isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
+            followedUids={followedUids}
+            onToggleFollow={(targetUid, nextFollow) =>
+              onToggleFollow?.(targetUid, nextFollow)
+            }
+            onOpenProfile={() => setActiveAppTab('profile')}
             onOpenAdminBanner={onOpenAdminBanner}
             onOpenSvipPanel={onOpenSvipPanel}
             onOpenSaAdminPanel={(tab) => onOpenAdminPanel?.(tab || 'sa_hub')}
-            sharedGifts={sharedGifts}
+            virtualGifts={virtualGifts}
+            userWallet={userWallet}
             saMarquee={liveHouseMarquee || saMarquee}
             liveHouseMarquee={liveHouseMarquee || saMarquee}
             onOpenGoLive={() => openCreatorStudio('live_setup')}
@@ -1394,67 +1469,6 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   </button>
                 ))}
             </div>
-
-            {/* 3-Theme Persistent Switcher inside User Profile */}
-            {onChangeThemeKey && (
-              <div
-                className="mt-3.5 w-full max-w-[340px] p-2.5 rounded-2xl border space-y-1.5 text-left"
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: theme.borderSubtle,
-                }}
-              >
-                <div className="flex items-center justify-between gap-2 px-0.5">
-                  <span
-                    className="inline-flex items-center gap-1 text-[10px] font-bold"
-                    style={{ color: theme.accentColor }}
-                  >
-                    <Palette className="w-3 h-3" />
-                    <span>App Theme</span>
-                  </span>
-                  <span className="text-[9.5px]" style={{ color: theme.textMuted }}>
-                    {THEME_PRESETS[activeThemeKey].name}
-                  </span>
-                </div>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {(['espresso', 'ivory', 'sapphire'] as const).map((k) => {
-                    const preset = THEME_PRESETS[k];
-                    const selected = activeThemeKey === k;
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => onChangeThemeKey(k)}
-                        style={{
-                          backgroundColor: selected ? theme.elevBg : 'transparent',
-                          borderColor: selected ? theme.accentColor : theme.borderSubtle,
-                          color: theme.textPrimary,
-                        }}
-                        className="p-1.5 rounded-xl border text-left transition-all cursor-pointer"
-                      >
-                        <div className="flex items-center gap-1 mb-0.5">
-                          <span
-                            className="w-3 h-3 rounded-full border border-white/25"
-                            style={{ backgroundColor: preset.canvasBg }}
-                          />
-                          <span
-                            className="w-3 h-3 rounded-full border border-white/25"
-                            style={{ backgroundColor: preset.accentColor }}
-                          />
-                        </div>
-                        <span className="block text-[9.5px] font-bold truncate">
-                          {k === 'espresso'
-                            ? 'Espresso'
-                            : k === 'ivory'
-                            ? 'Ivory'
-                            : 'Sapphire'}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
           </div>
         </section>
 
@@ -3557,9 +3571,15 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       user={user}
       profileName={profile.name}
       profileAvatar={profile.avatarUrl}
+      meeiPublicId={displayedMeeiId}
       initialScreen={studioOverlay.initialScreen}
       watchingRoom={studioOverlay.watchingRoom}
-      sharedGifts={sharedGifts}
+      publicLiveRooms={publicLiveRooms}
+      theme={theme}
+      isLightMode={isIvoryLight}
+      isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
+      virtualGifts={virtualGifts}
+      userWallet={userWallet}
       saMarquee={streamPopupMarquee || saMarquee}
       streamPopupMarquee={streamPopupMarquee || saMarquee}
       saModerations={saModerations}
@@ -3568,6 +3588,42 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       userPrivacy={userPrivacy}
       followedUids={followedUids}
       onUpdatePrivacy={onUpdatePrivacy}
+      onPurchaseDiamonds={onPurchaseDiamonds}
+      onToggleFollow={(targetUid, nextFollow) =>
+        onToggleFollow?.(targetUid, nextFollow)
+      }
+      onOpenProfile={() => {
+        setStudioOverlay({
+          open: false,
+          initialScreen: 'live_setup',
+          watchingRoom: null,
+        });
+        setActiveAppTab('profile');
+      }}
+      onOpenAdminPanel={(tab) => {
+        setStudioOverlay({
+          open: false,
+          initialScreen: 'live_setup',
+          watchingRoom: null,
+        });
+        onOpenAdminPanel?.(tab || 'sa_hub');
+      }}
+      onSendDirectMessage={(targetName, targetUid, text) => {
+        if (text.trim()) {
+          onSendProfileMessage?.({
+            text: `@${targetName}: ${text.trim()}`,
+            isFollowingOwner: followedUids.includes(targetUid),
+            isVipSender: Boolean(isSubscribed),
+          });
+        }
+        setStudioOverlay({
+          open: false,
+          initialScreen: 'live_setup',
+          watchingRoom: null,
+        });
+        handleOpenProfileMessage('compose');
+        onShowToast(`Direct message ready for ${targetName}`);
+      }}
       onClose={() =>
         setStudioOverlay({
           open: false,

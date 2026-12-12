@@ -1,0 +1,2296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MEEi — GLOBAL LIVE HOUSE</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    /* Editorial color & typography tokens */
+    :root {
+      --bg-canvas: #FFFFFF;
+      --bg-surface: #F8F7F4;
+      --ink-primary: #060606;
+      --ink-muted: #5A5852;
+      --border-hairline: #ECEAE4;
+      --gold-deep: #B88B1E;
+      --gold-base: #D4AF37;
+      --gold-bright: #F6E27A;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #EFECE6;
+      color: var(--ink-primary);
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .display-tight {
+      letter-spacing: -0.03em;
+      color: var(--ink-primary);
+    }
+
+    .font-mono-tabular {
+      font-family: 'JetBrains Mono', monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    /* Signature animated golden shine border frame */
+    @keyframes goldRimFlow {
+      0% { background-position: 0% 50%; }
+      50% { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    .golden-rim-frame {
+      position: relative;
+      box-shadow:
+        0 24px 60px -15px rgba(6, 6, 6, 0.16),
+        0 0 0 1px rgba(212, 175, 55, 0.36);
+    }
+
+    .golden-rim-frame::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      padding: 2px;
+      background: linear-gradient(
+        125deg,
+        var(--gold-deep),
+        var(--gold-bright),
+        var(--gold-base),
+        #FFFDF5,
+        var(--gold-deep),
+        var(--gold-bright)
+      );
+      background-size: 300% 300%;
+      animation: goldRimFlow 6s ease infinite;
+      -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+      -webkit-mask-composite: xor;
+      mask-composite: exclude;
+      z-index: 45;
+    }
+
+    .avatar-gold-ring {
+      background: linear-gradient(135deg, var(--gold-deep), var(--gold-bright), var(--gold-base));
+      padding: 2px;
+    }
+
+    /* Live indicator pulse */
+    @keyframes livePulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.55; transform: scale(1.18); }
+    }
+    .live-pulse-dot {
+      animation: livePulse 1.8s ease-in-out infinite;
+    }
+
+    /* Continuous rising hearts & gold sparkles near the Gift button */
+    @keyframes stageGiftFloat {
+      0% {
+        transform: translateY(0) translateX(0) scale(0.75) rotate(-6deg);
+        opacity: 0;
+      }
+      18% {
+        opacity: 0.98;
+      }
+      78% {
+        opacity: 0.85;
+      }
+      100% {
+        transform: translateY(-112px) translateX(-10px) scale(1.22) rotate(8deg);
+        opacity: 0;
+      }
+    }
+    .stage-gift-float {
+      animation: stageGiftFloat 2.35s ease-out forwards;
+    }
+
+    @keyframes roomHeartRise {
+      0% { transform: translateY(0) scale(0.85); opacity: 0.96; }
+      100% { transform: translateY(-115px) scale(1.2); opacity: 0; }
+    }
+    .room-heart-rise {
+      animation: roomHeartRise 1.25s ease-out forwards;
+    }
+
+    /* Big Animated Emojis animations */
+    @keyframes bigEmojiBounce {
+      0%, 100% { transform: translateY(0) scale(1); }
+      50% { transform: translateY(-6px) scale(1.14); }
+    }
+    @keyframes bigEmojiPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.18); }
+    }
+    @keyframes bigEmojiSpin {
+      0% { transform: rotate(0deg) scale(1); }
+      50% { transform: rotate(12deg) scale(1.12); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+    .anim-emoji-bounce { display: inline-block; animation: bigEmojiBounce 1.4s ease-in-out infinite; }
+    .anim-emoji-pulse  { display: inline-block; animation: bigEmojiPulse 1.5s ease-in-out infinite; }
+    .anim-emoji-spin   { display: inline-block; animation: bigEmojiSpin 2.1s ease-in-out infinite; }
+
+    @keyframes stageBigBurst {
+      0% { transform: translateY(16px) scale(0.45); opacity: 0; }
+      20% { transform: translateY(0) scale(1.25); opacity: 1; }
+      75% { transform: translateY(-48px) scale(1.1); opacity: 1; }
+      100% { transform: translateY(-84px) scale(0.9); opacity: 0; }
+    }
+    .stage-big-burst {
+      animation: stageBigBurst 1.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Golden Shine Marquee for Gift Panel */
+    @keyframes marqueeScroll {
+      0% { transform: translateX(0%); }
+      100% { transform: translateX(-50%); }
+    }
+    .golden-marquee-track {
+      display: inline-flex;
+      white-space: nowrap;
+      width: max-content;
+      animation: marqueeScroll 13s linear infinite;
+    }
+    .golden-shine-text {
+      background: linear-gradient(
+        90deg,
+        #8A620B 0%,
+        #D4AF37 22%,
+        #FFF6B3 48%,
+        #F6E27A 55%,
+        #B88B1E 78%,
+        #8A620B 100%
+      );
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* Dark translucent frosted-glass comment surfaces (never white) */
+    .frosted-comment-pill {
+      background: rgba(14, 14, 18, 0.72);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid rgba(246, 226, 122, 0.28);
+      color: #FFFDF7;
+    }
+
+    .frosted-comment-row {
+      background: rgba(14, 14, 18, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(212, 175, 55, 0.34);
+      color: #FFFDF7;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex items-center justify-center sm:p-4">
+
+  <!-- 9:16 Mobile Frame (Zero App Title Bar, Zero Bottom Navigation) -->
+  <div class="golden-rim-frame relative w-full max-w-[430px] h-[100dvh] sm:h-[852px] bg-[#FFFFFF] sm:rounded-[38px] flex flex-col overflow-hidden text-[#060606]">
+
+    <!-- (1) Compact Top Bar: GLOBAL LIVE HOUSE on left (no ID text/number), More > on right -->
+    <header class="px-3.5 py-2.5 bg-[#FFFFFF] border-b border-[#ECEAE4] flex items-center justify-between gap-2 shrink-0 z-20">
+      <div class="relative flex items-center gap-1.5 min-w-0">
+        <button
+          type="button"
+          onclick="toggleStageMode()"
+          class="px-3 py-1.5 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#D4AF37]/75 text-[11px] font-extrabold tracking-wide text-[#060606] flex items-center gap-1.5 truncate transition"
+        >
+          <span class="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0"></span>
+          <span class="truncate">GLOBAL LIVE HOUSE</span>
+        </button>
+
+        <button
+          type="button"
+          id="liveHouseDropdownBtn"
+          onclick="toggleLiveHouseDropdown(event)"
+          aria-label="GLOBAL LIVE HOUSE Options"
+          aria-expanded="false"
+          class="px-2.5 py-1.5 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-extrabold text-[#060606] flex items-center gap-1 shrink-0 transition"
+        >
+          <span id="liveHouseDropdownLabel">Live Stage</span>
+          <i class="fa-solid fa-chevron-down text-[9px] text-[#9A7214]"></i>
+        </button>
+
+        <!-- Dropdown Menu with Ample Spacing Including Upcoming Hosts -->
+        <div
+          id="liveHouseDropdownMenu"
+          class="hidden absolute left-0 top-10 w-56 rounded-2xl bg-[#FFFFFF] border border-[#D4AF37]/80 shadow-2xl p-2 space-y-1 z-40"
+        >
+          <button
+            type="button"
+            onclick="selectLiveHouseView('stage')"
+            class="w-full px-3 py-2 rounded-xl hover:bg-[#F8F7F4] text-left flex items-center justify-between gap-2 transition"
+          >
+            <span class="flex items-center gap-2 text-xs font-extrabold text-[#060606]">
+              <i class="fa-solid fa-video text-[11px] text-[#9A7214]"></i>
+              <span>Main Live Stage</span>
+            </span>
+            <span id="checkStageView" class="text-[10px] font-extrabold text-[#9A7214]">●</span>
+          </button>
+
+          <button
+            type="button"
+            onclick="selectLiveHouseView('upcoming')"
+            class="w-full px-3 py-2 rounded-xl hover:bg-[#F8F7F4] text-left flex items-center justify-between gap-2 transition"
+          >
+            <span class="flex items-center gap-2 text-xs font-extrabold text-[#060606]">
+              <i class="fa-regular fa-clock text-[11px] text-[#9A7214]"></i>
+              <span>Upcoming Hosts</span>
+            </span>
+            <span id="upcomingCountPill" class="px-1.5 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] text-[9px] font-mono-tabular font-extrabold">4</span>
+          </button>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onclick="openCountriesHub()"
+        class="px-2.5 py-1.5 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[11px] font-extrabold text-[#060606] flex items-center gap-1.5 shrink-0 transition"
+      >
+        <span id="topCountryFlag" class="text-sm leading-none">🇮🇳</span>
+        <span>More</span>
+        <i class="fa-solid fa-chevron-right text-[9px] text-[#9A7214]"></i>
+      </button>
+    </header>
+
+    <!-- Scrollable Main Feed Body -->
+    <main id="liveScrollContainer" class="flex-1 overflow-y-auto no-scrollbar bg-[#FFFFFF] pb-6">
+
+      <!-- Spacious Upcoming Hosts Schedule Drawer / Panel Inside GLOBAL LIVE HOUSE Area -->
+      <section id="upcomingHostsPanel" class="hidden mx-3 mt-3 rounded-3xl bg-[#F8F7F4] border border-[#D4AF37]/70 p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-[#ECEAE4]">
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] text-[9px] font-extrabold uppercase tracking-wider">
+                GLOBAL LIVE HOUSE
+              </span>
+              <span class="text-[10px] font-mono-tabular font-bold text-[#9A7214]">SCHEDULE</span>
+            </div>
+            <h2 class="text-sm font-extrabold text-[#060606] display-tight mt-1">Upcoming Hosts</h2>
+            <p class="text-[10px] font-semibold text-[#5A5852]">Set reminders so you don’t miss scheduled live rooms</p>
+          </div>
+          <button
+            type="button"
+            onclick="selectLiveHouseView('stage')"
+            class="px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-extrabold text-[#060606] shrink-0 transition"
+          >
+            Back to Stage
+          </button>
+        </div>
+
+        <div id="upcomingHostsList" class="space-y-2.5 max-h-[340px] overflow-y-auto no-scrollbar pr-0.5"></div>
+      </section>
+
+      <!-- (2) Full 9:16 GLOBAL LIVE HOUSE Stage -->
+      <section id="globalLiveStageSection" class="p-3">
+        <div class="relative w-full aspect-[9/16] rounded-3xl overflow-hidden border border-[#ECEAE4] bg-[#0E0E12] flex flex-col justify-between p-3">
+          <img
+            id="stageVisualImg"
+            src="https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=900&q=80"
+            onerror="handleMediaFallback(this, fallbackStageImg)"
+            alt="GLOBAL LIVE HOUSE Stage"
+            class="absolute inset-0 w-full h-full object-cover opacity-90 transition-all duration-300"
+          />
+          <div class="absolute inset-0 bg-gradient-to-t from-[#0E0E12]/90 via-black/15 to-[#0E0E12]/45 pointer-events-none"></div>
+
+          <!-- Top Stage Strip: • LIVE badge + White VIEW HOST ID pill (no ID number inside) -->
+          <div class="relative z-10 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="px-2.5 py-1 rounded-full bg-[#0E0E12]/88 text-[#F6E27A] border border-[#D4AF37]/70 text-[10px] font-extrabold uppercase flex items-center gap-1.5 shrink-0">
+                <span class="w-1.5 h-1.5 rounded-full bg-[#F6E27A] live-pulse-dot"></span>
+                <span>LIVE</span>
+              </span>
+              <button
+                type="button"
+                onclick="openHostIdModal()"
+                class="px-3 py-1 rounded-full bg-[#FFFFFF] hover:bg-[#F8F7F4] text-[#060606] border border-[#D4AF37]/80 text-[10px] font-extrabold tracking-wide uppercase truncate shadow-sm transition"
+              >
+                VIEW HOST ID
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onclick="openRoomModal(stageData.id)"
+              class="px-2.5 py-1 rounded-full bg-[#0E0E12]/80 text-[#FFFDF7] border border-white/15 text-[10px] font-mono-tabular font-bold flex items-center gap-1 shrink-0"
+            >
+              <i class="fa-regular fa-eye text-[9px] text-[#F6E27A]"></i>
+              <span id="stageViewersText">48.6K</span>
+            </button>
+          </div>
+
+          <!-- Upper-Positioned Compact Host ID Popup (Round Photo + Name & ID Number + Follow Only) -->
+          <div id="hostIdBackdrop" onclick="closeHostIdModal()" class="hidden absolute inset-0 z-20 bg-black/25"></div>
+          <div id="hostIdModal" class="hidden absolute top-12 inset-x-2 z-30 bg-[#FFFFFF] text-[#060606] rounded-2xl border border-[#D4AF37]/80 px-3 py-2.5 shadow-xl">
+            <div class="flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-10 h-10 rounded-full avatar-gold-ring shrink-0">
+                  <img id="hostIdModalAvatar" onerror="handleMediaFallback(this, fallbackAvatarImg)" alt="Host" class="w-full h-full rounded-full object-cover bg-[#F8F7F4]" />
+                </div>
+                <div class="min-w-0">
+                  <p id="hostIdModalName" class="text-xs font-extrabold text-[#060606] display-tight truncate"></p>
+                  <p id="hostIdModalNumeric" class="text-[11px] font-mono-tabular font-bold text-[#5A5852] truncate mt-0.5"></p>
+                </div>
+              </div>
+              <button
+                type="button"
+                id="hostIdModalFollowBtn"
+                onclick="toggleHostIdPopupFollow()"
+                class="px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 transition"
+              >
+                Follow
+              </button>
+            </div>
+          </div>
+
+          <!-- Big Animated Emoji Burst Center/Overlay on Stage -->
+          <div id="stageBigEmojiBurstLayer" class="pointer-events-none absolute inset-x-0 bottom-28 flex flex-col items-center justify-end gap-1 z-20"></div>
+
+          <!-- Lower Stage Area: Host Strip + Dark Frosted Comments + Comment Box + ☰ Menu + 🎁 Gift Button -->
+          <div class="relative z-10 space-y-2.5">
+            <!-- Host Strip -->
+            <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-2xl bg-[#0E0E12]/72 backdrop-blur-md border border-white/10">
+              <button type="button" onclick="openRoomModal(stageData.id)" class="flex items-center gap-2 min-w-0 text-left">
+                <div class="w-7 h-7 rounded-full avatar-gold-ring shrink-0">
+                  <img
+                    id="stageHostAvatar"
+                    onerror="handleMediaFallback(this, fallbackAvatarImg)"
+                    alt="Host Avatar"
+                    class="w-full h-full rounded-full object-cover bg-[#0E0E12]"
+                  />
+                </div>
+                <div class="min-w-0">
+                  <p id="stageHostNameText" class="text-[11px] font-extrabold text-[#FFFDF7] truncate"></p>
+                  <p id="stageHostMetaText" class="text-[9px] font-semibold text-[#F6E27A]/90 truncate"></p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                id="stageFollowToggle"
+                onclick="toggleStageFollow()"
+                class="px-2.5 py-1 rounded-xl text-[10px] font-extrabold shrink-0 transition"
+              >
+                Follow
+              </button>
+            </div>
+
+            <!-- Dark Frosted Comment Overlays (No White Background) -->
+            <div id="stageCommentsOverlay" class="flex flex-col gap-1.5 max-h-24 overflow-y-auto no-scrollbar"></div>
+
+            <!-- (3) Three-Lines (☰) Emoji Menu Popover (Small Emojis + Big Animated Emojis) -->
+            <div id="emojiMenuPopover" class="hidden rounded-2xl bg-[#FFFFFF] text-[#060606] border border-[#D4AF37]/80 p-2.5 space-y-2 shadow-2xl">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-1 p-0.5 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4]">
+                  <button
+                    type="button"
+                    id="emojiTabSmallBtn"
+                    onclick="switchEmojiTab('small')"
+                    class="px-2.5 py-1 rounded-lg bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold transition"
+                  >
+                    Small Emojis
+                  </button>
+                  <button
+                    type="button"
+                    id="emojiTabBigBtn"
+                    onclick="switchEmojiTab('big')"
+                    class="px-2.5 py-1 rounded-lg text-[#060606] text-[10px] font-extrabold transition"
+                  >
+                    Big Animated
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onclick="closeEmojiMenu()"
+                  aria-label="Close Emoji Menu"
+                  class="w-6 h-6 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center text-[10px]"
+                >
+                  <i class="fa-solid fa-xmark"></i>
+                </button>
+              </div>
+
+              <!-- Small Emojis All Categories -->
+              <div id="smallEmojiPanel" class="max-h-36 overflow-y-auto no-scrollbar space-y-2"></div>
+
+              <!-- Big Animated Emojis Panel -->
+              <div id="bigEmojiPanel" class="hidden max-h-36 overflow-y-auto no-scrollbar">
+                <div id="bigEmojiGrid" class="grid grid-cols-4 gap-1.5"></div>
+              </div>
+            </div>
+
+            <!-- (4) White-Background Gift Drawer (Golden Shine Marquee + EXP 30% + Categories) -->
+            <div id="stageGiftPopover" class="hidden rounded-2xl bg-[#FFFFFF] text-[#060606] border border-[#D4AF37] p-2.5 space-y-2 shadow-2xl">
+              <!-- Golden Shine Marquee Bar -->
+              <div class="rounded-xl bg-[#060606] border border-[#D4AF37] overflow-hidden py-1.5 px-2">
+                <div class="golden-marquee-track text-[10px] font-extrabold">
+                  <span class="golden-shine-text pr-8">U NEED 50K EXP TO LEVEL UPGRADE • EXP 30% BOOST ACTIVE •</span>
+                  <span class="golden-shine-text pr-8">U NEED 50K EXP TO LEVEL UPGRADE • EXP 30% BOOST ACTIVE •</span>
+                </div>
+              </div>
+
+              <!-- EXP 30% Status & 50k Level Progress Bar -->
+              <div class="rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] px-2.5 py-1.5 space-y-1">
+                <div class="flex items-center justify-between gap-2 text-[10px]">
+                  <span class="px-2 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] font-extrabold tracking-wide">
+                    EXP 30%
+                  </span>
+                  <span id="giftExpCounterText" class="font-mono-tabular font-bold text-[#060606]">
+                    35,000 / 50,000 EXP
+                  </span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-[#ECEAE4] overflow-hidden">
+                  <div id="giftExpProgressBar" class="h-full rounded-full bg-gradient-to-r from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] transition-all duration-300" style="width: 70%;"></div>
+                </div>
+              </div>
+
+              <!-- Gift Category Tabs -->
+              <div id="giftCategoryTabs" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5"></div>
+
+              <!-- Gift Items Grid -->
+              <div id="stageGiftPopoverGrid" class="grid grid-cols-3 gap-1.5 max-h-36 overflow-y-auto no-scrollbar"></div>
+
+              <div class="flex items-center justify-between gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onclick="toggleGiftCurrencyMode()"
+                  aria-label="Toggle Beans and Diamonds"
+                  class="px-2.5 py-1 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#D4AF37]/80 flex items-center gap-1.5 text-[10px] font-mono-tabular font-bold text-[#060606] transition"
+                >
+                  <span id="giftCurrencyIcon">🫘</span>
+                  <span id="giftCurrencyLabel" class="font-extrabold uppercase text-[#9A7214]">Beans</span>
+                  <span id="popoverCurrencyVal" class="text-[#060606] font-extrabold">2,400</span>
+                  <i class="fa-solid fa-repeat text-[9px] text-[#9A7214] ml-0.5"></i>
+                </button>
+                <button
+                  type="button"
+                  onclick="sendStagePopoverGift()"
+                  class="px-4 py-1.5 rounded-xl bg-[#060606] hover:bg-[#1B1B1B] text-[#F6E27A] border border-[#D4AF37]/70 text-[11px] font-extrabold transition"
+                >
+                  Send Gift · EXP 30%
+                </button>
+              </div>
+            </div>
+
+            <!-- Bottom Comment Input + Three-Lines (☰) Menu Button + 🎁 Gift Button -->
+            <div class="relative flex items-center gap-1.5">
+              <!-- Rising hearts & gold sparkles layer right above 🎁 -->
+              <div id="stageRisingParticles" class="pointer-events-none absolute right-1 bottom-10 w-12 h-28 overflow-visible z-20"></div>
+
+              <form onsubmit="submitStageMessage(event)" class="flex-1 flex items-center gap-1.5 rounded-full bg-[#0E0E12]/78 backdrop-blur-md border border-[#F6E27A]/35 px-3 py-1.5 min-w-0">
+                <input
+                  id="stageMessageInput"
+                  type="text"
+                  placeholder="Say something live..."
+                  class="flex-1 bg-transparent text-xs font-medium text-[#FFFDF7] placeholder-[#FFFDF7]/60 focus:outline-none min-w-0"
+                />
+                <button
+                  type="submit"
+                  aria-label="Send comment"
+                  class="w-7 h-7 rounded-full bg-[#F6E27A] text-[#060606] flex items-center justify-center shrink-0 transition"
+                >
+                  <i class="fa-solid fa-paper-plane text-[10px]"></i>
+                </button>
+              </form>
+
+              <!-- Three-Lines (☰) Emoji Menu Trigger -->
+              <button
+                type="button"
+                onclick="toggleEmojiMenu()"
+                aria-label="Open Emoji Menu"
+                class="w-9 h-9 rounded-full bg-[#0E0E12]/85 hover:bg-[#17171F] border border-[#F6E27A]/55 text-[#F6E27A] flex items-center justify-center shrink-0 transition"
+              >
+                <i class="fa-solid fa-bars text-xs"></i>
+              </button>
+
+              <!-- Gift Box Trigger -->
+              <button
+                type="button"
+                onclick="toggleGiftPopover()"
+                aria-label="Open Gift Box"
+                class="relative w-10 h-10 rounded-full bg-[#FFFFFF] hover:bg-[#F8F7F4] border border-[#D4AF37] text-lg flex items-center justify-center shrink-0 shadow-lg transition"
+              >
+                <span>🎁</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- (5) Single MEEi Global Gala & Country Clash Event Card Below Stage -->
+      <section class="px-3 pb-3">
+        <button
+          type="button"
+          onclick="openEventModal()"
+          class="w-full rounded-3xl bg-[#F8F7F4] hover:bg-[#F3F1EC] border border-[#ECEAE4] p-3.5 flex items-center justify-between gap-3 text-left transition"
+        >
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-11 h-11 rounded-2xl bg-[#060606] text-[#F6E27A] border border-[#D4AF37]/70 flex items-center justify-center shrink-0">
+              <i class="fa-solid fa-trophy text-base"></i>
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#D4AF37]/60 text-[9px] font-extrabold text-[#9A7214] uppercase">
+                  LIVE EVENT
+                </span>
+                <span class="text-[10px] font-mono-tabular font-bold text-[#5A5852]">20:00 UTC</span>
+              </div>
+              <p class="text-xs font-extrabold text-[#060606] display-tight truncate mt-0.5">
+                MEEi Global Gala &amp; Country Clash
+              </p>
+              <p id="eventCardRsvpStatus" class="text-[10px] font-semibold text-[#5A5852] truncate mt-0.5">
+                Tap for details &amp; RSVP
+              </p>
+            </div>
+          </div>
+
+          <span class="w-8 h-8 rounded-full bg-[#FFFFFF] border border-[#ECEAE4] flex items-center justify-center text-[#060606] shrink-0">
+            <i class="fa-solid fa-chevron-right text-xs"></i>
+          </span>
+        </button>
+      </section>
+
+      <!-- Display Lives Section Filtering Live Hosts by Selected Country (Default: India) -->
+      <section class="px-3 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <h2 id="displayLivesHeading" class="text-sm font-extrabold text-[#060606] display-tight truncate">
+              Display Lives · 🇮🇳 India
+            </h2>
+            <p id="displayLivesSubtext" class="text-[10px] font-semibold text-[#5A5852] truncate">
+              Showing live hosts in India
+            </p>
+          </div>
+
+          <div class="flex items-center gap-1 p-1 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] shrink-0">
+            <button
+              type="button"
+              id="toggleMyCountryBtn"
+              onclick="setDisplayScope('country')"
+              class="px-2.5 py-1 rounded-lg bg-[#060606] text-[#FFFFFF] text-[10px] font-extrabold transition"
+            >
+              My Country
+            </button>
+            <button
+              type="button"
+              id="toggleAllRegionsBtn"
+              onclick="setDisplayScope('all')"
+              class="px-2.5 py-1 rounded-lg text-[#060606] text-[10px] font-extrabold transition"
+            >
+              All Regions
+            </button>
+          </div>
+        </div>
+
+        <div id="displayLivesGrid" class="grid grid-cols-2 gap-2.5"></div>
+      </section>
+
+    </main>
+
+    <!-- =====================================================================
+         EVENT DETAILS & RSVP MODAL ('MEEi Global Gala & Country Clash')
+         ===================================================================== -->
+    <div id="eventModalBackdrop" onclick="closeEventModal()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="eventModal" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#ECEAE4] p-4 space-y-3 shadow-2xl">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <span class="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/70 text-[10px] font-extrabold text-[#9A7214]">
+            FEATURED SHOWCASE
+          </span>
+          <h3 class="text-base font-extrabold text-[#060606] display-tight mt-1">
+            MEEi Global Gala &amp; Country Clash
+          </h3>
+        </div>
+        <button type="button" onclick="closeEventModal()" aria-label="Close Event Modal" class="w-8 h-8 rounded-full bg-[#F8F7F4] flex items-center justify-center text-[#060606]">
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div class="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-[#5A5852]">Schedule</span>
+          <span class="font-mono-tabular font-extrabold text-[#060606]">Tonight · 20:00 UTC</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-[#5A5852]">Selected Country</span>
+          <span id="eventModalCountry" class="font-extrabold text-[#9A7214]">🇮🇳 India</span>
+        </div>
+        <div class="flex items-center justify-between">
+          <span class="font-semibold text-[#5A5852]">Confirmed RSVPs</span>
+          <span id="eventModalRsvpCount" class="font-mono-tabular font-extrabold text-[#060606]">14,820</span>
+        </div>
+        <p class="text-[11px] font-medium text-[#5A5852] pt-1 border-t border-[#ECEAE4]">
+          Watch country creators battle live in GLOBAL LIVE HOUSE, send Bean gifts with EXP 30%, and lock in your RSVP spot.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button type="button" onclick="closeEventModal()" class="py-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] text-xs font-extrabold text-[#060606]">
+          Close
+        </button>
+        <button type="button" id="eventModalRsvpBtn" onclick="toggleEventRsvpState()" class="py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold transition"></button>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         STEP 1 ('More >'): COUNTRIES & REGIONS HUB + 'MORE >' BUTTON
+         ===================================================================== -->
+    <div id="countriesHubView" class="hidden fixed sm:absolute inset-0 z-50 bg-[#FFFFFF] text-[#060606] flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-[#ECEAE4] bg-[#FFFFFF] flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onclick="closeCountriesHub()"
+          aria-label="Back to Live"
+          class="w-8 h-8 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex items-center justify-center text-[#060606] shrink-0"
+        >
+          <i class="fa-solid fa-chevron-left text-xs"></i>
+        </button>
+
+        <div class="flex items-center gap-1.5 min-w-0">
+          <h1 class="text-sm font-extrabold text-[#060606] display-tight truncate">Countries &amp; regions</h1>
+          <span class="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[10px] font-extrabold text-[#9A7214] shrink-0">
+            <span id="hubActiveFlag">🇮🇳</span> <span id="hubActiveName">India</span>
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onclick="openCountriesDirectory(true)"
+          aria-label="Search Countries"
+          class="w-8 h-8 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex items-center justify-center text-[#060606] shrink-0"
+        >
+          <i class="fa-solid fa-magnifying-glass text-xs"></i>
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto no-scrollbar pb-6 p-3.5 space-y-4 bg-[#FFFFFF]">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-extrabold text-[#060606] display-tight">Popular Countries &amp; Regions</h2>
+          <button
+            type="button"
+            onclick="openCountriesDirectory(false)"
+            class="px-2.5 py-1 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[11px] font-extrabold text-[#060606] flex items-center gap-1 transition"
+          >
+            <span>MORE</span>
+            <i class="fa-solid fa-chevron-right text-[9px] text-[#9A7214]"></i>
+          </button>
+        </div>
+
+        <div id="hubCountryCardsGrid" class="grid grid-cols-4 gap-2.5"></div>
+
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold text-[#060606] display-tight">Live Hosts by Region</h3>
+            <button type="button" onclick="openCountriesDirectory(false)" class="text-[11px] font-bold text-[#9A7214] hover:underline">
+              All Countries &gt;
+            </button>
+          </div>
+          <div id="hubPreviewHostsGrid" class="grid grid-cols-3 gap-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         STEP 2 ('MORE >'): FULL COUNTRIES & REGIONS DIRECTORY (WATCH HISTORY + 3-COL ASIA)
+         ===================================================================== -->
+    <div id="countriesDirectoryView" class="hidden fixed sm:absolute inset-0 z-50 bg-[#FFFFFF] text-[#060606] flex flex-col overflow-hidden">
+      <div class="px-3.5 py-2.5 border-b border-[#ECEAE4] bg-[#FFFFFF] flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onclick="closeCountriesDirectory()"
+          aria-label="Back to Countries Hub"
+          class="w-8 h-8 rounded-full hover:bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-center text-[#060606] shrink-0"
+        >
+          <i class="fa-solid fa-chevron-left text-xs"></i>
+        </button>
+
+        <h1 class="text-sm font-extrabold text-[#060606] display-tight truncate">Countries &amp; regions</h1>
+
+        <button
+          type="button"
+          onclick="document.getElementById('dirCountrySearchInput')?.focus()"
+          aria-label="Search Country"
+          class="w-8 h-8 rounded-full hover:bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-center text-[#060606] shrink-0"
+        >
+          <i class="fa-solid fa-magnifying-glass text-xs"></i>
+        </button>
+      </div>
+
+      <div class="px-3.5 py-2.5 bg-[#F8F7F4] border-b border-[#ECEAE4]">
+        <div class="flex items-center gap-2 rounded-2xl bg-[#FFFFFF] border border-[#ECEAE4] focus-within:border-[#D4AF37] px-3 py-1.5">
+          <i class="fa-solid fa-magnifying-glass text-xs text-[#5A5852]"></i>
+          <input
+            id="dirCountrySearchInput"
+            type="text"
+            oninput="renderCountriesDirectory()"
+            placeholder="Search country..."
+            class="flex-1 bg-transparent text-xs font-bold text-[#060606] placeholder-[#5A5852] focus:outline-none min-w-0"
+          />
+          <button type="button" onclick="clearDirectorySearch()" aria-label="Clear Country Search" class="text-xs text-[#5A5852]">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto no-scrollbar pb-6 p-3.5 space-y-5 bg-[#FFFFFF]">
+        <!-- Watch History Pills -->
+        <section class="space-y-2.5">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-clock-rotate-left text-xs text-[#060606]"></i>
+            <h2 class="text-xs font-extrabold text-[#060606] display-tight">Watch History</h2>
+          </div>
+          <div id="dirWatchHistoryGrid" class="grid grid-cols-3 gap-2"></div>
+        </section>
+
+        <!-- 3-Column Asia Country Grid -->
+        <section class="space-y-2.5">
+          <div class="flex items-center gap-2">
+            <i class="fa-solid fa-torii-gate text-xs text-[#060606]"></i>
+            <h2 class="text-xs font-extrabold text-[#060606] display-tight">Asia</h2>
+          </div>
+          <div id="dirAsiaGrid" class="grid grid-cols-3 gap-2"></div>
+        </section>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         LIVE ROOM MODAL (Dark Frosted Comments + Chat + Rising Hearts + Bean Gifts)
+         ===================================================================== -->
+    <div id="liveRoomModal" class="hidden fixed sm:absolute inset-0 z-50 bg-[#FFFFFF] text-[#060606] flex flex-col justify-between p-4">
+      <div class="flex items-center justify-between gap-2 border-b border-[#ECEAE4] pb-2.5">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-9 h-9 rounded-full avatar-gold-ring shrink-0">
+            <img id="roomModalAvatar" onerror="handleMediaFallback(this, fallbackAvatarImg)" alt="Host" class="w-full h-full rounded-full object-cover bg-[#F8F7F4]" />
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <p id="roomModalHostName" class="text-xs font-extrabold text-[#060606] display-tight truncate"></p>
+              <span id="roomModalCountryBadge" class="px-1.5 py-0.5 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[9px] font-extrabold text-[#060606] shrink-0"></span>
+            </div>
+            <p class="text-[10px] font-mono-tabular font-bold text-[#9A7214] truncate">
+              ID <span id="roomModalHostId"></span> · <span id="roomModalViewers"></span> viewers · <span id="roomModalBeans"></span> beans
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            id="roomModalFollowBtn"
+            onclick="toggleActiveRoomFollow()"
+            class="px-2.5 py-1 rounded-xl text-[10px] font-extrabold transition"
+          ></button>
+          <button type="button" onclick="closeRoomModal()" aria-label="Close Room" class="w-8 h-8 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] flex items-center justify-center text-[#060606]">
+            <i class="fa-solid fa-xmark text-xs"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Dark Stage With Frosted Comments & Rising Hearts -->
+      <div class="relative my-auto w-full aspect-[9/16] max-h-[450px] rounded-3xl overflow-hidden border border-[#ECEAE4] bg-[#0E0E12] flex flex-col justify-between p-3">
+        <img id="roomModalStageImg" onerror="handleMediaFallback(this, fallbackStageImg)" alt="Live room" class="absolute inset-0 w-full h-full object-cover opacity-85" />
+        <div class="absolute inset-0 bg-gradient-to-t from-[#0E0E12]/88 via-transparent to-[#0E0E12]/35 pointer-events-none"></div>
+
+        <div class="relative z-10 flex items-center justify-between">
+          <span class="px-2.5 py-0.5 rounded-full bg-[#0E0E12]/85 text-[#F6E27A] border border-[#D4AF37]/60 text-[9px] font-extrabold uppercase flex items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#F6E27A] live-pulse-dot"></span>
+            <span>LIVE</span>
+          </span>
+          <span id="roomModalTopic" class="px-2.5 py-0.5 rounded-full bg-[#0E0E12]/80 text-[#FFFDF7] border border-[#F6E27A]/30 text-[9px] font-extrabold truncate max-w-[65%]"></span>
+        </div>
+
+        <div id="roomModalHeartsLayer" class="pointer-events-none absolute inset-0 overflow-hidden z-20"></div>
+
+        <div id="roomModalGiftToast" class="hidden relative z-20 self-center px-3 py-1 rounded-full bg-[#0E0E12] text-[#F6E27A] border border-[#D4AF37] text-[11px] font-extrabold"></div>
+
+        <!-- Dark Frosted Comments List -->
+        <div id="roomModalCommentsList" class="relative z-10 max-h-28 overflow-y-auto no-scrollbar space-y-1.5"></div>
+      </div>
+
+      <!-- Bean Gifts + Chat Input -->
+      <div class="space-y-2 pt-1">
+        <div class="grid grid-cols-4 gap-1.5">
+          <button type="button" onclick="sendRoomBeanGift('Rose', 10, '🌹')" class="py-1.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-extrabold text-[#060606]">🌹 10</button>
+          <button type="button" onclick="sendRoomBeanGift('Heart', 50, '💛')" class="py-1.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-extrabold text-[#060606]">💛 50</button>
+          <button type="button" onclick="sendRoomBeanGift('Crown', 200, '👑')" class="py-1.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[10px] font-extrabold text-[#060606]">👑 200</button>
+          <button type="button" onclick="sendRoomBeanGift('Star', 500, '✨')" class="py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold">✨ 500</button>
+        </div>
+
+        <form onsubmit="sendRoomModalChat(event)" class="flex items-center gap-2">
+          <input
+            id="roomModalChatInput"
+            type="text"
+            placeholder="Write a comment..."
+            class="flex-1 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] px-3.5 py-2 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none focus:border-[#D4AF37] min-w-0"
+          />
+          <button type="button" onclick="spawnRoomHeart('💛')" aria-label="Send Heart" class="w-9 h-9 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[#B88B1E] flex items-center justify-center shrink-0">
+            <i class="fa-solid fa-heart text-xs"></i>
+          </button>
+          <button type="submit" class="px-4 py-2 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold shrink-0">
+            Send
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- =====================================================================
+         UPCOMING HOST MAIN PROFILE MODAL (White/Gold Editorial Sheet)
+         ===================================================================== -->
+    <div id="upcomingProfileBackdrop" onclick="closeUpcomingHostProfile()" class="hidden fixed sm:absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"></div>
+    <div id="upcomingProfileModal" class="hidden fixed sm:absolute inset-x-0 bottom-0 z-50 bg-[#FFFFFF] text-[#060606] rounded-t-3xl border-t border-[#D4AF37]/80 p-4 space-y-3.5 shadow-2xl">
+      <div class="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto"></div>
+
+      <div class="flex items-start justify-between gap-2.5">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-14 h-14 rounded-full avatar-gold-ring shrink-0">
+            <img
+              id="upcomingProfileAvatar"
+              onerror="handleMediaFallback(this, fallbackAvatarImg)"
+              alt="Upcoming Host"
+              class="w-full h-full rounded-full object-cover bg-[#F8F7F4]"
+            />
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-1.5">
+              <span class="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/70 text-[9px] font-extrabold text-[#9A7214] uppercase">
+                UPCOMING HOST
+              </span>
+              <span id="upcomingProfileRegionBadge" class="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#ECEAE4] text-[9px] font-extrabold text-[#060606] truncate"></span>
+            </div>
+            <h3 id="upcomingProfileName" class="text-base font-extrabold text-[#060606] display-tight truncate mt-1"></h3>
+            <p id="upcomingProfileIdText" class="text-[11px] font-mono-tabular font-bold text-[#5A5852] truncate"></p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onclick="closeUpcomingHostProfile()"
+          aria-label="Close Host Profile"
+          class="w-8 h-8 rounded-full bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex items-center justify-center text-[#060606] shrink-0"
+        >
+          <i class="fa-solid fa-xmark text-xs"></i>
+        </button>
+      </div>
+
+      <div class="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-3 space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-semibold text-[#5A5852]">Schedule Slot</span>
+          <span id="upcomingProfileSchedule" class="font-mono-tabular font-extrabold text-[#9A7214] text-right"></span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-semibold text-[#5A5852]">Show Topic</span>
+          <span id="upcomingProfileTopic" class="font-extrabold text-[#060606] text-right truncate"></span>
+        </div>
+        <div class="pt-1.5 border-t border-[#ECEAE4] space-y-1">
+          <p class="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214]">Bio &amp; Highlights</p>
+          <p id="upcomingProfileBio" class="text-[11px] font-medium text-[#5A5852] leading-relaxed"></p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          id="upcomingProfileRemindBtn"
+          onclick="toggleUpcomingProfileRemind()"
+          class="py-2.5 rounded-2xl text-xs font-extrabold transition"
+        ></button>
+        <button
+          type="button"
+          id="upcomingProfileFollowBtn"
+          onclick="toggleUpcomingProfileFollow()"
+          class="py-2.5 rounded-2xl text-xs font-extrabold transition"
+        ></button>
+      </div>
+    </div>
+
+    <!-- Toast Banner -->
+    <div
+      id="liveToast"
+      class="pointer-events-none opacity-0 translate-y-2 transition-all duration-200 fixed sm:absolute bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#060606] text-[#FFFFFF] text-xs font-bold shadow-xl border border-[#D4AF37]/70 whitespace-nowrap"
+    >
+      <span id="liveToastMsg"></span>
+    </div>
+
+  </div>
+
+  <script>
+    /* =========================================================================
+       STATE & DATA (Defaults to India)
+       ========================================================================= */
+    let selectedCountry = 'India';
+    let displayScope = 'country'; // 'country' | 'all'
+    let stageAltMode = false;
+    let activeRoomId = null;
+    let activeGiftCategory = 'Popular';
+    let selectedGiftId = 'pop-rose';
+    let beansWallet = 2400;
+    let diamondsWallet = 480;
+    let giftCurrencyMode = 'beans'; // 'beans' | 'diamonds'
+    let currentExp = 35000;
+    const targetLevelExp = 50000;
+    let hasRsvp = false;
+    let rsvpCounter = 14820;
+    let hostIdPopupTargetId = null;
+    let activeEmojiTab = 'small';
+    let activeLiveHouseView = 'stage'; // 'stage' | 'upcoming'
+    let activeUpcomingProfileId = null;
+
+    const fallbackStageImg = 'https://placehold.co/720x1280/0E0E12/F6E27A?text=GLOBAL+LIVE+HOUSE';
+    const fallbackAvatarImg = 'https://placehold.co/160x160/0E0E12/F6E27A?text=MEEi';
+
+    const upcomingHostsSchedule = [
+      {
+        id: 'up-1',
+        hostId: '610402',
+        hostName: 'Kavya Menon',
+        country: 'India',
+        flag: '🇮🇳',
+        topic: 'Midnight Ragas & Live Chat',
+        startIn: 'Starts in 18m',
+        slotTime: '07:30 IST',
+        bio: 'Classical-meets-lofi vocal sessions, live shoutouts, and acoustic request rounds for global viewers.',
+        reminded: false,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80'
+      },
+      {
+        id: 'up-2',
+        hostId: '610889',
+        hostName: 'Mateo Cruz',
+        country: 'Philippines',
+        flag: '🇵🇭',
+        topic: 'Acoustic Duets & Requests',
+        startIn: 'Starts in 45m',
+        slotTime: '08:00 IST',
+        bio: 'Guitar harmonies, crowd duets, and late-evening acoustic storytelling straight from Manila.',
+        reminded: true,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80'
+      },
+      {
+        id: 'up-3',
+        hostId: '611205',
+        hostName: 'Elena Vance',
+        country: 'USA',
+        flag: '🇺🇸',
+        topic: 'Creator Lounge & Q&A',
+        startIn: 'Starts in 1h 15m',
+        slotTime: '08:30 IST',
+        bio: 'Interactive stage Q&A, live guest drops, and high-energy community spotlights.',
+        reminded: false,
+        following: true,
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80'
+      },
+      {
+        id: 'up-4',
+        hostId: '611734',
+        hostName: 'Tariq Siddiqui',
+        country: 'Pakistan',
+        flag: '🇵🇰',
+        topic: 'Live Jam & Story Hour',
+        startIn: 'Starts in 2h',
+        slotTime: '09:15 IST',
+        bio: 'Soulful live percussion jams, poetry snippets, and real-time chat banter.',
+        reminded: false,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=240&q=80'
+      }
+    ];
+
+    function handleMediaFallback(el, url) {
+      if (!el || el.dataset.fallbackDone) return;
+      el.dataset.fallbackDone = '1';
+      el.src = url;
+    }
+
+    /* Small Emojis Grouped by Category */
+    const smallEmojiGroups = [
+      {
+        label: 'Smileys',
+        emojis: ['😀', '😂', '🥰', '😍', '🤩', '😎', '🥳', '🤗', '😇', '😜', '🥺', '🫡', '😏', '🤭', '🙌', '👏']
+      },
+      {
+        label: 'Hearts & Love',
+        emojis: ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '💖', '💘', '💝', '💕', '💞', '💓', '💗', '❤️‍🔥']
+      },
+      {
+        label: 'Gestures',
+        emojis: ['👍', '👎', '👌', '✌️', '🤞', '🤟', '🤘', '🤙', '🙏', '💪', '🫶', '🤝', '👋', '✨', '🔥', '💯']
+      },
+      {
+        label: 'Party & Vibes',
+        emojis: ['🎉', '🎊', '🎈', '🥂', '🍾', '🎶', '🎵', '🎤', '🎧', '🌟', '⭐', '💫', '👑', '💎', '🏆', '🚀']
+      },
+      {
+        label: 'Food & Nature',
+        emojis: ['☕', '🍵', '🍕', '🍔', '🍰', '🍓', '🥭', '🌸', '🌺', '🌹', '🌻', '🌈', '☀️', '🌙', '🦋', '🐶']
+      }
+    ];
+
+    /* Big Animated Emojis */
+    const bigAnimatedEmojis = [
+      { id: 'big-fire', emoji: '🔥', label: 'Blaze', anim: 'anim-emoji-bounce' },
+      { id: 'big-heart', emoji: '❤️‍🔥', label: 'Passion', anim: 'anim-emoji-pulse' },
+      { id: 'big-party', emoji: '🎉', label: 'Celebration', anim: 'anim-emoji-bounce' },
+      { id: 'big-crown', emoji: '👑', label: 'Royal', anim: 'anim-emoji-pulse' },
+      { id: 'big-star', emoji: '🌟', label: 'Starlight', anim: 'anim-emoji-spin' },
+      { id: 'big-rocket', emoji: '🚀', label: 'Launch', anim: 'anim-emoji-bounce' },
+      { id: 'big-love', emoji: '💛', label: 'Gold Love', anim: 'anim-emoji-pulse' },
+      { id: 'big-spark', emoji: '✨', label: 'Shine', anim: 'anim-emoji-spin' }
+    ];
+
+    /* Gift Categories & Gifts (with EXP 30% boost) */
+    const giftCategories = ['Popular', 'Luxury', 'VIP', 'Festive', 'Boost'];
+
+    const giftCatalog = {
+      Popular: [
+        { id: 'pop-rose', name: 'Rose', icon: '🌹', cost: 10 },
+        { id: 'pop-heart', name: 'Gold Heart', icon: '💛', cost: 50 },
+        { id: 'pop-mic', name: 'Live Mic', icon: '🎤', cost: 120 },
+        { id: 'pop-star', name: 'Star Burst', icon: '🌟', cost: 200 },
+        { id: 'pop-kiss', name: 'Love Kiss', icon: '💋', cost: 80 },
+        { id: 'pop-clap', name: 'Encore', icon: '👏', cost: 30 }
+      ],
+      Luxury: [
+        { id: 'lux-crown', name: 'Royal Crown', icon: '👑', cost: 500 },
+        { id: 'lux-gem', name: 'Diamond', icon: '💎', cost: 800 },
+        { id: 'lux-car', name: 'Sports Coupe', icon: '🏎️', cost: 1200 },
+        { id: 'lux-yacht', name: 'Grand Yacht', icon: '🛥️', cost: 1500 },
+        { id: 'lux-ring', name: 'Solitaire', icon: '💍', cost: 650 },
+        { id: 'lux-champ', name: 'Champagne', icon: '🍾', cost: 350 }
+      ],
+      VIP: [
+        { id: 'vip-throne', name: 'Golden Throne', icon: '🪑', cost: 900 },
+        { id: 'vip-dragon', name: 'Sky Dragon', icon: '🐉', cost: 1600 },
+        { id: 'vip-phoenix', name: 'Phoenix', icon: '🦅', cost: 1100 },
+        { id: 'vip-castle', name: 'Royal Palace', icon: '🏰', cost: 2000 },
+        { id: 'vip-scepter', name: 'Scepter', icon: '🪄', cost: 700 },
+        { id: 'vip-medal', name: 'VIP Crest', icon: '🏅', cost: 450 }
+      ],
+      Festive: [
+        { id: 'fest-firework', name: 'Fireworks', icon: '🎆', cost: 150 },
+        { id: 'fest-party', name: 'Gala Popper', icon: '🎉', cost: 100 },
+        { id: 'fest-lantern', name: 'Sky Lantern', icon: '🏮', cost: 220 },
+        { id: 'fest-cake', name: 'Celebration', icon: '🎂', cost: 180 },
+        { id: 'fest-diya', name: 'Golden Lamp', icon: '🪔', cost: 250 },
+        { id: 'fest-confetti', name: 'Confetti', icon: '🎊', cost: 90 }
+      ],
+      Boost: [
+        { id: 'bst-rocket', name: 'EXP Rocket', icon: '🚀', cost: 400 },
+        { id: 'bst-bolt', name: 'Surge 30%', icon: '⚡', cost: 260 },
+        { id: 'bst-comet', name: 'Comet Rush', icon: '☄️', cost: 600 },
+        { id: 'bst-orb', name: 'Aura Orb', icon: '🔮', cost: 320 },
+        { id: 'bst-trophy', name: 'Clash Cup', icon: '🏆', cost: 750 },
+        { id: 'bst-spark', name: 'Shine Nova', icon: '✨', cost: 140 }
+      ]
+    };
+
+    const popularCountryCards = [
+      { name: 'USA', flag: '🇺🇸' },
+      { name: 'Colombia', flag: '🇨🇴' },
+      { name: 'Philippines', flag: '🇵🇭' },
+      { name: 'India', flag: '🇮🇳' },
+      { name: 'Pakistan', flag: '🇵🇰' },
+      { name: 'Nepal', flag: '🇳🇵' },
+      { name: 'Brazil', flag: '🇧🇷' },
+      { name: 'Bangladesh', flag: '🇧🇩' }
+    ];
+
+    let watchHistoryPills = [
+      { name: 'Philippines', flag: '🇵🇭', hot: true },
+      { name: 'Russia', flag: '🇷🇺', hot: true },
+      { name: 'USA', flag: '🇺🇸', hot: true },
+      { name: 'Colombia', flag: '🇨🇴', hot: false },
+      { name: 'Pakistan', flag: '🇵🇰', hot: true },
+      { name: 'UK', flag: '🇬🇧', hot: true }
+    ];
+
+    const asiaCountriesGrid = [
+      { name: 'Philippines', flag: '🇵🇭', hot: true },
+      { name: 'Vietnam', flag: '🇻🇳', hot: true },
+      { name: 'Pakistan', flag: '🇵🇰', hot: true },
+      { name: 'Myanmar', flag: '🇲🇲', hot: false },
+      { name: 'Turkey', flag: '🇹🇷', hot: false },
+      { name: 'Saudi Arabia', flag: '🇸🇦', hot: false },
+      { name: 'Indonesia', flag: '🇮🇩', hot: false },
+      { name: 'Iraq', flag: '🇮🇶', hot: false },
+      { name: 'Uzbekistan', flag: '🇺🇿', hot: false },
+      { name: 'Thailand', flag: '🇹🇭', hot: false },
+      { name: 'Hongkong', flag: '🇭🇰', hot: false },
+      { name: 'Malaysia', flag: '🇲🇾', hot: false },
+      { name: 'Bangladesh', flag: '🇧🇩', hot: false },
+      { name: 'Cambodia', flag: '🇰🇭', hot: false },
+      { name: 'Taiwan', flag: '🇹🇼', hot: false },
+      { name: 'Korea', flag: '🇰🇷', hot: false },
+      { name: 'UAE', flag: '🇦🇪', hot: false },
+      { name: 'Japan', flag: '🇯🇵', hot: false },
+      { name: 'Kuwait', flag: '🇰🇼', hot: false },
+      { name: 'India', flag: '🇮🇳', hot: false },
+      { name: 'Lebanon', flag: '🇱🇧', hot: false },
+      { name: 'Laos', flag: '🇱🇦', hot: false },
+      { name: 'Kazakstan', flag: '🇰🇿', hot: false },
+      { name: 'Yemen', flag: '🇾🇪', hot: false },
+      { name: 'Jordan', flag: '🇯🇴', hot: false },
+      { name: 'Oman', flag: '🇴🇲', hot: false },
+      { name: 'Tajikistan', flag: '🇹🇯', hot: false },
+      { name: 'Qatar', flag: '🇶🇦', hot: false },
+      { name: 'Singapore', flag: '🇸🇬', hot: false },
+      { name: 'Kyrgyzstan', flag: '🇰🇬', hot: false },
+      { name: 'Nepal', flag: '🇳🇵', hot: false },
+      { name: 'Other', flag: '🌍', hot: false },
+      { name: 'Afghanistan', flag: '🇦🇫', hot: false },
+      { name: 'Azerbaijan', flag: '🇦🇿', hot: false },
+      { name: 'Palestine', flag: '🇵🇸', hot: false },
+      { name: 'Bahrain', flag: '🇧🇭', hot: false },
+      { name: 'Georgia', flag: '🇬🇪', hot: false },
+      { name: 'Israel', flag: '🇮🇱', hot: false },
+      { name: 'Macao', flag: '🇲🇴', hot: false }
+    ];
+
+    const stageData = {
+      id: 'stage-global-live-house',
+      hostId: '104829',
+      hostName: 'Aarohi Sharma',
+      country: 'Global',
+      flag: '🌐',
+      topic: 'GLOBAL LIVE HOUSE',
+      viewers: 48600,
+      beans: 192400,
+      following: false,
+      avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=240&q=80',
+      stageImg: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=900&q=80',
+      altStageImg: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=900&q=80',
+      comments: [
+        { user: 'Rohan', text: 'GLOBAL LIVE HOUSE vibe is unreal!' },
+        { user: 'Meera', text: 'Sending love from India ✨' }
+      ]
+    };
+
+    const countryHosts = [
+      {
+        id: 'live-in-1',
+        hostId: '209411',
+        hostName: 'Ananya Roy',
+        country: 'India',
+        flag: '🇮🇳',
+        topic: 'Acoustic & Evening Requests',
+        viewers: 8420,
+        beans: 34500,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Kabir', text: 'Love this evening session!' }]
+      },
+      {
+        id: 'live-in-2',
+        hostId: '209588',
+        hostName: 'Devansh Raj',
+        country: 'India',
+        flag: '🇮🇳',
+        topic: 'Country Clash Warmup',
+        viewers: 6190,
+        beans: 28900,
+        following: true,
+        avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Aarav', text: 'Ready for the gala clash!' }]
+      },
+      {
+        id: 'live-in-3',
+        hostId: '209702',
+        hostName: 'Simran Kaur',
+        country: 'India',
+        flag: '🇮🇳',
+        topic: 'Studio Talk & Vibes',
+        viewers: 5340,
+        beans: 19400,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1529626455594-4ff0802cfb7e?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Neha', text: 'Great lighting and sound.' }]
+      },
+      {
+        id: 'live-in-4',
+        hostId: '209845',
+        hostName: 'Arjun Nair',
+        country: 'India',
+        flag: '🇮🇳',
+        topic: 'Live Beat & Rhythm Set',
+        viewers: 4780,
+        beans: 22100,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1598488035139-bdbb2231ce04?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Vikram', text: 'Clean beat transition!' }]
+      },
+      {
+        id: 'live-ph-1',
+        hostId: '301190',
+        hostName: 'Camille Reyes',
+        country: 'Philippines',
+        flag: '🇵🇭',
+        topic: 'Manila Pop Showcase',
+        viewers: 9120,
+        beans: 41200,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Mateo', text: 'Amazing vocals tonight!' }]
+      },
+      {
+        id: 'live-vn-1',
+        hostId: '304512',
+        hostName: 'Linh Nguyen',
+        country: 'Vietnam',
+        flag: '🇻🇳',
+        topic: 'Saigon Evening Session',
+        viewers: 5890,
+        beans: 23600,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Minh', text: 'Hello from Vietnam!' }]
+      },
+      {
+        id: 'live-us-1',
+        hostId: '408819',
+        hostName: 'Chloe Bennett',
+        country: 'USA',
+        flag: '🇺🇸',
+        topic: 'Creator Spotlight Live',
+        viewers: 11400,
+        beans: 54000,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Noah', text: 'Awesome stage energy!' }]
+      },
+      {
+        id: 'live-pk-1',
+        hostId: '502314',
+        hostName: 'Zoya Khan',
+        country: 'Pakistan',
+        flag: '🇵🇰',
+        topic: 'Evening Melodies Live',
+        viewers: 7310,
+        beans: 31800,
+        following: false,
+        avatar: 'https://images.unsplash.com/photo-1544005313-94ddf0286df2?auto=format&fit=crop&w=240&q=80',
+        stageImg: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=720&q=80',
+        comments: [{ user: 'Hamza', text: 'Joining live from Lahore!' }]
+      }
+    ];
+
+    /* =========================================================================
+       HELPERS & RENDERING
+       ========================================================================= */
+    function formatNum(n) {
+      if (n >= 1000000) return `${(n / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+      if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, '')}K`;
+      return String(n);
+    }
+
+    function getFlagForCountry(name) {
+      const target = String(name || '').toLowerCase();
+      const pools = [popularCountryCards, watchHistoryPills, asiaCountriesGrid, countryHosts];
+      for (const list of pools) {
+        const match = list.find(x => (x.name || x.country || '').toLowerCase() === target);
+        if (match && match.flag) return match.flag;
+      }
+      return '🌍';
+    }
+
+    function pushWatchHistory(name, flag) {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const resolved = flag || getFlagForCountry(clean);
+      watchHistoryPills = watchHistoryPills.filter(x => x.name.toLowerCase() !== clean.toLowerCase());
+      watchHistoryPills.unshift({ name: clean, flag: resolved, hot: true });
+      watchHistoryPills = watchHistoryPills.slice(0, 6);
+    }
+
+    function findRoom(id) {
+      if (id === stageData.id) return stageData;
+      return countryHosts.find(h => h.id === id) || null;
+    }
+
+    function renderAll() {
+      document.getElementById('topCountryFlag').textContent = getFlagForCountry(selectedCountry);
+      renderLiveHouseViewState();
+      renderStage();
+      renderUpcomingHosts();
+      renderExpBar();
+      renderEventCard();
+      renderDisplayLives();
+    }
+
+    /* GLOBAL LIVE HOUSE Dropdown & Upcoming Hosts View */
+    function toggleLiveHouseDropdown(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById('liveHouseDropdownMenu');
+      const btn = document.getElementById('liveHouseDropdownBtn');
+      const willOpen = menu.classList.contains('hidden');
+      menu.classList.toggle('hidden', !willOpen);
+      if (btn) btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    }
+
+    function closeLiveHouseDropdown() {
+      const menu = document.getElementById('liveHouseDropdownMenu');
+      const btn = document.getElementById('liveHouseDropdownBtn');
+      if (menu) menu.classList.add('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    }
+
+    document.addEventListener('click', (ev) => {
+      const menu = document.getElementById('liveHouseDropdownMenu');
+      const btn = document.getElementById('liveHouseDropdownBtn');
+      if (!menu || menu.classList.contains('hidden')) return;
+      if (!menu.contains(ev.target) && (!btn || !btn.contains(ev.target))) {
+        closeLiveHouseDropdown();
+      }
+    });
+
+    function selectLiveHouseView(view) {
+      activeLiveHouseView = view;
+      closeLiveHouseDropdown();
+      renderLiveHouseViewState();
+      if (view === 'upcoming') {
+        renderUpcomingHosts();
+        showToast('Showing Upcoming Hosts');
+      } else {
+        showToast('Showing Main Live Stage');
+      }
+    }
+
+    function renderLiveHouseViewState() {
+      const upcomingPanel = document.getElementById('upcomingHostsPanel');
+      const stageSection = document.getElementById('globalLiveStageSection');
+      const labelEl = document.getElementById('liveHouseDropdownLabel');
+      const checkEl = document.getElementById('checkStageView');
+      const countPill = document.getElementById('upcomingCountPill');
+
+      if (countPill) countPill.textContent = String(upcomingHostsSchedule.length);
+
+      if (activeLiveHouseView === 'upcoming') {
+        if (upcomingPanel) upcomingPanel.classList.remove('hidden');
+        if (stageSection) stageSection.classList.add('hidden');
+        if (labelEl) labelEl.textContent = 'Upcoming Hosts';
+        if (checkEl) checkEl.textContent = '';
+      } else {
+        if (upcomingPanel) upcomingPanel.classList.add('hidden');
+        if (stageSection) stageSection.classList.remove('hidden');
+        if (labelEl) labelEl.textContent = 'Live Stage';
+        if (checkEl) checkEl.textContent = '●';
+      }
+    }
+
+    function renderUpcomingHosts() {
+      const listEl = document.getElementById('upcomingHostsList');
+      if (!listEl) return;
+      listEl.innerHTML = '';
+
+      upcomingHostsSchedule.forEach(item => {
+        const card = document.createElement('div');
+        card.setAttribute('role', 'button');
+        card.setAttribute('tabindex', '0');
+        card.onclick = () => openUpcomingHostProfile(item.id);
+        card.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openUpcomingHostProfile(item.id);
+          }
+        };
+        card.className = 'cursor-pointer rounded-2xl bg-[#FFFFFF] hover:bg-[#FFFDF8] border border-[#ECEAE4] hover:border-[#D4AF37]/80 p-3 flex items-center justify-between gap-2.5 transition';
+        card.innerHTML = `
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-11 h-11 rounded-full avatar-gold-ring shrink-0">
+              <img
+                src="${item.avatar}"
+                onerror="handleMediaFallback(this, fallbackAvatarImg)"
+                alt="${item.hostName}"
+                class="w-full h-full rounded-full object-cover bg-[#F8F7F4]"
+              />
+            </div>
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <p class="text-xs font-extrabold text-[#060606] display-tight truncate">${item.hostName}</p>
+                <span class="text-[11px] leading-none shrink-0">${item.flag}</span>
+              </div>
+              <p class="text-[10px] font-mono-tabular font-bold text-[#5A5852] truncate">
+                ID ${item.hostId} · <span class="text-[#9A7214]">${item.startIn}</span> (${item.slotTime})
+              </p>
+              <p class="text-[10px] font-semibold text-[#5A5852] truncate mt-0.5">
+                ${item.country} · ${item.topic}
+              </p>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-end gap-1.5 shrink-0">
+            <button
+              type="button"
+              onclick="event.stopPropagation(); toggleUpcomingReminder('${item.id}')"
+              class="px-2.5 py-1 rounded-xl text-[10px] font-extrabold transition ${
+                item.reminded
+                  ? 'bg-[#060606] text-[#F6E27A]'
+                  : 'bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#D4AF37]/80 text-[#060606]'
+              }"
+            >
+              ${item.reminded ? 'Reminded ✓' : 'Remind'}
+            </button>
+            <button
+              type="button"
+              onclick="event.stopPropagation(); toggleUpcomingFollow('${item.id}')"
+              class="px-2.5 py-0.5 rounded-lg text-[9px] font-extrabold transition ${
+                item.following
+                  ? 'bg-[#F8F7F4] text-[#9A7214] border border-[#D4AF37]/60'
+                  : 'bg-[#ECEAE4]/70 text-[#060606]'
+              }"
+            >
+              ${item.following ? 'Following' : 'Follow'}
+            </button>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    function openUpcomingHostProfile(id) {
+      const host = upcomingHostsSchedule.find(u => u.id === id);
+      if (!host) return;
+      activeUpcomingProfileId = host.id;
+      syncUpcomingProfileModal(host);
+      document.getElementById('upcomingProfileBackdrop').classList.remove('hidden');
+      document.getElementById('upcomingProfileModal').classList.remove('hidden');
+    }
+
+    function closeUpcomingHostProfile() {
+      activeUpcomingProfileId = null;
+      document.getElementById('upcomingProfileBackdrop').classList.add('hidden');
+      document.getElementById('upcomingProfileModal').classList.add('hidden');
+    }
+
+    function syncUpcomingProfileModal(host) {
+      const avatarEl = document.getElementById('upcomingProfileAvatar');
+      avatarEl.dataset.fallbackDone = '';
+      avatarEl.src = host.avatar;
+      document.getElementById('upcomingProfileRegionBadge').textContent = `${host.flag} ${host.country}`;
+      document.getElementById('upcomingProfileName').textContent = host.hostName;
+      document.getElementById('upcomingProfileIdText').textContent = `Host ID: ${host.hostId}`;
+      document.getElementById('upcomingProfileSchedule').textContent = `${host.startIn} · ${host.slotTime}`;
+      document.getElementById('upcomingProfileTopic').textContent = host.topic;
+      document.getElementById('upcomingProfileBio').textContent = host.bio;
+
+      const remindBtn = document.getElementById('upcomingProfileRemindBtn');
+      remindBtn.textContent = host.reminded ? 'Reminder Set ✓' : 'Remind Me';
+      remindBtn.className = host.reminded
+        ? 'py-2.5 rounded-2xl bg-[#F8F7F4] border border-[#D4AF37] text-[#9A7214] text-xs font-extrabold transition'
+        : 'py-2.5 rounded-2xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-xs font-extrabold transition';
+
+      const followBtn = document.getElementById('upcomingProfileFollowBtn');
+      followBtn.textContent = host.following ? 'Following ✓' : 'Follow Host';
+      followBtn.className = host.following
+        ? 'py-2.5 rounded-2xl bg-[#F8F7F4] border border-[#D4AF37] text-[#060606] text-xs font-extrabold transition'
+        : 'py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold transition';
+    }
+
+    function toggleUpcomingProfileRemind() {
+      if (!activeUpcomingProfileId) return;
+      toggleUpcomingReminder(activeUpcomingProfileId);
+      const host = upcomingHostsSchedule.find(u => u.id === activeUpcomingProfileId);
+      if (host) syncUpcomingProfileModal(host);
+    }
+
+    function toggleUpcomingProfileFollow() {
+      if (!activeUpcomingProfileId) return;
+      toggleUpcomingFollow(activeUpcomingProfileId);
+      const host = upcomingHostsSchedule.find(u => u.id === activeUpcomingProfileId);
+      if (host) syncUpcomingProfileModal(host);
+    }
+
+    function toggleUpcomingReminder(id) {
+      const target = upcomingHostsSchedule.find(u => u.id === id);
+      if (!target) return;
+      target.reminded = !target.reminded;
+      renderUpcomingHosts();
+      showToast(target.reminded ? `Reminder set for ${target.hostName}` : `Reminder removed for ${target.hostName}`);
+    }
+
+    function toggleUpcomingFollow(id) {
+      const target = upcomingHostsSchedule.find(u => u.id === id);
+      if (!target) return;
+      target.following = !target.following;
+      renderUpcomingHosts();
+      showToast(target.following ? `Following ${target.hostName}` : `Unfollowed ${target.hostName}`);
+    }
+
+    function renderExpBar() {
+      const pct = Math.min(100, Math.round((currentExp / targetLevelExp) * 100));
+      const textEl = document.getElementById('giftExpCounterText');
+      const barEl = document.getElementById('giftExpProgressBar');
+      if (textEl) textEl.textContent = `${currentExp.toLocaleString()} / ${targetLevelExp.toLocaleString()} EXP`;
+      if (barEl) barEl.style.width = `${pct}%`;
+    }
+
+    /* Stage Mode Toggle (GLOBAL LIVE HOUSE Main Stage / Spotlight) */
+    function toggleStageMode() {
+      stageAltMode = !stageAltMode;
+      renderStage();
+      showToast(stageAltMode ? 'GLOBAL LIVE HOUSE · Spotlight' : 'GLOBAL LIVE HOUSE · Main Stage');
+    }
+
+    /* Stage Render & Actions */
+    function renderStage() {
+      const imgEl = document.getElementById('stageVisualImg');
+      if (imgEl) {
+        imgEl.dataset.fallbackDone = '';
+        imgEl.src = stageAltMode ? stageData.altStageImg : stageData.stageImg;
+      }
+      document.getElementById('stageViewersText').textContent = formatNum(stageData.viewers);
+      document.getElementById('stageHostAvatar').src = stageData.avatar;
+      document.getElementById('stageHostNameText').textContent = stageData.hostName;
+      document.getElementById('stageHostMetaText').textContent = stageAltMode
+        ? 'Spotlight Feed · Tap room'
+        : 'Global Stage · Tap room';
+
+      const fBtn = document.getElementById('stageFollowToggle');
+      fBtn.textContent = stageData.following ? 'Following' : 'Follow';
+      fBtn.className = stageData.following
+        ? 'px-2.5 py-1 rounded-xl bg-[#F8F7F4] text-[#060606] text-[10px] font-extrabold shrink-0 transition'
+        : 'px-2.5 py-1 rounded-xl bg-[#F6E27A] text-[#060606] text-[10px] font-extrabold shrink-0 transition';
+
+      const overlay = document.getElementById('stageCommentsOverlay');
+      overlay.innerHTML = '';
+      (stageData.comments || []).slice(-3).forEach(c => {
+        const pill = document.createElement('div');
+        pill.className = 'frosted-comment-pill self-start px-3 py-1 rounded-full text-[10px] max-w-full truncate';
+        pill.innerHTML = `<span class="font-extrabold text-[#F6E27A] mr-1">${c.user}:</span><span class="font-medium text-[#FFFDF7]">${c.text}</span>`;
+        overlay.appendChild(pill);
+      });
+      overlay.scrollTop = overlay.scrollHeight;
+    }
+
+    function submitStageMessage(e) {
+      e.preventDefault();
+      const inp = document.getElementById('stageMessageInput');
+      const txt = inp.value.trim();
+      if (!txt) return;
+      stageData.comments.push({ user: 'You', text: txt });
+      inp.value = '';
+      renderStage();
+      spawnStageGiftParticle('💛');
+      spawnStageGiftParticle('✨');
+    }
+
+    function toggleStageFollow() {
+      stageData.following = !stageData.following;
+      stageData.viewers += stageData.following ? 1 : -1;
+      renderStage();
+      showToast(stageData.following ? `Following ${stageData.hostName}` : `Unfollowed ${stageData.hostName}`);
+    }
+
+    /* Three-Lines (☰) Emoji Menu: Small Emojis + Big Animated Emojis */
+    function toggleEmojiMenu() {
+      const menu = document.getElementById('emojiMenuPopover');
+      const willOpen = menu.classList.contains('hidden');
+      document.getElementById('stageGiftPopover').classList.add('hidden');
+      menu.classList.toggle('hidden', !willOpen);
+      if (willOpen) {
+        renderEmojiMenuContent();
+      }
+    }
+
+    function closeEmojiMenu() {
+      document.getElementById('emojiMenuPopover').classList.add('hidden');
+    }
+
+    function switchEmojiTab(tab) {
+      activeEmojiTab = tab;
+      const smallBtn = document.getElementById('emojiTabSmallBtn');
+      const bigBtn = document.getElementById('emojiTabBigBtn');
+      const smallPanel = document.getElementById('smallEmojiPanel');
+      const bigPanel = document.getElementById('bigEmojiPanel');
+
+      if (tab === 'small') {
+        smallBtn.className = 'px-2.5 py-1 rounded-lg bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold transition';
+        bigBtn.className = 'px-2.5 py-1 rounded-lg text-[#060606] text-[10px] font-extrabold transition';
+        smallPanel.classList.remove('hidden');
+        bigPanel.classList.add('hidden');
+      } else {
+        bigBtn.className = 'px-2.5 py-1 rounded-lg bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold transition';
+        smallBtn.className = 'px-2.5 py-1 rounded-lg text-[#060606] text-[10px] font-extrabold transition';
+        bigPanel.classList.remove('hidden');
+        smallPanel.classList.add('hidden');
+      }
+      renderEmojiMenuContent();
+    }
+
+    function renderEmojiMenuContent() {
+      const smallContainer = document.getElementById('smallEmojiPanel');
+      smallContainer.innerHTML = '';
+      smallEmojiGroups.forEach(group => {
+        const sec = document.createElement('div');
+        sec.className = 'space-y-1';
+        sec.innerHTML = `<p class="text-[9px] font-extrabold uppercase tracking-wider text-[#5A5852]">${group.label}</p>`;
+        const row = document.createElement('div');
+        row.className = 'grid grid-cols-8 gap-1';
+        group.emojis.forEach(em => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = em;
+          btn.onclick = () => insertSmallEmoji(em);
+          btn.className = 'h-7 rounded-lg bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-sm flex items-center justify-center transition';
+          row.appendChild(btn);
+        });
+        sec.appendChild(row);
+        smallContainer.appendChild(sec);
+      });
+
+      const bigGrid = document.getElementById('bigEmojiGrid');
+      bigGrid.innerHTML = '';
+      bigAnimatedEmojis.forEach(item => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => triggerBigAnimatedEmoji(item);
+        btn.className = 'p-1.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] flex flex-col items-center gap-0.5 transition';
+        btn.innerHTML = `
+          <span class="text-2xl leading-none ${item.anim}">${item.emoji}</span>
+          <span class="text-[9px] font-bold text-[#060606] truncate w-full text-center">${item.label}</span>
+        `;
+        bigGrid.appendChild(btn);
+      });
+    }
+
+    function insertSmallEmoji(em) {
+      const inp = document.getElementById('stageMessageInput');
+      if (!inp) return;
+      inp.value = `${inp.value}${em}`;
+      inp.focus();
+      showToast(`Added ${em}`);
+    }
+
+    function triggerBigAnimatedEmoji(item) {
+      stageData.comments.push({ user: 'You', text: `${item.emoji} ${item.label}` });
+      renderStage();
+
+      const burstLayer = document.getElementById('stageBigEmojiBurstLayer');
+      if (burstLayer) {
+        const el = document.createElement('div');
+        el.textContent = item.emoji;
+        el.className = `stage-big-burst text-5xl leading-none ${item.anim}`;
+        burstLayer.appendChild(el);
+        setTimeout(() => el.remove(), 1850);
+      }
+
+      spawnStageGiftParticle(item.emoji);
+      spawnStageGiftParticle('✨');
+      showToast(`Sent ${item.emoji} ${item.label}`);
+    }
+
+    /* Continuous Rising Hearts & Gold Sparkles Near the '🎁' Button */
+    function spawnStageGiftParticle(fixedIcon = null) {
+      const layer = document.getElementById('stageRisingParticles');
+      if (!layer) return;
+      const icons = ['💛', '✨', '🤍', '🌟'];
+      const el = document.createElement('span');
+      el.textContent = fixedIcon || icons[Math.floor(Math.random() * icons.length)];
+      el.style.left = `${4 + Math.floor(Math.random() * 26)}px`;
+      el.style.bottom = '2px';
+      el.className = 'stage-gift-float absolute text-sm leading-none';
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 2350);
+    }
+
+    setInterval(() => {
+      const hubOpen = !document.getElementById('countriesHubView').classList.contains('hidden');
+      const dirOpen = !document.getElementById('countriesDirectoryView').classList.contains('hidden');
+      const roomOpen = !document.getElementById('liveRoomModal').classList.contains('hidden');
+      if (!hubOpen && !dirOpen && !roomOpen) {
+        spawnStageGiftParticle();
+      }
+    }, 850);
+
+    /* White-Background Gift Drawer (EXP 30% + Categories + Golden Shine Marquee) */
+    function toggleGiftPopover() {
+      const pop = document.getElementById('stageGiftPopover');
+      const willOpen = pop.classList.contains('hidden');
+      document.getElementById('emojiMenuPopover').classList.add('hidden');
+      pop.classList.toggle('hidden', !willOpen);
+      if (willOpen) {
+        renderGiftCurrencySwitch();
+        renderExpBar();
+        renderGiftCategoryTabs();
+        renderGiftPopoverGrid();
+      }
+    }
+
+    function toggleGiftCurrencyMode() {
+      giftCurrencyMode = giftCurrencyMode === 'beans' ? 'diamonds' : 'beans';
+      renderGiftCurrencySwitch();
+      renderGiftPopoverGrid();
+      showToast(giftCurrencyMode === 'diamonds' ? 'Switched to Diamonds 💎' : 'Switched to Beans 🫘');
+    }
+
+    function getDiamondCost(beanCost) {
+      return Math.max(1, Math.ceil(beanCost / 5));
+    }
+
+    function renderGiftCurrencySwitch() {
+      const iconEl = document.getElementById('giftCurrencyIcon');
+      const labelEl = document.getElementById('giftCurrencyLabel');
+      const valEl = document.getElementById('popoverCurrencyVal');
+      if (!iconEl || !labelEl || !valEl) return;
+
+      if (giftCurrencyMode === 'diamonds') {
+        iconEl.textContent = '💎';
+        labelEl.textContent = 'Diamonds';
+        valEl.textContent = diamondsWallet.toLocaleString();
+      } else {
+        iconEl.textContent = '🫘';
+        labelEl.textContent = 'Beans';
+        valEl.textContent = beansWallet.toLocaleString();
+      }
+    }
+
+    function renderGiftCategoryTabs() {
+      const tabsWrap = document.getElementById('giftCategoryTabs');
+      tabsWrap.innerHTML = '';
+      giftCategories.forEach(cat => {
+        const active = cat === activeGiftCategory;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => {
+          activeGiftCategory = cat;
+          const items = giftCatalog[cat] || [];
+          if (items.length > 0 && !items.some(g => g.id === selectedGiftId)) {
+            selectedGiftId = items[0].id;
+          }
+          renderGiftCategoryTabs();
+          renderGiftPopoverGrid();
+        };
+        btn.className = `px-2.5 py-1 rounded-xl text-[10px] font-extrabold shrink-0 transition ${
+          active
+            ? 'bg-[#060606] text-[#F6E27A]'
+            : 'bg-[#F8F7F4] hover:bg-[#F1EFEA] text-[#060606] border border-[#ECEAE4]'
+        }`;
+        btn.textContent = cat;
+        tabsWrap.appendChild(btn);
+      });
+    }
+
+    function getAllGiftsFlat() {
+      return Object.values(giftCatalog).flat();
+    }
+
+    function renderGiftPopoverGrid() {
+      const grid = document.getElementById('stageGiftPopoverGrid');
+      grid.innerHTML = '';
+      const list = giftCatalog[activeGiftCategory] || [];
+      list.forEach(g => {
+        const picked = g.id === selectedGiftId;
+        const expGain = Math.round(g.cost * 1.3);
+        const isDiamond = giftCurrencyMode === 'diamonds';
+        const priceVal = isDiamond ? getDiamondCost(g.cost) : g.cost;
+        const unitLabel = isDiamond ? '💎' : 'Beans';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => {
+          selectedGiftId = g.id;
+          renderGiftPopoverGrid();
+        };
+        btn.className = `p-1.5 rounded-xl border text-center transition ${
+          picked
+            ? 'bg-[#F8F7F4] border-[#D4AF37] ring-1 ring-[#D4AF37]'
+            : 'bg-[#FFFFFF] hover:bg-[#F8F7F4] border-[#ECEAE4]'
+        }`;
+        btn.innerHTML = `
+          <div class="text-lg leading-none">${g.icon}</div>
+          <p class="text-[9px] font-extrabold text-[#060606] mt-1 truncate">${g.name}</p>
+          <p class="text-[8px] font-mono-tabular font-bold text-[#5A5852]">${priceVal} ${unitLabel} · +${expGain} EXP</p>
+        `;
+        grid.appendChild(btn);
+      });
+    }
+
+    function sendStagePopoverGift() {
+      const allGifts = getAllGiftsFlat();
+      const g = allGifts.find(x => x.id === selectedGiftId) || (giftCatalog[activeGiftCategory] && giftCatalog[activeGiftCategory][0]);
+      if (!g) return;
+      const isDiamond = giftCurrencyMode === 'diamonds';
+      const cost = isDiamond ? getDiamondCost(g.cost) : g.cost;
+
+      if (isDiamond) {
+        if (diamondsWallet < cost) {
+          showToast('Not enough Diamonds');
+          return;
+        }
+        diamondsWallet -= cost;
+      } else {
+        if (beansWallet < cost) {
+          showToast('Not enough Beans');
+          return;
+        }
+        beansWallet -= cost;
+      }
+
+      const boostedExp = Math.round(g.cost * 1.3);
+      stageData.beans += g.cost;
+      currentExp += boostedExp;
+      stageData.comments.push({
+        user: 'You',
+        text: `Sent ${g.icon} ${g.name} (${cost} ${isDiamond ? 'Diamonds' : 'Beans'} · +${boostedExp} EXP)`
+      });
+      document.getElementById('stageGiftPopover').classList.add('hidden');
+      renderGiftCurrencySwitch();
+      renderStage();
+      renderExpBar();
+      for (let i = 0; i < 4; i++) {
+        setTimeout(() => spawnStageGiftParticle(i % 2 === 0 ? '💛' : '✨'), i * 150);
+      }
+      showToast(`Sent ${g.icon} ${g.name} · +${boostedExp} EXP`);
+    }
+
+    /* Upper-Positioned Compact Host ID Popup (Round Photo + Name & ID Number + Follow Only) */
+    function syncHostIdPopupFollowBtn(target) {
+      const btn = document.getElementById('hostIdModalFollowBtn');
+      if (!btn || !target) return;
+      btn.textContent = target.following ? 'Following' : 'Follow';
+      btn.className = target.following
+        ? 'px-3 py-1.5 rounded-xl bg-[#F8F7F4] border border-[#D4AF37] text-[#060606] text-[11px] font-extrabold shrink-0 transition'
+        : 'px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[11px] font-extrabold shrink-0 transition';
+    }
+
+    function openHostIdModal() {
+      const modal = document.getElementById('hostIdModal');
+      const isAlreadyOpen = !modal.classList.contains('hidden');
+      if (isAlreadyOpen) {
+        closeHostIdModal();
+        return;
+      }
+
+      const activeHost = activeRoomId ? findRoom(activeRoomId) : stageData;
+      const target = activeHost || stageData;
+      hostIdPopupTargetId = target.id;
+
+      const avatarEl = document.getElementById('hostIdModalAvatar');
+      avatarEl.dataset.fallbackDone = '';
+      avatarEl.src = target.avatar;
+      document.getElementById('hostIdModalName').textContent = target.hostName;
+      document.getElementById('hostIdModalNumeric').textContent = `ID: ${target.hostId}`;
+      syncHostIdPopupFollowBtn(target);
+
+      document.getElementById('hostIdBackdrop').classList.remove('hidden');
+      modal.classList.remove('hidden');
+    }
+
+    function closeHostIdModal() {
+      hostIdPopupTargetId = null;
+      document.getElementById('hostIdBackdrop').classList.add('hidden');
+      document.getElementById('hostIdModal').classList.add('hidden');
+    }
+
+    function toggleHostIdPopupFollow() {
+      if (!hostIdPopupTargetId) return;
+      toggleHostFollowById(hostIdPopupTargetId);
+      const target = findRoom(hostIdPopupTargetId);
+      if (target) {
+        syncHostIdPopupFollowBtn(target);
+      }
+    }
+
+    /* Event Card & RSVP Modal */
+    function openEventModal() {
+      document.getElementById('eventModalCountry').textContent = `${getFlagForCountry(selectedCountry)} ${selectedCountry}`;
+      document.getElementById('eventModalRsvpCount').textContent = rsvpCounter.toLocaleString();
+      syncEventModalButton();
+      document.getElementById('eventModalBackdrop').classList.remove('hidden');
+      document.getElementById('eventModal').classList.remove('hidden');
+    }
+
+    function closeEventModal() {
+      document.getElementById('eventModalBackdrop').classList.add('hidden');
+      document.getElementById('eventModal').classList.add('hidden');
+    }
+
+    function toggleEventRsvpState() {
+      hasRsvp = !hasRsvp;
+      rsvpCounter += hasRsvp ? 1 : -1;
+      document.getElementById('eventModalRsvpCount').textContent = rsvpCounter.toLocaleString();
+      syncEventModalButton();
+      renderEventCard();
+      showToast(hasRsvp ? 'RSVP confirmed' : 'RSVP removed');
+    }
+
+    function syncEventModalButton() {
+      const btn = document.getElementById('eventModalRsvpBtn');
+      btn.textContent = hasRsvp ? 'RSVP Confirmed ✓' : 'RSVP Now';
+      btn.className = hasRsvp
+        ? 'py-2.5 rounded-2xl bg-[#F8F7F4] border border-[#D4AF37] text-[#9A7214] text-xs font-extrabold transition'
+        : 'py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold transition';
+    }
+
+    function renderEventCard() {
+      const el = document.getElementById('eventCardRsvpStatus');
+      el.textContent = hasRsvp
+        ? `RSVP Confirmed · ${rsvpCounter.toLocaleString()} going`
+        : 'Tap for details & RSVP';
+    }
+
+    /* 'Display Lives' Section (Defaults to India + My Country / All Regions) */
+    function setDisplayScope(mode) {
+      displayScope = mode;
+      document.getElementById('toggleMyCountryBtn').className = mode === 'country'
+        ? 'px-2.5 py-1 rounded-lg bg-[#060606] text-[#FFFFFF] text-[10px] font-extrabold transition'
+        : 'px-2.5 py-1 rounded-lg text-[#060606] text-[10px] font-extrabold transition';
+
+      document.getElementById('toggleAllRegionsBtn').className = mode === 'all'
+        ? 'px-2.5 py-1 rounded-lg bg-[#060606] text-[#FFFFFF] text-[10px] font-extrabold transition'
+        : 'px-2.5 py-1 rounded-lg text-[#060606] text-[10px] font-extrabold transition';
+
+      renderDisplayLives();
+    }
+
+    function renderDisplayLives() {
+      const flag = getFlagForCountry(selectedCountry);
+      const heading = document.getElementById('displayLivesHeading');
+      const sub = document.getElementById('displayLivesSubtext');
+      const grid = document.getElementById('displayLivesGrid');
+
+      let list = [];
+      if (displayScope === 'all') {
+        heading.textContent = 'Display Lives · All Regions';
+        sub.textContent = `Showing live hosts across regions (${countryHosts.length} live)`;
+        list = countryHosts;
+      } else {
+        heading.textContent = `Display Lives · ${flag} ${selectedCountry}`;
+        const matches = countryHosts.filter(h => h.country.toLowerCase() === selectedCountry.toLowerCase());
+        if (matches.length > 0) {
+          sub.textContent = `Showing live hosts in ${selectedCountry} (${matches.length} live)`;
+          list = matches;
+        } else {
+          sub.textContent = `No dedicated ${selectedCountry} hosts yet · Showing regional live rooms`;
+          list = countryHosts.slice(0, 4);
+        }
+      }
+
+      grid.innerHTML = '';
+      list.forEach(host => {
+        const card = document.createElement('div');
+        card.className = 'rounded-3xl border border-[#ECEAE4] bg-[#F8F7F4] overflow-hidden flex flex-col';
+        card.innerHTML = `
+          <div onclick="openRoomModal('${host.id}')" class="cursor-pointer relative aspect-[9/16] max-h-[245px] bg-[#0E0E12] overflow-hidden">
+            <img
+              src="${host.stageImg}"
+              onerror="handleMediaFallback(this, fallbackStageImg)"
+              alt="${host.hostName}"
+              class="w-full h-full object-cover"
+            />
+            <div class="absolute inset-0 bg-gradient-to-t from-[#0E0E12]/85 via-transparent to-[#0E0E12]/25 pointer-events-none"></div>
+
+            <span class="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 text-[#F6E27A] border border-[#D4AF37]/60 text-[8px] font-extrabold uppercase absolute top-2 left-2 flex items-center gap-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-[#F6E27A] live-pulse-dot"></span>
+              <span>LIVE</span>
+            </span>
+
+            <span class="px-2 py-0.5 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[9px] font-mono-tabular font-extrabold absolute top-2 right-2">
+              ${formatNum(host.viewers)}
+            </span>
+
+            <div class="absolute bottom-2 inset-x-2 text-white">
+              <p class="text-[11px] font-extrabold text-white truncate">${host.hostName}</p>
+              <p class="text-[9px] font-bold text-white/85 truncate">${host.flag} ${host.country} · ${host.topic}</p>
+            </div>
+          </div>
+
+          <div class="px-2.5 py-2 bg-[#F8F7F4] flex items-center justify-between gap-1.5">
+            <span class="text-[10px] font-mono-tabular font-bold text-[#5A5852] truncate">ID ${host.hostId}</span>
+            <button
+              type="button"
+              onclick="toggleHostFollowById('${host.id}')"
+              class="px-2 py-0.5 rounded-lg text-[9px] font-extrabold shrink-0 transition ${
+                host.following
+                  ? 'bg-[#FFFFFF] border border-[#D4AF37]/80 text-[#060606]'
+                  : 'bg-[#060606] text-[#FFFFFF]'
+              }"
+            >
+              ${host.following ? 'Following' : 'Follow'}
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function toggleHostFollowById(id) {
+      const host = findRoom(id);
+      if (!host) return;
+      host.following = !host.following;
+      host.viewers += host.following ? 1 : -1;
+      renderAll();
+      if (activeRoomId === id) syncRoomModalHeader(host);
+      showToast(host.following ? `Following ${host.hostName}` : `Unfollowed ${host.hostName}`);
+    }
+
+    /* Step 1 ('More >'): Countries & Regions Hub */
+    function openCountriesHub() {
+      closeHostIdModal();
+      document.getElementById('hubActiveFlag').textContent = getFlagForCountry(selectedCountry);
+      document.getElementById('hubActiveName').textContent = selectedCountry;
+      renderCountriesHub();
+      document.getElementById('countriesHubView').classList.remove('hidden');
+    }
+
+    function closeCountriesHub() {
+      document.getElementById('countriesHubView').classList.add('hidden');
+    }
+
+    function renderCountriesHub() {
+      const grid = document.getElementById('hubCountryCardsGrid');
+      grid.innerHTML = '';
+      popularCountryCards.forEach(c => {
+        const active = selectedCountry.toLowerCase() === c.name.toLowerCase();
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.onclick = () => chooseCountry(c.name, c.flag);
+        btn.className = `p-2 rounded-2xl border flex flex-col items-center gap-1 transition ${
+          active ? 'bg-[#F8F7F4] border-[#D4AF37]' : 'bg-[#FFFFFF] hover:bg-[#F8F7F4] border-[#ECEAE4]'
+        }`;
+        btn.innerHTML = `
+          <span class="text-2xl leading-none">${c.flag}</span>
+          <span class="text-[10px] font-extrabold text-[#060606] truncate w-full text-center">${c.name}</span>
+        `;
+        grid.appendChild(btn);
+      });
+
+      const hostsGrid = document.getElementById('hubPreviewHostsGrid');
+      hostsGrid.innerHTML = '';
+      countryHosts.slice(0, 6).forEach(h => {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.onclick = () => {
+          closeCountriesHub();
+          openRoomModal(h.id);
+        };
+        card.className = 'relative aspect-[3/4] rounded-2xl overflow-hidden border border-[#ECEAE4] bg-[#F8F7F4] text-left';
+        card.innerHTML = `
+          <img src="${h.stageImg}" onerror="handleMediaFallback(this, fallbackStageImg)" alt="${h.hostName}" class="w-full h-full object-cover" />
+          <div class="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent"></div>
+          <span class="px-1.5 py-0.5 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[8px] font-extrabold absolute bottom-1.5 left-1.5 flex items-center gap-1 max-w-[90%] truncate">
+            <span>${h.flag}</span>
+            <span class="truncate">${h.country}</span>
+          </span>
+        `;
+        hostsGrid.appendChild(card);
+      });
+    }
+
+    /* Step 2 ('MORE >'): Full Countries & Regions Directory */
+    function openCountriesDirectory(focusSearch = false) {
+      renderCountriesDirectory();
+      document.getElementById('countriesDirectoryView').classList.remove('hidden');
+      if (focusSearch) {
+        setTimeout(() => document.getElementById('dirCountrySearchInput')?.focus(), 50);
+      }
+    }
+
+    function closeCountriesDirectory() {
+      document.getElementById('countriesDirectoryView').classList.add('hidden');
+    }
+
+    function clearDirectorySearch() {
+      const inp = document.getElementById('dirCountrySearchInput');
+      if (inp) inp.value = '';
+      renderCountriesDirectory();
+    }
+
+    function makeCountryPill(item) {
+      const active = selectedCountry.toLowerCase() === item.name.toLowerCase();
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.onclick = () => chooseCountry(item.name, item.flag);
+      btn.className = `px-2.5 py-2 rounded-xl border text-[11px] font-bold flex items-center justify-center gap-1.5 transition truncate ${
+        active
+          ? 'bg-[#060606] text-[#F6E27A] border-[#060606] font-extrabold'
+          : 'bg-[#FFFFFF] hover:bg-[#F8F7F4] text-[#060606] border-[#ECEAE4]'
+      }`;
+      btn.innerHTML = `
+        ${item.hot ? '<i class="fa-solid fa-fire text-[10px] text-[#D4AF37] shrink-0"></i>' : ''}
+        <span class="truncate">${item.name}</span>
+      `;
+      return btn;
+    }
+
+    function renderCountriesDirectory() {
+      const q = (document.getElementById('dirCountrySearchInput')?.value || '').trim().toLowerCase();
+
+      const whBox = document.getElementById('dirWatchHistoryGrid');
+      whBox.innerHTML = '';
+      watchHistoryPills
+        .filter(c => !q || c.name.toLowerCase().includes(q))
+        .forEach(c => whBox.appendChild(makeCountryPill(c)));
+
+      const asiaBox = document.getElementById('dirAsiaGrid');
+      asiaBox.innerHTML = '';
+      asiaCountriesGrid
+        .filter(c => !q || c.name.toLowerCase().includes(q))
+        .forEach(c => asiaBox.appendChild(makeCountryPill(c)));
+    }
+
+    function chooseCountry(name, flag) {
+      selectedCountry = name;
+      displayScope = 'country';
+      const resolvedFlag = flag || getFlagForCountry(name);
+      pushWatchHistory(name, resolvedFlag);
+
+      closeCountriesDirectory();
+      closeCountriesHub();
+      renderAll();
+      document.getElementById('liveScrollContainer').scrollTo({ top: 0, behavior: 'smooth' });
+      showToast(`Country set to ${resolvedFlag} ${name}`);
+    }
+
+    /* Live Room Modal */
+    function openRoomModal(roomId) {
+      closeHostIdModal();
+      const room = findRoom(roomId);
+      if (!room) return;
+      activeRoomId = roomId;
+
+      document.getElementById('roomModalStageImg').src = room.stageImg;
+      document.getElementById('roomModalTopic').textContent = room.topic;
+      syncRoomModalHeader(room);
+      renderRoomComments(room);
+
+      document.getElementById('liveRoomModal').classList.remove('hidden');
+      spawnRoomHeart('💛');
+    }
+
+    function closeRoomModal() {
+      activeRoomId = null;
+      document.getElementById('liveRoomModal').classList.add('hidden');
+    }
+
+    function syncRoomModalHeader(room) {
+      document.getElementById('roomModalAvatar').src = room.avatar;
+      document.getElementById('roomModalHostName').textContent = room.hostName;
+      document.getElementById('roomModalCountryBadge').textContent = `${room.flag} ${room.country}`;
+      document.getElementById('roomModalHostId').textContent = room.hostId;
+      document.getElementById('roomModalViewers').textContent = formatNum(room.viewers);
+      document.getElementById('roomModalBeans').textContent = formatNum(room.beans);
+
+      const fBtn = document.getElementById('roomModalFollowBtn');
+      fBtn.textContent = room.following ? 'Following' : 'Follow';
+      fBtn.className = room.following
+        ? 'px-2.5 py-1 rounded-xl bg-[#F8F7F4] border border-[#D4AF37]/80 text-[#060606] text-[10px] font-extrabold transition'
+        : 'px-2.5 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold transition';
+    }
+
+    function toggleActiveRoomFollow() {
+      if (!activeRoomId) return;
+      toggleHostFollowById(activeRoomId);
+    }
+
+    function renderRoomComments(room) {
+      const box = document.getElementById('roomModalCommentsList');
+      box.innerHTML = '';
+      (room.comments || []).slice(-5).forEach(msg => {
+        const row = document.createElement('div');
+        row.className = 'frosted-comment-row self-start px-3 py-1.5 rounded-2xl text-[10px] max-w-[94%] flex items-baseline gap-1.5';
+        row.innerHTML = `<span class="font-extrabold text-[#F6E27A] shrink-0">${msg.user}:</span><span class="font-medium text-[#FFFDF7] break-words">${msg.text}</span>`;
+        box.appendChild(row);
+      });
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendRoomModalChat(e) {
+      e.preventDefault();
+      if (!activeRoomId) return;
+      const room = findRoom(activeRoomId);
+      const inp = document.getElementById('roomModalChatInput');
+      const txt = inp.value.trim();
+      if (!room || !txt) return;
+      room.comments.push({ user: 'You', text: txt });
+      inp.value = '';
+      renderRoomComments(room);
+      if (room.id === stageData.id) renderStage();
+    }
+
+    function sendRoomBeanGift(name, cost, emoji) {
+      if (!activeRoomId) return;
+      const room = findRoom(activeRoomId);
+      if (!room) return;
+      if (beansWallet < cost) {
+        showToast('Not enough Beans');
+        return;
+      }
+      const boostedExp = Math.round(cost * 1.3);
+      beansWallet -= cost;
+      room.beans += cost;
+      currentExp += boostedExp;
+      room.comments.push({ user: 'You', text: `Sent ${emoji} ${name} (${cost} Beans · +${boostedExp} EXP)` });
+      syncRoomModalHeader(room);
+      renderRoomComments(room);
+      renderExpBar();
+      if (room.id === stageData.id) renderStage();
+      spawnRoomHeart(emoji);
+      spawnRoomHeart('✨');
+
+      const toastEl = document.getElementById('roomModalGiftToast');
+      toastEl.textContent = `Sent ${emoji} ${name} · +${boostedExp} EXP`;
+      toastEl.classList.remove('hidden');
+      setTimeout(() => toastEl.classList.add('hidden'), 1600);
+    }
+
+    function spawnRoomHeart(symbol = '💛') {
+      const layer = document.getElementById('roomModalHeartsLayer');
+      if (!layer) return;
+      const h = document.createElement('div');
+      h.textContent = symbol;
+      h.style.right = `${14 + Math.floor(Math.random() * 28)}px`;
+      h.style.bottom = '12px';
+      h.className = 'room-heart-rise absolute text-xl';
+      layer.appendChild(h);
+      setTimeout(() => h.remove(), 1250);
+    }
+
+    /* Toast Helper */
+    let toastTimeout = null;
+    function showToast(msg) {
+      const el = document.getElementById('liveToast');
+      document.getElementById('liveToastMsg').textContent = msg;
+      el.classList.remove('opacity-0', 'translate-y-2');
+      el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.classList.remove('opacity-100', 'translate-y-0');
+        el.classList.add('opacity-0', 'translate-y-2');
+      }, 2000);
+    }
+
+    /* Initial Render */
+    renderAll();
+  </script>
+</body>
+</html>
