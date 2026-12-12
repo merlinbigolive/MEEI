@@ -75,38 +75,61 @@ jobs:
       - name: Sync Web App to Android
         run: npx cap sync android
 
-      - name: Remove Android launch logo and use black launch background
+      - name: Prepare seamless Android launch screen
         run: |
+          mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/drawable
+          # Use the actual first frame of the intro as the temporary native window background.
+          ffmpeg -hide_banner -loglevel error -ss 0.10 -i public/intro.mp4 -frames:v 1 -vf "scale=1080:2400:force_original_aspect_ratio=increase,crop=1080:2400" -y android/app/src/main/res/drawable-nodpi/launch_splash.png
+          # Android 12 requires a splash icon slot; a transparent vector prevents the app/video-player icon flash.
+          cat > android/app/src/main/res/drawable/splash_transparent.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="1dp"
+              android:height="1dp"
+              android:viewportWidth="1"
+              android:viewportHeight="1">
+              <path android:fillColor="#00000000" android:pathData="M0,0h1v1h-1z" />
+          </vector>
+          EOF
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          resource_dirs = [
-              Path('android/app/src/main/res/values'),
-              Path('android/app/src/main/res/values-v31'),
-          ]
-          for directory in resource_dirs:
+          res = Path('android/app/src/main/res')
+          for directory in (res / 'values', res / 'values-v31'):
               p = directory / 'styles.xml'
               if not p.exists():
                   continue
               s = p.read_text()
-              match = re.search(r'(<style name="AppTheme.NoActionBarLaunch"[^>]*>)(.*?)(</style>)', s, re.S)
-              if not match:
-                  continue
-              opening, body, closing = match.groups()
-              items = {
+
+              def patch_style(source, name, items):
+                  pattern = rf'(<style name="{re.escape(name)}"[^>]*>)(.*?)(</style>)'
+                  m = re.search(pattern, source, re.S)
+                  if not m:
+                      return source
+                  opening, body, closing = m.groups()
+                  for key, value in items.items():
+                      item_re = rf'<item name="{re.escape(key)}">.*?</item>'
+                      item = f'<item name="{key}">{value}</item>'
+                      if re.search(item_re, body, re.S):
+                          body = re.sub(item_re, item, body, flags=re.S)
+                      else:
+                          body += f'\\n        {item}'
+                  return source[:m.start()] + opening + body + closing + source[m.end():]
+
+              s = patch_style(s, 'AppTheme.NoActionBar', {
+                  'android:windowBackground': '@drawable/launch_splash',
+                  'android:windowLightStatusBar': 'false',
+                  'android:windowLightNavigationBar': 'false',
+                  'android:navigationBarColor': '#000000',
+                  'android:statusBarColor': '#000000',
+              })
+              s = patch_style(s, 'AppTheme.NoActionBarLaunch', {
+                  'android:windowBackground': '@drawable/launch_splash',
                   'windowSplashScreenBackground': '#000000',
-                  'windowSplashScreenAnimatedIcon': '@null',
+                  'windowSplashScreenAnimatedIcon': '@drawable/splash_transparent',
+                  'windowSplashScreenIconBackgroundColor': '#000000',
                   'postSplashScreenTheme': '@style/AppTheme.NoActionBar',
-              }
-              for name, value in items.items():
-                  pattern = rf'<item name="{name}">.*?</item>'
-                  item = f'<item name="{name}">{value}</item>'
-                  if re.search(pattern, body):
-                      body = re.sub(pattern, item, body)
-                  else:
-                      body += '\n        ' + item
-              s = s[:match.start()] + opening + body + closing + s[match.end():]
+              })
               p.write_text(s)
           PY
 
