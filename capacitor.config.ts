@@ -7,7 +7,7 @@ const config: CapacitorConfig = {
   plugins: {
     SplashScreen: {
       launchAutoHide: true,
-      launchShowDuration: 7000,
+      launchShowDuration: 0,
       backgroundColor: '#000000',
       showSpinner: false
     }
