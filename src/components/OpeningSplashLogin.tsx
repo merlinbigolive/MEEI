@@ -221,11 +221,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     const stallWatchdog = window.setTimeout(() => {
       const currentEl = videoRef.current;
       if (!currentEl || hasPlayedAdvanceRef.current) return;
-      if (currentEl.readyState >= 2) {
-        attemptVideoPlayback(currentEl, true);
-      } else {
-        currentEl.load();
-      }
+      attemptVideoPlayback(currentEl, true);
     }, 2500);
 
     return () => {
