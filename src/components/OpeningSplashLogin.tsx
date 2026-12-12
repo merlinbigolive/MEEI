@@ -216,25 +216,17 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     const retry1 = window.setTimeout(retryPlayback, 180);
     const retry2 = window.setTimeout(retryPlayback, 700);
 
-    // Safety watchdog: only recover if video completely failed to start after 8.5s
+    // Android WebView recovery: retry playback, but never skip the intro
+    // merely because a device takes longer to prepare the first video frame.
     const stallWatchdog = window.setTimeout(() => {
       const currentEl = videoRef.current;
-      if (!currentEl) return;
-      const isProgressing =
-        hasPlayedAdvanceRef.current || (!currentEl.paused && currentEl.currentTime > 0.15);
-      if (!isProgressing) {
-        if (currentEl.readyState >= 2) {
-          attemptVideoPlayback(currentEl, true);
-          window.setTimeout(() => {
-            if (!hasPlayedAdvanceRef.current && videoRef.current?.paused) {
-              goToLoginStage();
-            }
-          }, 2200);
-        } else {
-          goToLoginStage();
-        }
+      if (!currentEl || hasPlayedAdvanceRef.current) return;
+      if (currentEl.readyState >= 2) {
+        attemptVideoPlayback(currentEl, true);
+      } else {
+        currentEl.load();
       }
-    }, 8500);
+    }, 2500);
 
     return () => {
       window.removeEventListener('focus', retryPlayback);
