@@ -392,8 +392,15 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                 muted={muted}
                 playsInline
                 preload="auto"
-                onLoadedData={() => {
+                onLoadedData={(e) => {
                   setVideoReady(true);
+                  const video = e.currentTarget;
+                  // Hide the Android launch screen only after the first video frame is decoded.
+                  if (typeof video.requestVideoFrameCallback === 'function') {
+                    video.requestVideoFrameCallback(() => hideNativeSplash());
+                  } else {
+                    window.setTimeout(hideNativeSplash, 80);
+                  }
                   attemptVideoPlayback(videoRef.current, muted);
                 }}
                 onCanPlay={() => {
@@ -540,8 +547,15 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           preload="auto"
           disablePictureInPicture
           onLoadedMetadata={() => attemptVideoPlayback(videoRef.current, muted)}
-          onLoadedData={() => {
+          onLoadedData={(e) => {
             setVideoReady(true);
+            const video = e.currentTarget;
+            // Keep the native launch screen until the first intro frame is actually decoded.
+            if (typeof video.requestVideoFrameCallback === 'function') {
+              video.requestVideoFrameCallback(() => hideNativeSplash());
+            } else {
+              window.setTimeout(hideNativeSplash, 80);
+            }
             attemptVideoPlayback(videoRef.current, muted);
           }}
           onCanPlay={() => {
