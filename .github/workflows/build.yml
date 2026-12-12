@@ -68,6 +68,8 @@ jobs:
               super.onCreate(savedInstanceState);
               WebView webView = getBridge().getWebView();
               if (webView != null) {
+                // Prevent the WebView's default white first-paint flash.
+                webView.setBackgroundColor(android.graphics.Color.BLACK);
                 webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
               }
             }
