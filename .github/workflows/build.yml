@@ -151,8 +151,8 @@ jobs:
               s = patch_style(s, 'AppTheme.NoActionBarLaunch', {
                   'android:windowBackground': '@drawable/launch_splash',
                   'windowSplashScreenBackground': '#000000',
-                  'windowSplashScreenAnimatedIcon': '@drawable/splash_transparent',
-                  'windowSplashScreenIconBackgroundColor': '#000000',
+                  'windowSplashScreenAnimatedIcon': '@drawable/launch_splash',
+                  'windowSplashScreenIconBackgroundColor': '#00000000',
                   'postSplashScreenTheme': '@style/AppTheme.NoActionBar',
               })
               p.write_text(s)
