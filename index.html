@@ -4,7 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <style>
-      html, body, #root { width: 100%; min-height: 100%; margin: 0; background: #000; }
+      /* Paint the intro poster before React mounts to avoid a blank WebView frame. */
+      html, body {
+        width: 100%;
+        min-height: 100%;
+        margin: 0;
+        background-color: #000;
+        background-image: url('/intro-poster.jpg');
+        background-position: center center;
+        background-size: cover;
+        background-repeat: no-repeat;
+      }
+      #root { width: 100%; min-height: 100%; margin: 0; background: transparent; }
       body { overflow-x: hidden; }
     </style>
     <title>MEEi — Social Live Fun</title>
