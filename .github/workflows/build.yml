@@ -41,9 +41,30 @@ jobs:
 
       - name: Optimize intro video for Android WebView startup
         run: |
-          ffmpeg -hide_banner -loglevel error -i public/intro.mp4 -map 0:v:0 -map 0:a? -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 23 -g 24 -keyint_min 24 -sc_threshold 0 -c:a aac -b:a 96k -movflags +faststart -y public/intro-optimized.mp4
+          # Detect and remove only a leading black segment so the intro's first visible
+          # frame can start immediately instead of showing a black screen at launch.
+          START=$(python3 - <<'PY'
+          import re, subprocess
+          p = subprocess.run(
+              ['ffmpeg', '-hide_banner', '-i', 'public/intro.mp4',
+               '-vf', 'blackdetect=d=0.15:pix_th=0.10', '-an', '-f', 'null', '-'],
+              text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
+          )
+          matches = re.findall(r'black_start:([0-9.]+)\s+black_end:([0-9.]+)', p.stderr)
+          if matches:
+              first_start, first_end = map(float, matches[0])
+              if first_start <= 0.15 and 0.15 < first_end < 5.0:
+                  print(f'{first_end + 0.03:.3f}')
+              else:
+                  print('0')
+          else:
+              print('0')
+          PY
+          )
+          echo "Removing leading black frames up to ${START}s"
+          ffmpeg -hide_banner -loglevel error -i public/intro.mp4 -ss "$START" -map 0:v:0 -map 0:a? -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 23 -g 24 -keyint_min 24 -sc_threshold 0 -c:a aac -b:a 96k -movflags +faststart -y public/intro-optimized.mp4
           mv public/intro-optimized.mp4 public/intro.mp4
-          # A lightweight first-frame poster is displayed while WebView decodes video.
+          # Poster and native splash now use the first visible frame, not a black frame.
           ffmpeg -hide_banner -loglevel error -ss 0.10 -i public/intro.mp4 -frames:v 1 -vf "scale=720:-2" -q:v 4 -y public/intro-poster.jpg
 
       - name: Build Web App
