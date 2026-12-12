@@ -47,7 +47,7 @@ jobs:
           import re, subprocess
           p = subprocess.run(
               ['ffmpeg', '-hide_banner', '-i', 'public/intro.mp4',
-               '-vf', 'blackdetect=d=0.15:pix_th=0.10', '-an', '-f', 'null', '-'],
+               '-vf', 'blackdetect=d=0.08:pix_th=0.25', '-an', '-f', 'null', '-'],
               text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
           )
           matches = re.findall(r'black_start:([0-9.]+)\s+black_end:([0-9.]+)', p.stderr)
