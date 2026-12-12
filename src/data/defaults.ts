@@ -71,8 +71,7 @@ export const AVATAR_PRESETS = [
   { label: 'Resort Capsule', url: GENERATED_IMAGES.outfitsLookbook },
 ];
 
-export const INTRO_VIDEO_URL =
-  '/assets/aistudio/From_Klickpin.com-_From_beginner_to_obsessed_Bookmark_these_dreamy_mountain_escape_ideas_youll_want_to_recreate_this_weekend_for_a_polished_look_t_2_52cec1a2.mp4';
+export const INTRO_VIDEO_URL = '/intro.mp4';
 
 export const DEFAULT_CREATOR_STATE: CreatorAppState = {
   themeKey: 'espresso',
