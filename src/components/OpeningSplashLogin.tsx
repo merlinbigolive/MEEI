@@ -10,8 +10,6 @@ import {
   RotateCcw,
   Sparkles,
   UserCheck,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { INTRO_VIDEO_URL } from '../data/defaults';
 import { auth, googleProvider, OpeningAdRecord, syncUserProfile } from '../firebase';
@@ -52,13 +50,6 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     if (splashFallbackRef.current !== null) {
       window.clearTimeout(splashFallbackRef.current);
       splashFallbackRef.current = null;
-    }
-    // The HTML-level boot video covers the screen while React initializes.
-    // Remove it only when the React video is ready, or when moving to login/fallback.
-    const bootVideo = document.getElementById('meei-boot-intro');
-    if (bootVideo) {
-      try { (bootVideo as HTMLVideoElement).pause(); } catch {}
-      bootVideo.remove();
     }
     if (Capacitor.isNativePlatform()) {
       SplashScreen.hide({ fadeOutDuration: 0 }).catch(() => {});
@@ -130,16 +121,6 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   const attemptVideoPlayback = useCallback((el: HTMLVideoElement | null, isMuted: boolean) => {
     if (!el) return;
     try {
-      // Resume at the same point as the lightweight HTML boot video so the
-      // handoff from pre-React playback to the app video does not restart.
-      const bootVideo = document.getElementById('meei-boot-intro') as HTMLVideoElement | null;
-      if (bootVideo && el.readyState >= 1 && bootVideo.currentTime > 0.15) {
-        try {
-          if (Math.abs(el.currentTime - bootVideo.currentTime) > 0.4) {
-            el.currentTime = bootVideo.currentTime;
-          }
-        } catch {}
-      }
       // Android WebView & iOS require DOM properties + attributes set explicitly before play()
       el.defaultMuted = isMuted;
       el.muted = isMuted;
@@ -581,47 +562,9 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           className="relative z-10 w-full h-full object-cover bg-black"
         >
           <source src={resolvedIntroUrl} type="video/mp4" />
-          <source src={`.${INTRO_VIDEO_URL}`} type="video/mp4" />
         </video>
 
-        {/* Only shown if OS/WebView blocks muted autoplay completely */}
-        {needsTapToPlay && (
-          <button
-            type="button"
-            onClick={() => attemptVideoPlayback(videoRef.current, true)}
-            className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/50 text-white gap-3 cursor-pointer"
-          >
-            <span className="w-16 h-16 rounded-full bg-white/95 text-stone-950 flex items-center justify-center shadow-2xl">
-              <Play className="w-7 h-7 fill-current ml-0.5" />
-            </span>
-          </button>
-        )}
 
-        {videoReady && (
-          <>
-            <div className="absolute inset-0 z-10 bg-gradient-to-t from-black/65 via-transparent to-transparent pointer-events-none" />
-            <div className="absolute bottom-8 inset-x-6 pb-safe z-30 flex items-center justify-between gap-4">
-              <button
-                type="button"
-                onClick={() => setMuted((prev) => !prev)}
-                aria-label={muted ? 'Unmute intro video' : 'Mute intro video'}
-                className="min-w-[44px] min-h-[44px] px-3.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white flex items-center justify-center gap-2 text-xs font-medium hover:bg-black/75 transition-colors cursor-pointer"
-              >
-                {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                <span>{muted ? 'Sound off' : 'Sound on'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={goToLoginStage}
-                className="min-h-[44px] px-5 rounded-full bg-white text-stone-950 font-semibold text-xs inline-flex items-center gap-1.5 shadow-lg hover:bg-stone-100 transition-colors cursor-pointer"
-              >
-                <span>Continue</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </>
-        )}
       </div>
     );
   }
