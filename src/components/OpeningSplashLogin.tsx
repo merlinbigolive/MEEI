@@ -53,6 +53,13 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       window.clearTimeout(splashFallbackRef.current);
       splashFallbackRef.current = null;
     }
+    // The HTML-level boot video covers the screen while React initializes.
+    // Remove it only when the React video is ready, or when moving to login/fallback.
+    const bootVideo = document.getElementById('meei-boot-intro');
+    if (bootVideo) {
+      try { (bootVideo as HTMLVideoElement).pause(); } catch {}
+      bootVideo.remove();
+    }
     if (Capacitor.isNativePlatform()) {
       SplashScreen.hide({ fadeOutDuration: 0 }).catch(() => {});
     }
@@ -123,6 +130,16 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   const attemptVideoPlayback = useCallback((el: HTMLVideoElement | null, isMuted: boolean) => {
     if (!el) return;
     try {
+      // Resume at the same point as the lightweight HTML boot video so the
+      // handoff from pre-React playback to the app video does not restart.
+      const bootVideo = document.getElementById('meei-boot-intro') as HTMLVideoElement | null;
+      if (bootVideo && el.readyState >= 1 && bootVideo.currentTime > 0.15) {
+        try {
+          if (Math.abs(el.currentTime - bootVideo.currentTime) > 0.4) {
+            el.currentTime = bootVideo.currentTime;
+          }
+        } catch {}
+      }
       // Android WebView & iOS require DOM properties + attributes set explicitly before play()
       el.defaultMuted = isMuted;
       el.muted = isMuted;
