@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { SplashScreen } from '@capacitor/splash-screen';
 import { signInWithPopup } from 'firebase/auth';
 import {
   ArrowRight,
@@ -42,6 +44,19 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hasPlayedAdvanceRef = useRef(false);
+  const splashFallbackRef = useRef<number | null>(null);
+
+  // Keep Android's native launch screen visible until the intro's first frame
+  // is actually playing, preventing the WebView's unpainted white/blank frame.
+  const hideNativeSplash = useCallback(() => {
+    if (splashFallbackRef.current !== null) {
+      window.clearTimeout(splashFallbackRef.current);
+      splashFallbackRef.current = null;
+    }
+    if (Capacitor.isNativePlatform()) {
+      SplashScreen.hide({ fadeOutDuration: 0 }).catch(() => {});
+    }
+  }, []);
 
   const adsKey = approvedOpeningAds.map((a) => `${a.adId}:${a.slotNumber || 1}`).join('|');
   const activeOpeningAd = useMemo(
@@ -52,9 +67,10 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   const hasActivePaidAd = Boolean(activeOpeningAd && adMediaUrl);
 
   const goToLoginStage = useCallback(() => {
+    hideNativeSplash();
     setWebsitePreviewAd(null);
     setStage('login');
-  }, []);
+  }, [hideNativeSplash]);
 
   // Load Opening Ad media blob or data URL if approved ad exists
   useEffect(() => {
@@ -133,16 +149,18 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
               el.muted = true;
               el.setAttribute('muted', '');
               setMuted(true);
-              el.play().catch(() => setNeedsTapToPlay(true));
+              el.play().catch(() => { setNeedsTapToPlay(true); hideNativeSplash(); });
             } else {
               setNeedsTapToPlay(true);
+              hideNativeSplash();
             }
           });
       }
     } catch {
       setNeedsTapToPlay(true);
+      hideNativeSplash();
     }
-  }, []);
+  }, [hideNativeSplash]);
 
   const attachIntroVideoRef = useCallback(
     (node: HTMLVideoElement | null) => {
@@ -169,7 +187,10 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
 
   // Main splash playback lifecycle + Android APK stall/blocker watchdog
   useEffect(() => {
-    if (stage !== 'video' || websitePreviewAd) return;
+    if (stage !== 'video' || websitePreviewAd) {
+      hideNativeSplash();
+      return;
+    }
     hasPlayedAdvanceRef.current = false;
     setNeedsTapToPlay(false);
 
@@ -178,7 +199,11 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       const autoTimer = window.setTimeout(() => {
         goToLoginStage();
       }, 9000);
-      return () => window.clearTimeout(autoTimer);
+      const photoFallback = window.setTimeout(hideNativeSplash, 6000);
+      return () => {
+        window.clearTimeout(autoTimer);
+        window.clearTimeout(photoFallback);
+      };
     }
 
     const el = videoRef.current;
@@ -224,12 +249,23 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       attemptVideoPlayback(currentEl, true);
     }, 2500);
 
+    // If Android blocks autoplay or media decoding stalls, reveal the explicit
+    // tap-to-play fallback instead of leaving the native launch screen forever.
+    splashFallbackRef.current = window.setTimeout(() => {
+      hideNativeSplash();
+      setNeedsTapToPlay(true);
+    }, 6500);
+
     return () => {
       window.removeEventListener('focus', retryPlayback);
       document.removeEventListener('visibilitychange', handleVisibility);
       window.clearTimeout(retry1);
       window.clearTimeout(retry2);
       window.clearTimeout(stallWatchdog);
+      if (splashFallbackRef.current !== null) {
+        window.clearTimeout(splashFallbackRef.current);
+        splashFallbackRef.current = null;
+      }
     };
   }, [
     stage,
@@ -241,6 +277,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     attemptVideoPlayback,
     goToLoginStage,
     muted,
+    hideNativeSplash,
   ]);
 
   // Keep DOM muted state synchronized when user toggles Sound button
@@ -325,6 +362,8 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
               <img
                 src={adMediaUrl}
                 alt={activeOpeningAd.title || 'MEEi Opening Ad'}
+                onLoad={hideNativeSplash}
+                onError={() => { hideNativeSplash(); setAdMediaUrl(''); }}
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -344,6 +383,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                   setVideoReady(true);
                   attemptVideoPlayback(videoRef.current, muted);
                 }}
+                onPlaying={hideNativeSplash}
                 onTimeUpdate={(e) => {
                   if (e.currentTarget.currentTime > 0.1) {
                     hasPlayedAdvanceRef.current = true;
@@ -494,6 +534,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           onPlaying={() => {
             setVideoReady(true);
             setNeedsTapToPlay(false);
+            hideNativeSplash();
           }}
           onTimeUpdate={(e) => {
             if (e.currentTarget.currentTime > 0.05) {
@@ -503,6 +544,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           }}
           onEnded={goToLoginStage}
           onError={() => {
+            hideNativeSplash();
             goToLoginStage();
           }}
           className="relative z-10 w-full h-full object-cover bg-black"
