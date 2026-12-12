@@ -362,6 +362,8 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
               <img
                 src={adMediaUrl}
                 alt={activeOpeningAd.title || 'MEEi Opening Ad'}
+                onLoad={hideNativeSplash}
+                onError={() => { hideNativeSplash(); setAdMediaUrl(''); }}
                 className="w-full h-full object-cover"
               />
             ) : (
