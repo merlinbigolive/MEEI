@@ -147,18 +147,20 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
               el.muted = true;
               el.setAttribute('muted', '');
               setMuted(true);
-              el.play().catch(() => { setNeedsTapToPlay(true); hideNativeSplash(); });
+              el.play().catch(() => {
+                // Keep the native launch frame until poster/video pixels paint.
+                setNeedsTapToPlay(true);
+              });
             } else {
+              // Autoplay rejection must not expose an unpainted WebView.
               setNeedsTapToPlay(true);
-              hideNativeSplash();
             }
           });
       }
     } catch {
       setNeedsTapToPlay(true);
-      hideNativeSplash();
     }
-  }, [hideNativeSplash]);
+  }, []);
 
   const attachIntroVideoRef = useCallback(
     (node: HTMLVideoElement | null) => {
@@ -518,6 +520,16 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     // Default: Original MEEi Intro Video (plays directly with zero pre-video splash/logo screen, then opens Login)
     return (
       <div className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center overflow-hidden">
+        <img
+          src="/intro-poster.jpg"
+          alt=""
+          aria-hidden="true"
+          onLoad={() => {
+            // Reveal the loaded poster before removing the native launch screen.
+            requestAnimationFrame(() => requestAnimationFrame(hideNativeSplash));
+          }}
+          className="absolute inset-0 z-10 w-full h-full object-cover"
+        />
         <video
           key="meei-intro-video"
           ref={attachIntroVideoRef}
@@ -564,7 +576,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
             hideNativeSplash();
             goToLoginStage();
           }}
-          className="relative z-10 w-full h-full object-cover bg-black"
+          className={`relative z-20 w-full h-full object-cover bg-transparent transition-opacity duration-100 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
         >
           <source src={resolvedIntroUrl} type="video/mp4" />
         </video>
