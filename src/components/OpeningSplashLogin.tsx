@@ -1,21 +1,42 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Capacitor } from '@capacitor/core';
-import { SplashScreen } from '@capacitor/splash-screen';
 import { signInWithPopup } from 'firebase/auth';
 import {
   ArrowRight,
   ExternalLink,
   Link2,
-  Play,
   RotateCcw,
   Sparkles,
   UserCheck,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { INTRO_VIDEO_URL } from '../data/defaults';
 import { auth, googleProvider, OpeningAdRecord, syncUserProfile } from '../firebase';
 import { getCountryNameByCode } from '../data/countries';
 import { loadOpeningAdBlobUrl } from '../utils/openingAdMedia';
 import { isValidHttpsUrl, pickNextOpeningAdFromPool } from '../utils/pricing';
+
+interface MeeiEarlySplashController {
+  active?: boolean;
+  ended?: boolean;
+  dismiss?: () => void;
+}
+
+interface CapacitorRuntimeBridge {
+  isNativePlatform?: () => boolean;
+  Plugins?: {
+    SplashScreen?: {
+      hide?: (options?: { fadeOutDuration?: number }) => Promise<void>;
+    };
+  };
+}
+
+declare global {
+  interface Window {
+    __meeiEarlySplash?: MeeiEarlySplashController;
+    Capacitor?: CapacitorRuntimeBridge;
+  }
+}
 
 interface OpeningSplashLoginProps {
   onComplete: () => void;
@@ -30,19 +51,27 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   approvedOpeningAds = [],
   onOpenAdPublisherProfile,
 }) => {
-  const [stage, setStage] = useState<'video' | 'login'>(initialStage);
+  const earlySplashHandled =
+    typeof window !== 'undefined' && Boolean(window.__meeiEarlySplash?.ended);
+  const [stage, setStage] = useState<'video' | 'login'>(() =>
+    initialStage === 'video' && earlySplashHandled ? 'login' : initialStage
+  );
   const [muted, setMuted] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [skipSecondsLeft, setSkipSecondsLeft] = useState<number>(4);
   const [adMediaUrl, setAdMediaUrl] = useState<string>('');
   const [websitePreviewAd, setWebsitePreviewAd] = useState<OpeningAdRecord | null>(null);
-  const [needsTapToPlay, setNeedsTapToPlay] = useState(false);
   const [videoReady, setVideoReady] = useState(false);
+  const [isReplaying, setIsReplaying] = useState(false);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hasPlayedAdvanceRef = useRef(false);
   const splashFallbackRef = useRef<number | null>(null);
+
+  const earlySplashActive =
+    typeof window !== 'undefined' &&
+    Boolean(window.__meeiEarlySplash?.active && !window.__meeiEarlySplash?.ended);
 
   // Keep Android's native launch screen visible until the intro's first frame
   // is actually playing, preventing the WebView's unpainted white/blank frame.
@@ -51,8 +80,13 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       window.clearTimeout(splashFallbackRef.current);
       splashFallbackRef.current = null;
     }
-    if (Capacitor.isNativePlatform()) {
-      SplashScreen.hide({ fadeOutDuration: 0 }).catch(() => {});
+    try {
+      const cap = typeof window !== 'undefined' ? window.Capacitor : undefined;
+      if (cap?.isNativePlatform?.()) {
+        cap.Plugins?.SplashScreen?.hide?.({ fadeOutDuration: 0 })?.catch?.(() => {});
+      }
+    } catch {
+      // Ignore bridge errors on web preview
     }
   }, []);
 
@@ -65,10 +99,40 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   const hasActivePaidAd = Boolean(activeOpeningAd && adMediaUrl);
 
   const goToLoginStage = useCallback(() => {
+    window.__meeiEarlySplash?.dismiss?.();
     hideNativeSplash();
     setWebsitePreviewAd(null);
     setStage('login');
   }, [hideNativeSplash]);
+
+  // Dismiss any early HTML intro splash if showing Paid Opening Ad or Login stage
+  useEffect(() => {
+    if (stage === 'login' || hasActivePaidAd || isReplaying) {
+      window.__meeiEarlySplash?.dismiss?.();
+      if (stage === 'login') {
+        hideNativeSplash();
+      }
+    }
+  }, [stage, hasActivePaidAd, isReplaying, hideNativeSplash]);
+
+  // Listen for index.html early splash completion so intro plays once and opens Login
+  useEffect(() => {
+    if (stage !== 'video' || hasActivePaidAd || isReplaying) return;
+    if (typeof window === 'undefined') return;
+
+    if (window.__meeiEarlySplash?.ended) {
+      goToLoginStage();
+      return;
+    }
+
+    const handleEarlySplashEnded = () => {
+      goToLoginStage();
+    };
+    window.addEventListener('meei-early-splash-ended', handleEarlySplashEnded);
+    return () => {
+      window.removeEventListener('meei-early-splash-ended', handleEarlySplashEnded);
+    };
+  }, [stage, hasActivePaidAd, isReplaying, goToLoginStage]);
 
   // Load Opening Ad media blob or data URL if approved ad exists
   useEffect(() => {
@@ -121,7 +185,6 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   const attemptVideoPlayback = useCallback((el: HTMLVideoElement | null, isMuted: boolean) => {
     if (!el) return;
     try {
-      // Android WebView & iOS require DOM properties + attributes set explicitly before play()
       el.defaultMuted = isMuted;
       el.muted = isMuted;
       el.playsInline = true;
@@ -136,29 +199,18 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
 
       const playPromise = el.play();
       if (playPromise && typeof playPromise.then === 'function') {
-        playPromise
-          .then(() => {
-            setNeedsTapToPlay(false);
-          })
-          .catch(() => {
-            // If unmuted autoplay was blocked by WebView, immediately retry muted
-            if (!isMuted) {
-              el.defaultMuted = true;
-              el.muted = true;
-              el.setAttribute('muted', '');
-              setMuted(true);
-              el.play().catch(() => {
-                // Keep the native launch frame until poster/video pixels paint.
-                setNeedsTapToPlay(true);
-              });
-            } else {
-              // Autoplay rejection must not expose an unpainted WebView.
-              setNeedsTapToPlay(true);
-            }
-          });
+        playPromise.catch(() => {
+          if (!isMuted) {
+            el.defaultMuted = true;
+            el.muted = true;
+            el.setAttribute('muted', '');
+            setMuted(true);
+            el.play().catch(() => {});
+          }
+        });
       }
     } catch {
-      setNeedsTapToPlay(true);
+      // Ignore autoplay errors before user gesture
     }
   }, []);
 
@@ -191,15 +243,20 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       hideNativeSplash();
       return;
     }
+
+    // If index.html early splash is already playing the default intro, let it finish without spawning a duplicate player
+    if (!hasActivePaidAd && !isReplaying && earlySplashActive) {
+      return;
+    }
+
     hasPlayedAdvanceRef.current = false;
-    setNeedsTapToPlay(false);
 
     if (hasActivePaidAd && activeOpeningAd?.mediaKind === 'photo') {
       setVideoReady(true);
       const autoTimer = window.setTimeout(() => {
         goToLoginStage();
       }, 9000);
-      const photoFallback = window.setTimeout(hideNativeSplash, 6000);
+      const photoFallback = window.setTimeout(hideNativeSplash, 2000);
       return () => {
         window.clearTimeout(autoTimer);
         window.clearTimeout(photoFallback);
@@ -210,8 +267,6 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     if (!el) return;
 
     try {
-      // Let the browser's initial preload continue; calling load() here can restart
-      // an already-started media request on Android WebView.
       if (el.currentTime > 0 && el.ended) {
         el.currentTime = 0;
       }
@@ -236,23 +291,21 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     window.addEventListener('focus', retryPlayback);
     document.addEventListener('visibilitychange', handleVisibility);
 
-    // Retry quickly in case APK WebView finishes mounting after paint
     const retry1 = window.setTimeout(retryPlayback, 180);
     const retry2 = window.setTimeout(retryPlayback, 700);
 
-    // Android WebView recovery: retry playback, but never skip the intro
-    // merely because a device takes longer to prepare the first video frame.
     const stallWatchdog = window.setTimeout(() => {
       const currentEl = videoRef.current;
       if (!currentEl || hasPlayedAdvanceRef.current) return;
       attemptVideoPlayback(currentEl, true);
     }, 2500);
 
-    // If Android blocks autoplay or media decoding stalls, reveal the explicit
-    // tap-to-play fallback instead of leaving the native launch screen forever.
     splashFallbackRef.current = window.setTimeout(() => {
       hideNativeSplash();
-      setNeedsTapToPlay(true);
+      const currentEl = videoRef.current;
+      if (!hasPlayedAdvanceRef.current && (!currentEl || currentEl.paused || currentEl.currentTime < 0.1)) {
+        goToLoginStage();
+      }
     }, 6500);
 
     return () => {
@@ -269,6 +322,8 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   }, [
     stage,
     hasActivePaidAd,
+    isReplaying,
+    earlySplashActive,
     activeOpeningAd?.adId,
     activeOpeningAd?.mediaKind,
     adMediaUrl,
@@ -517,15 +572,24 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       );
     }
 
+    // If index.html early splash is actively playing the default intro, keep a clean black layer behind it
+    if (!isReplaying && earlySplashActive) {
+      return <div className="fixed inset-0 z-[100] bg-black" />;
+    }
+
     // Default: Original MEEi Intro Video (plays directly with zero pre-video splash/logo screen, then opens Login)
     return (
-      <div className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center overflow-hidden">
+      <div
+        className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center overflow-hidden"
+        onClick={() => {
+          if (muted) setMuted(false);
+        }}
+      >
         <img
-          src="/intro-poster.jpg"
+          src={typeof window !== 'undefined' && window.location.protocol === 'file:' ? './intro-poster.jpg' : '/intro-poster.jpg'}
           alt=""
           aria-hidden="true"
           onLoad={() => {
-            // Reveal the loaded poster before removing the native launch screen.
             requestAnimationFrame(() => requestAnimationFrame(hideNativeSplash));
           }}
           className="absolute inset-0 z-10 w-full h-full object-cover"
@@ -537,18 +601,14 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           muted={muted}
           playsInline
           preload="auto"
-          poster="/intro-poster.jpg"
-          fetchPriority="high"
+          poster={typeof window !== 'undefined' && window.location.protocol === 'file:' ? './intro-poster.jpg' : '/intro-poster.jpg'}
           disablePictureInPicture
           onLoadedMetadata={() => {
-            // Metadata alone does not mean a frame is ready. Keep the native
-            // first-frame launch image visible until decoded video pixels exist.
             attemptVideoPlayback(videoRef.current, muted);
           }}
           onLoadedData={(e) => {
             setVideoReady(true);
             const video = e.currentTarget;
-            // Keep the native launch screen until the first intro frame is actually decoded.
             if (typeof video.requestVideoFrameCallback === 'function') {
               video.requestVideoFrameCallback(() => hideNativeSplash());
             } else {
@@ -562,7 +622,6 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           }}
           onPlaying={() => {
             setVideoReady(true);
-            setNeedsTapToPlay(false);
             hideNativeSplash();
           }}
           onTimeUpdate={(e) => {
@@ -576,12 +635,10 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
             hideNativeSplash();
             goToLoginStage();
           }}
-          className={`relative z-20 w-full h-full object-cover bg-transparent transition-opacity duration-100 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
+          className={`meei-splash-video relative z-20 w-full h-full object-cover bg-transparent transition-opacity duration-100 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
         >
           <source src={resolvedIntroUrl} type="video/mp4" />
         </video>
-
-
       </div>
     );
   }
@@ -591,7 +648,11 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       <div className="w-full max-w-sm flex justify-end">
         <button
           type="button"
-          onClick={() => setStage('video')}
+          onClick={() => {
+            setVideoReady(false);
+            setIsReplaying(true);
+            setStage('video');
+          }}
           className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-xs font-medium text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
