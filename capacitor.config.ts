@@ -7,7 +7,7 @@ const config: CapacitorConfig = {
   backgroundColor: '#000000',
   server: {
     androidScheme: 'https',
-    hostname: 'localhost',
+    hostname: 'ais-pre-74cprwleyf6o63ziwifk7k-975044198666.asia-northeast1.run.app',
   },
   android: {
     backgroundColor: '#000000'

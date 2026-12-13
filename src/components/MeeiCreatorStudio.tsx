@@ -9,8 +9,10 @@ import {
   Crown,
   Flame,
   Gem,
+  Gift,
   KeyRound,
   Lock,
+  Megaphone,
   Menu,
   Mic,
   MicOff,
@@ -25,6 +27,7 @@ import {
   Sparkles,
   Swords,
   Timer,
+  Trophy,
   Unlock,
   UserCheck,
   UserPlus,
@@ -378,6 +381,55 @@ const DragonEmblemBadge: React.FC<{ small?: boolean }> = ({ small = false }) => 
   </span>
 );
 
+const WingedRankCrest: React.FC = () => (
+  <svg viewBox="0 0 64 40" className="w-10 h-7 drop-shadow-[0_2px_8px_rgba(245,158,11,0.55)]" fill="none">
+    <path
+      d="M4 11C12 10 19 14 23 20C15 21 9 18 4 11Z"
+      fill="url(#wingL)"
+      stroke="#FEF08A"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M60 11C52 10 45 14 41 20C49 21 55 18 60 11Z"
+      fill="url(#wingR)"
+      stroke="#FEF08A"
+      strokeWidth="1.2"
+    />
+    <path
+      d="M8 20C15 20 20 22 24 26C17 27 11 25 8 20Z"
+      fill="#F59E0B"
+      opacity="0.88"
+    />
+    <path
+      d="M56 20C49 20 44 22 40 26C47 27 53 25 56 20Z"
+      fill="#F59E0B"
+      opacity="0.88"
+    />
+    <path
+      d="M32 6L41 12V23C41 29 36.5 33.5 32 36C27.5 33.5 23 29 23 23V12L32 6Z"
+      fill="url(#shieldC)"
+      stroke="#FEF9C3"
+      strokeWidth="1.6"
+    />
+    <path d="M27 17L30 21L32 15L34 21L37 17L36 25H28L27 17Z" fill="#7C2D12" />
+    <defs>
+      <linearGradient id="wingL" x1="4" y1="11" x2="23" y2="21" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#FDE047" />
+        <stop offset="1" stopColor="#D97706" />
+      </linearGradient>
+      <linearGradient id="wingR" x1="60" y1="11" x2="41" y2="21" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#FDE047" />
+        <stop offset="1" stopColor="#D97706" />
+      </linearGradient>
+      <linearGradient id="shieldC" x1="23" y1="6" x2="41" y2="36" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#FEF08A" />
+        <stop offset="0.55" stopColor="#F59E0B" />
+        <stop offset="1" stopColor="#B45309" />
+      </linearGradient>
+    </defs>
+  </svg>
+);
+
 export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   user,
   profileName,
@@ -598,18 +650,45 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   const [rotatingViewers, setRotatingViewers] = useState<StudioPersonProfile[]>(
     INITIAL_VIEWERS.slice(0, 3)
   );
-  const [chatItems, setChatItems] = useState<Array<{ id: string; user: StudioPersonProfile; text: string }>>([
+  const [chatItems, setChatItems] = useState<
+    Array<{
+      id: string;
+      user: StudioPersonProfile;
+      text: string;
+      kind?: 'chat' | 'join' | 'gift' | 'notice';
+      level?: number;
+    }>
+  >([
+    {
+      id: 'notice_1',
+      user: hostProfile,
+      text: '24/7 moderated live room. Reported content or violations will be penalized.',
+      kind: 'notice',
+      level: 34,
+    },
+    {
+      id: 'join_1',
+      user: INITIAL_VIEWERS[0],
+      text: 'joined',
+      kind: 'join',
+      level: 56,
+    },
     {
       id: 'chat_1',
-      user: INITIAL_VIEWERS[0],
-      text: 'Upright 0° camera & 8-Preset Filters Kit look crisp!',
+      user: INITIAL_VIEWERS[1],
+      text: 'The host looks amazing tonight! Loving the live session.',
+      kind: 'chat',
+      level: 30,
     },
     {
       id: 'chat_2',
-      user: INITIAL_VIEWERS[1],
-      text: 'Tap any name for Profile & Manage ✨',
+      user: INITIAL_VIEWERS[2],
+      text: 'Come and chat with the host 💬',
+      kind: 'chat',
+      level: 30,
     },
   ]);
+  const [chatFilterTab, setChatFilterTab] = useState<'all' | 'room' | 'chat'>('all');
   const [liveMessages, setLiveMessages] = useState<LiveRoomMessageRecord[]>([]);
   const [chatInput, setChatInput] = useState('');
   const [bigBursts, setBigBursts] = useState<Array<{ id: number; glyph: string }>>([]);
@@ -617,6 +696,11 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   // Drawers & Sheets
   const [threeLinesOpen, setThreeLinesOpen] = useState(false);
   const [viewersModalOpen, setViewersModalOpen] = useState(false);
+  const [hourRankModalOpen, setHourRankModalOpen] = useState(false);
+  const [chestSecondsLeft, setChestSecondsLeft] = useState(59 * 60 + 23);
+  const [liveSessionBeans, setLiveSessionBeans] = useState<number>(
+    watchingRoom?.giftPool || 76928
+  );
   const [shareSheetOpen, setShareSheetOpen] = useState(false);
   const [inviteFriends, setInviteFriends] = useState(INITIAL_INVITE_FRIENDS);
   const [inspectedUser, setInspectedUser] = useState<StudioPersonProfile | null>(null);
@@ -1745,13 +1829,14 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     return () => window.clearInterval(timer);
   }, [isLiveRunning, allViewers]);
 
-  // 1V1 & Multi-PK Countdown Ticker
+  // 1V1 & Multi-PK Countdown Ticker + Treasure Chest Timer
   useEffect(() => {
-    if (!isLiveRunning || (currentMode !== 'Multi PK' && currentMode !== '1V1 PK') || !pkRunning) {
-      return;
-    }
+    if (!isLiveRunning) return;
     const timer = window.setInterval(() => {
-      setPkSecondsLeft((sec) => (sec > 0 ? sec - 1 : pkMinutes * 60));
+      setChestSecondsLeft((sec) => (sec > 0 ? sec - 1 : 59 * 60 + 59));
+      if ((currentMode === 'Multi PK' || currentMode === '1V1 PK') && pkRunning) {
+        setPkSecondsLeft((sec) => (sec > 0 ? sec - 1 : pkMinutes * 60));
+      }
     }, 1000);
     return () => window.clearInterval(timer);
   }, [isLiveRunning, currentMode, pkRunning, pkMinutes]);
@@ -1869,8 +1954,8 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     const txt = chatInput.trim();
     if (!txt) return;
     setChatItems((prev) => [
-      ...prev.slice(-24),
-      { id: `cm_${Date.now()}`, user: hostProfile, text: txt },
+      ...prev.slice(-28),
+      { id: `cm_${Date.now()}`, user: hostProfile, text: txt, kind: 'chat', level: 34 },
     ]);
     setChatInput('');
 
@@ -1895,8 +1980,8 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       setBigBursts((prev) => prev.filter((b) => b.id !== id));
     }, 1700);
     setChatItems((prev) => [
-      ...prev.slice(-24),
-      { id: `be_${Date.now()}`, user: hostProfile, text: `${item.emoji} ${item.label}` },
+      ...prev.slice(-28),
+      { id: `be_${Date.now()}`, user: hostProfile, text: `${item.emoji} ${item.label}`, kind: 'chat', level: 34 },
     ]);
     onShowToast(`Sent ${item.emoji} ${item.label}`);
   };
@@ -1975,12 +2060,15 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     }
 
     setGiftBoxOpen(false);
+    setLiveSessionBeans((prev) => prev + totalBeans);
     setChatItems((prev) => [
-      ...prev.slice(-24),
+      ...prev.slice(-28),
       {
         id: `gf_${Date.now()}`,
         user: hostProfile,
-        text: `Sent 🎁 ${gift.name} ×${cleanQty} (💎 ${totalCost.toLocaleString()} · +${totalBeans.toLocaleString()} Beans)`,
+        text: `Sent 🎁 ${gift.name} ×${cleanQty} (+${totalBeans.toLocaleString()} Beans)`,
+        kind: 'gift',
+        level: 34,
       },
     ]);
     onShowToast(`Sent ${gift.name} ×${cleanQty} → ${hostName}`);
@@ -2026,7 +2114,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     onShowToast(`${inspectedUser.name} ${action}: ${nextVal ? 'ON' : 'OFF'}`);
   };
 
-  // Merge Firestore live comments + studio comments for display (must stay above conditional return)
+  // Merge Firestore live comments + studio comments & filter by All / Room / Chat rail
   const mergedComments = useMemo(() => {
     const remote = liveMessages.map((m) => ({
       id: m.id,
@@ -2039,14 +2127,30 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         avatar: DEFAULT_AVATAR,
       } as StudioPersonProfile,
       text: m.text,
+      kind: 'chat' as const,
+      level: 18,
     }));
     const blockedUids = new Set(
       allViewers.filter((v) => v.blocked).map((v) => v.userId)
     );
     return [...chatItems, ...remote]
       .filter((c) => !blockedUids.has(c.user.userId))
-      .slice(-5);
-  }, [chatItems, liveMessages, allViewers]);
+      .filter((c) => {
+        const k = c.kind || 'chat';
+        if (chatFilterTab === 'chat') return k === 'chat';
+        if (chatFilterTab === 'room') return k === 'join' || k === 'gift' || k === 'notice';
+        return true;
+      })
+      .slice(-6);
+  }, [chatItems, liveMessages, allViewers, chatFilterTab]);
+
+  const topSupporters = useMemo(() => {
+    const baseLabels = ['999.9K', '482.5K', '128.0K'];
+    return rotatingViewers.slice(0, 2).map((v, idx) => ({
+      viewer: v,
+      scoreLabel: baseLabels[idx] || '48.0K',
+    }));
+  }, [rotatingViewers]);
 
   // Strict 18+ Safety Age Gate (preserved)
   if (!canAccessLive18Plus) {
@@ -2547,12 +2651,12 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         </section>
       ) : (
         /* ===================================================================
-           (2) ACTIVE LIVE STUDIO SCREEN
+           (2) ACTIVE LIVE STUDIO SCREEN (Full-bleed Streaming HUD)
            =================================================================== */
         <section className="relative flex-1 w-full h-full bg-[#0A0A0E] flex flex-col justify-between overflow-hidden">
           {/* Solo Live Full-Screen Background */}
           {currentMode === 'Live' && (
-            <div className="absolute inset-0 z-0 border-[1.5px] border-[#D4AF37]/70 pointer-events-none">
+            <div className="absolute inset-0 z-0 pointer-events-none">
               <video
                 ref={soloVideoRef}
                 autoPlay
@@ -2570,72 +2674,106 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   usingHardwareCamera ? 'opacity-0 pointer-events-none' : 'opacity-100'
                 }`}
               />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#060606]/70 via-transparent to-[#060606]/85" />
+              <div className="absolute inset-0 bg-gradient-to-b from-black/55 via-transparent to-black/75" />
             </div>
           )}
 
-          {/* Top Bar: Host Avatar + Name + ID | SA Badge | 3 Rotating Viewers + Count + X */}
-          <header className="relative z-30 px-3 pt-3 pb-1.5 flex items-center justify-between gap-1.5 bg-gradient-to-b from-[#060606]/90 via-[#060606]/55 to-transparent shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                setManageModOpen(false);
-                setInspectedUser(hostProfile);
-              }}
-              className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
-            >
-              <div className="w-9 h-9 rounded-full p-[2px] bg-gradient-to-br from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] shrink-0">
-                <ResilientImage
-                  src={activeRoom?.hostAvatar || effectiveAvatar}
-                  alt="Host Avatar"
-                  fallbackLabel={effectiveName}
-                  className="w-full h-full rounded-full object-cover bg-[#0E0E12]"
-                />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#F6E27A] animate-pulse shrink-0" />
-                  <p className="text-[11px] font-extrabold text-white truncate">
+          {/* Top Bar: Host Capsule (Avatar + Name + Viewers + Follow/Invite) | Gold Winged Emblem | Top Supporters | Audience + X */}
+          <header className="relative z-30 px-3 pt-3 pb-1 flex items-center justify-between gap-1.5 shrink-0">
+            {/* Left Host Capsule */}
+            <div className="flex items-center gap-1.5 rounded-full bg-black/48 backdrop-blur-md border border-white/15 p-1 pr-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setManageModOpen(false);
+                  setInspectedUser(hostProfile);
+                }}
+                className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+              >
+                <div className="w-8 h-8 rounded-full p-[1.5px] bg-gradient-to-br from-[#FDE047] via-[#F59E0B] to-[#EC4899] shrink-0">
+                  <ResilientImage
+                    src={activeRoom?.hostAvatar || effectiveAvatar}
+                    alt="Host Avatar"
+                    fallbackLabel={effectiveName}
+                    className="w-full h-full rounded-full object-cover bg-[#0E0E12]"
+                  />
+                </div>
+                <div className="min-w-0 pr-0.5">
+                  <p className="text-[11px] font-extrabold text-white truncate max-w-[78px] leading-tight">
                     {activeRoom?.hostName || effectiveName}
                   </p>
+                  <p className="text-[9.5px] font-semibold text-white/85 flex items-center gap-1 tabular-nums leading-tight">
+                    <Users className="w-2.5 h-2.5 text-white/75 shrink-0" />
+                    <span>{viewersTotal.toLocaleString()}</span>
+                  </p>
                 </div>
-                <p className="text-[9px] font-mono font-bold text-[#F6E27A] truncate">
-                  ID: {activeRoom?.hostPublicId || effectiveMeeiId}
-                </p>
-              </div>
-            </button>
+              </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  if (watchingRoom) {
+                    handleFollowToggle(
+                      watchingRoom.hostUid,
+                      watchingRoom.hostName || effectiveName
+                    );
+                  } else {
+                    setShareSheetOpen(true);
+                  }
+                }}
+                aria-label={watchingRoom ? 'Follow Host' : 'Invite Viewers'}
+                className="w-7 h-7 rounded-full bg-gradient-to-br from-[#6366F1] to-[#4F46E5] text-white flex items-center justify-center shrink-0 shadow cursor-pointer"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            {/* Center-Right: Gold Winged Crest + Top Supporters + Viewers + Close */}
             <div className="flex items-center gap-1 shrink-0">
-              {isAdmin && onOpenAdminPanel && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAdminPanel('sa_hub')}
-                  className="px-1.5 py-1 rounded-full bg-[#060606] border border-[#D4AF37] text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-0.5 cursor-pointer"
-                  title="SA Admin Hub"
-                >
-                  <Shield className="w-2.5 h-2.5" />
-                  <span>SA</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setHourRankModalOpen(true)}
+                aria-label="Open Host Hour Rank"
+                className="shrink-0 hover:scale-105 transition-transform cursor-pointer"
+              >
+                <WingedRankCrest />
+              </button>
 
-              <div className="flex items-center -space-x-1.5">
-                {rotatingViewers.slice(0, 3).map((v) => (
+              <div className="flex items-center gap-1">
+                {topSupporters.map(({ viewer, scoreLabel }, idx) => (
                   <button
-                    key={v.id}
+                    key={viewer.id}
                     type="button"
                     onClick={() => {
                       setManageModOpen(false);
-                      setInspectedUser(v);
+                      setInspectedUser(viewer);
                     }}
-                    title={`${v.name} (ID: ${v.userId})`}
-                    className="w-6 h-6 rounded-full p-[1.5px] bg-gradient-to-br from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] overflow-hidden shrink-0 cursor-pointer"
+                    title={`${viewer.name} · ${scoreLabel}`}
+                    className="relative flex flex-col items-center shrink-0 cursor-pointer"
                   >
-                    <ResilientImage
-                      src={v.avatar}
-                      alt={v.name}
-                      fallbackLabel={v.name}
-                      className="w-full h-full rounded-full object-cover"
-                    />
+                    <div
+                      className={`w-7 h-7 rounded-full p-[1.5px] overflow-hidden ${
+                        idx === 0
+                          ? 'bg-gradient-to-br from-[#FDE047] to-[#D97706]'
+                          : 'bg-gradient-to-br from-[#A855F7] to-[#6366F1]'
+                      }`}
+                    >
+                      <ResilientImage
+                        src={viewer.avatar}
+                        alt={viewer.name}
+                        fallbackLabel={viewer.name}
+                        className="w-full h-full rounded-full object-cover"
+                      />
+                    </div>
+                    <span
+                      className={`-mt-1.5 px-1 rounded-full text-[7px] font-black tabular-nums leading-tight shadow ${
+                        idx === 0
+                          ? 'bg-[#FACC15] text-[#1C1917]'
+                          : 'bg-[#7C3AED] text-white'
+                      }`}
+                    >
+                      {scoreLabel}
+                    </span>
                   </button>
                 ))}
               </div>
@@ -2643,26 +2781,135 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               <button
                 type="button"
                 onClick={() => setViewersModalOpen(true)}
-                className="px-2 py-1 rounded-full bg-[#0E0E12]/90 border border-[#F6E27A]/55 text-white text-[10px] font-mono font-extrabold flex items-center gap-1 cursor-pointer"
+                aria-label="Active Viewers"
+                className="w-7 h-7 rounded-full bg-black/40 border border-white/15 text-white flex items-center justify-center shrink-0 cursor-pointer"
               >
-                <span>{viewersTotal.toLocaleString()}</span>
+                <Users className="w-3.5 h-3.5" />
               </button>
+
+              {isAdmin && onOpenAdminPanel && (
+                <button
+                  type="button"
+                  onClick={() => onOpenAdminPanel('sa_hub')}
+                  className="px-1.5 h-7 rounded-full bg-black/55 border border-[#D4AF37]/80 text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-0.5 cursor-pointer"
+                  title="SA Admin Hub"
+                >
+                  <Shield className="w-2.5 h-2.5" />
+                  <span>SA</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => setSummaryModalOpen(true)}
                 aria-label="End Live Stream"
-                className="w-7 h-7 rounded-full bg-[#FFFFFF] text-[#060606] border border-[#D4AF37] flex items-center justify-center shadow cursor-pointer"
+                className="w-7 h-7 rounded-full bg-black/40 border border-white/20 text-white flex items-center justify-center shadow cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
           </header>
 
+          {/* Sub-Header Strip: Hour NO. 12 + Level/Earnings + Gift Goal + Chest Timer | Floating Host Rank LINK Card */}
+          <div className="relative z-20 px-3 pt-0.5 pb-1 flex items-start justify-between gap-2 shrink-0">
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => setHourRankModalOpen(true)}
+                  className="px-2 py-0.5 rounded-full bg-gradient-to-r from-[#EA580C]/92 to-[#F59E0B]/88 text-white text-[9.5px] font-extrabold flex items-center gap-1 shadow cursor-pointer"
+                >
+                  <Flame className="w-3 h-3 text-[#FEF08A] shrink-0" />
+                  <span className="whitespace-nowrap">Hour NO. 12</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setHourRankModalOpen(true)}
+                  className="px-2 py-0.5 rounded-full bg-black/48 backdrop-blur-md border border-white/15 text-white text-[9.5px] font-bold flex items-center gap-1.5 tabular-nums cursor-pointer"
+                >
+                  <span className="px-1 py-[0.5px] rounded-full bg-gradient-to-r from-[#E11D48] to-[#F97316] text-[8px] font-black text-white">
+                    34
+                  </span>
+                  <span>{liveSessionBeans.toLocaleString()}</span>
+                </button>
+
+                {!watchingRoom && currentMode === 'Live' && !usingHardwareCamera && (
+                  <button
+                    type="button"
+                    onClick={() => startOrRetryHardwareCamera(true)}
+                    className="px-2 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
+                  >
+                    <Video className="w-2.5 h-2.5" />
+                    <span>Cam On</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGiftBoxOpen(true)}
+                  className="px-2 py-1 rounded-xl bg-black/48 backdrop-blur-md border border-white/15 flex items-center gap-1.5 text-left cursor-pointer"
+                >
+                  <span className="w-5 h-5 rounded-lg bg-gradient-to-br from-[#F43F5E] to-[#FB923C] flex items-center justify-center shrink-0">
+                    <Gift className="w-3 h-3 text-white" />
+                  </span>
+                  <div className="leading-tight">
+                    <p className="text-[9px] font-extrabold text-white whitespace-nowrap">Gift Goal</p>
+                    <p className="text-[8px] font-mono text-white/75 tabular-nums">
+                      {Math.min(100, Math.round((liveSessionBeans % 10000) / 100))}% · Tap 🎁
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setDiamondShopOpen(true)}
+                  className="flex flex-col items-center cursor-pointer"
+                  title="Lucky Bonus Chest"
+                >
+                  <div className="w-7 h-6 rounded-lg bg-gradient-to-b from-[#FDE047] via-[#D97706] to-[#78350F] border border-[#FEF08A]/70 flex items-center justify-center shadow">
+                    <Crown className="w-3.5 h-3.5 text-[#451A03]" />
+                  </div>
+                  <span className="-mt-1 px-1.5 py-[1px] rounded-full bg-black/75 border border-[#FACC15]/40 text-[#FEF08A] text-[8px] font-mono font-extrabold tabular-nums">
+                    {String(Math.floor(chestSecondsLeft / 60)).padStart(2, '0')}:
+                    {String(chestSecondsLeft % 60).padStart(2, '0')}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Right Floating Host Rank / PK LINK Badge */}
+            {!isSeatMode && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGiftBoxOpen(false);
+                  setThreeLinesOpen(false);
+                  setTargetMultiSlotId(undefined);
+                  setPkConnectTab(currentMode === 'Multi PK' ? 'multi' : '1v1');
+                  setPkConnectOpen(true);
+                }}
+                className="shrink-0 rounded-xl bg-gradient-to-br from-[#7C3AED] via-[#C026D3] to-[#DB2777] border border-white/40 px-2.5 py-1.5 shadow-[0_6px_20px_rgba(168,85,247,0.45)] flex flex-col items-center hover:brightness-110 transition cursor-pointer"
+              >
+                <div className="flex items-center gap-1">
+                  <Crown className="w-3 h-3 text-[#FDE047] shrink-0" />
+                  <span className="text-[9.5px] font-black text-white whitespace-nowrap">
+                    Host Rank
+                  </span>
+                </div>
+                <span className="mt-0.5 px-2 py-[1px] rounded-md bg-white/25 border border-white/30 text-[8.5px] font-black tracking-wider text-white">
+                  LINK
+                </span>
+              </button>
+            )}
+          </div>
+
           {/* SA Stream Marquee (when enabled by Admin) */}
           {activeStreamTicker?.active && activeStreamTicker.text && (
-            <div className="relative z-20 mx-3 mb-1 rounded-full bg-[#060606]/90 border border-[#D4AF37]/70 px-3 py-1 overflow-hidden shrink-0">
-              <p className="meei-marquee-medium text-[10px] font-extrabold text-[#F6E27A]">
+            <div className="relative z-20 mx-3 mb-1 rounded-full bg-[#060606]/85 border border-[#D4AF37]/60 px-3 py-0.5 overflow-hidden shrink-0">
+              <p className="meei-marquee-medium text-[9.5px] font-extrabold text-[#F6E27A]">
                 👑 {activeStreamTicker.text}
               </p>
             </div>
@@ -2742,72 +2989,6 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             {/* SOLO STAGE OVERLAY */}
             {currentMode === 'Live' && (
               <div className="relative flex-1 w-full flex flex-col justify-between pointer-events-none">
-                <div className="pointer-events-auto flex items-center justify-between gap-2 pt-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#060606]/78 text-[#F6E27A] border border-[#D4AF37]/50 text-[9px] font-mono font-extrabold uppercase flex items-center gap-1 shrink-0">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          usingHardwareCamera ? 'bg-emerald-400' : 'bg-amber-300'
-                        }`}
-                      />
-                      <span>
-                        HD {hdProfile.toUpperCase()} · {facingModePref === 'user' ? 'FRONT' : 'BACK'}
-                      </span>
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#0E0E12]/72 text-white text-[9px] font-bold truncate">
-                      {roomTopic}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    {!usingHardwareCamera && (
-                      <button
-                        type="button"
-                        onClick={() => startOrRetryHardwareCamera(true)}
-                        className="px-2 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
-                      >
-                        <Video className="w-2.5 h-2.5" />
-                        <span>Cam On</span>
-                      </button>
-                    )}
-                    <div className="flex items-center rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/55 p-[1.5px]">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectCameraFacing('user')}
-                        className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold cursor-pointer ${
-                          facingModePref === 'user'
-                            ? 'bg-[#F6E27A] text-[#060606]'
-                            : 'text-white/80'
-                        }`}
-                      >
-                        Front
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectCameraFacing('environment')}
-                        className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold cursor-pointer ${
-                          facingModePref === 'environment'
-                            ? 'bg-[#F6E27A] text-[#060606]'
-                            : 'text-white/80'
-                        }`}
-                      >
-                        Back
-                      </button>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTargetMultiSlotId(undefined);
-                        setPkConnectTab('1v1');
-                        setPkConnectOpen(true);
-                      }}
-                      className="px-2.5 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold flex items-center gap-1 shadow cursor-pointer"
-                    >
-                      <Swords className="w-2.5 h-2.5" />
-                      <span>PK</span>
-                    </button>
-                  </div>
-                </div>
-
                 {guestInSolo && (
                   <button
                     type="button"
@@ -3595,26 +3776,96 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               </div>
             )}
 
-            {/* Live Comments Stream */}
-            <div className="relative z-20 flex flex-col gap-1 max-h-24 overflow-y-auto no-scrollbar pt-1 mt-auto">
-              {mergedComments.map((c) => (
-                <div
-                  key={c.id}
-                  className="self-start px-3 py-1 rounded-full text-[10px] max-w-full flex items-center gap-1 bg-[#0E0E12]/78 backdrop-blur-md border border-[#F6E27A]/28 text-[#FFFDF7]"
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setManageModOpen(false);
-                      setInspectedUser(c.user);
-                    }}
-                    className="font-extrabold text-[#F6E27A] hover:underline shrink-0 cursor-pointer"
-                  >
-                    {c.user.name}:
-                  </button>
-                  <span className="font-medium text-white truncate">{c.text}</span>
+            {/* Pinned Magenta Notice + Vertical All / Room / Chat Rail + Leveled Live Comments */}
+            <div className="relative z-20 mt-auto pt-1 flex flex-col gap-1.5 max-w-[85%]">
+              {/* Top Pinned Pinned Announcement Capsule */}
+              <div className="self-start max-w-full rounded-full bg-gradient-to-r from-[#7C3AED]/92 via-[#C026D3]/92 to-[#DB2777]/88 border border-white/25 px-2.5 py-1 flex items-center gap-1.5 shadow-lg">
+                <Megaphone className="w-3 h-3 text-white shrink-0" />
+                <span className="text-[10px] font-bold text-white truncate">
+                  {activeStreamTicker?.text ||
+                    `${activeRoom?.hostName || effectiveName}: ${roomTopic}`}
+                </span>
+              </div>
+
+              <div className="flex items-stretch gap-1.5">
+                {/* Vertical Left Rail: All | Room | Chat */}
+                <div className="w-7 rounded-2xl bg-black/52 backdrop-blur-md border border-white/12 py-1.5 flex flex-col items-center justify-around shrink-0">
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'room', label: 'Room' },
+                      { id: 'chat', label: 'Chat' },
+                    ] as const
+                  ).map((tab) => {
+                    const active = chatFilterTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => setChatFilterTab(tab.id)}
+                        className={`[writing-mode:vertical-rl] rotate-180 px-1 py-1.5 rounded-lg text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
+                          active
+                            ? 'bg-white/20 text-white shadow-sm'
+                            : 'text-white/55 hover:text-white/90'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
                 </div>
-              ))}
+
+                {/* Translucent Leveled Chat Bubbles */}
+                <div className="flex-1 flex flex-col gap-1 max-h-[158px] overflow-y-auto no-scrollbar min-w-0">
+                  {mergedComments.length === 0 ? (
+                    <div className="px-2.5 py-1.5 rounded-xl bg-black/48 backdrop-blur-md border border-white/10 text-[10px] text-white/70">
+                      No {chatFilterTab} messages yet.
+                    </div>
+                  ) : (
+                    mergedComments.map((c) => {
+                      const kind = c.kind || 'chat';
+                      const lvl = c.level || 24;
+                      return (
+                        <div
+                          key={c.id}
+                          className="self-start max-w-full px-2.5 py-1 rounded-xl bg-black/50 backdrop-blur-md border border-white/10 text-[10.5px] leading-snug text-white"
+                        >
+                          {kind === 'notice' ? (
+                            <span className="text-[#7DD3FC] font-medium">{c.text}</span>
+                          ) : (
+                            <div className="inline">
+                              <span
+                                className={`inline-flex items-center px-1.5 py-[0.5px] mr-1.5 rounded-full text-[8.5px] font-black tabular-nums align-middle ${
+                                  kind === 'join'
+                                    ? 'bg-[#7C3AED] text-white'
+                                    : kind === 'gift'
+                                    ? 'bg-[#EC4899] text-white'
+                                    : 'bg-gradient-to-r from-[#EA580C] to-[#F59E0B] text-white'
+                                }`}
+                              >
+                                {lvl}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setManageModOpen(false);
+                                  setInspectedUser(c.user);
+                                }}
+                                className="font-extrabold text-[#FDE68A] hover:underline mr-1 cursor-pointer"
+                              >
+                                {c.user.name}:
+                              </button>
+                              <span className="font-medium text-white/95 break-words">
+                                {c.text}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -3815,6 +4066,49 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     type="button"
                     onClick={() => {
                       setThreeLinesOpen(false);
+                      if (isSeatMode) {
+                        const freeIdx = seatSlots.findIndex(
+                          (s, i) => i < seatTotal && !s.isHost && !s.guest && !s.locked
+                        );
+                        if (freeIdx === -1) {
+                          onShowToast('No unlocked seats open');
+                          return;
+                        }
+                        setSeatSlots((prev) =>
+                          prev.map((s) =>
+                            s.index === freeIdx ? { ...s, guest: INITIAL_VIEWERS[2] } : s
+                          )
+                        );
+                        onShowToast(`Joined Seat ${freeIdx + 1}`);
+                      } else {
+                        setGuestInSolo((v) => {
+                          onShowToast(!v ? 'Guest Live active' : 'Guest Live removed');
+                          return !v;
+                        });
+                      }
+                    }}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <UserPlus className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    <span>{isSeatMode ? 'Join Seat' : guestInSolo ? 'Drop Guest' : 'Guest Live'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThreeLinesOpen(false);
+                      setShareSheetOpen(true);
+                    }}
+                    style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                    className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
+                  >
+                    <Share2 className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                    <span>Share Room</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setThreeLinesOpen(false);
                       onOpenProfile?.();
                     }}
                     style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
@@ -3864,43 +4158,80 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             </div>
           )}
 
-          {/* Bottom Action Bar */}
-          <div className="relative z-30 px-3 pb-3 pt-1.5 flex items-center gap-1.5 bg-gradient-to-t from-[#060606]/92 via-[#060606]/60 to-transparent shrink-0">
+          {/* Bottom Action Bar (What's up + Mic + Flip/Seat + Menu + Gift Box) */}
+          <div className="relative z-30 px-3 pb-3 pt-1.5 flex items-center gap-1.5 bg-gradient-to-t from-black/80 via-black/40 to-transparent shrink-0">
             <form
               onSubmit={handlePostComment}
-              className="flex-1 flex items-center gap-1 rounded-full bg-[#0E0E12]/82 backdrop-blur-md border border-[#F6E27A]/35 px-2.5 py-1.5 min-w-0"
+              className="flex-1 flex items-center gap-1.5 rounded-full bg-[#394286]/82 backdrop-blur-md border border-white/20 px-3.5 h-10 min-w-0"
             >
               <input
                 type="text"
                 value={chatInput}
                 onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Say something..."
-                className="flex-1 bg-transparent text-xs font-medium text-white placeholder-white/60 focus:outline-none min-w-0"
+                placeholder="What's up"
+                className="flex-1 bg-transparent text-xs font-medium text-white placeholder-white/80 focus:outline-none min-w-0"
               />
-              <button
-                type="submit"
-                aria-label="Send Comment"
-                className="w-6 h-6 rounded-full bg-[#F6E27A] text-[#060606] flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <Send className="w-3 h-3" />
-              </button>
+              {chatInput.trim().length > 0 && (
+                <button
+                  type="submit"
+                  aria-label="Send Comment"
+                  className="w-7 h-7 rounded-full bg-white text-[#394286] flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              )}
             </form>
 
-            {!isSeatMode && (
+            <button
+              type="button"
+              onClick={() =>
+                setMicActive((m) => {
+                  onShowToast(!m ? 'Mic ON' : 'Mic Muted');
+                  return !m;
+                })
+              }
+              aria-label={micActive ? 'Mute Mic' : 'Unmute Mic'}
+              className={`w-10 h-10 rounded-full border flex items-center justify-center shrink-0 transition cursor-pointer ${
+                micActive
+                  ? 'bg-black/52 border-white/20 text-white hover:bg-black/70'
+                  : 'bg-rose-600/85 border-rose-300/60 text-white'
+              }`}
+            >
+              {micActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
+            </button>
+
+            {!isSeatMode ? (
+              <button
+                type="button"
+                onClick={handleFlipCamera}
+                aria-label="Switch Front or Back Camera"
+                title={facingModePref === 'user' ? 'Switch to Back Camera' : 'Switch to Front Camera'}
+                className="w-10 h-10 rounded-full bg-black/52 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
+              >
+                <RotateCw className="w-4 h-4" />
+              </button>
+            ) : (
               <button
                 type="button"
                 onClick={() => {
-                  setGiftBoxOpen(false);
-                  setThreeLinesOpen(false);
-                  setTargetMultiSlotId(undefined);
-                  setPkConnectTab(currentMode === 'Multi PK' ? 'multi' : '1v1');
-                  setPkConnectOpen(true);
+                  const freeIdx = seatSlots.findIndex(
+                    (s, i) => i < seatTotal && !s.isHost && !s.guest && !s.locked
+                  );
+                  if (freeIdx === -1) {
+                    onShowToast('No unlocked seats open');
+                    return;
+                  }
+                  setSeatSlots((prev) =>
+                    prev.map((s) =>
+                      s.index === freeIdx ? { ...s, guest: INITIAL_VIEWERS[2] } : s
+                    )
+                  );
+                  onShowToast(`Joined Seat ${freeIdx + 1}`);
                 }}
-                aria-label="Open PK Challenge"
-                className="px-2.5 h-9 rounded-full bg-[#F6E27A] text-[#060606] border border-[#D4AF37] text-[10px] font-extrabold flex items-center gap-1 shrink-0 shadow cursor-pointer"
+                aria-label="Join Seat"
+                className="w-10 h-10 rounded-full bg-black/52 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
               >
-                <Swords className="w-3.5 h-3.5" />
-                <span>PK</span>
+                <UserPlus className="w-4 h-4" />
               </button>
             )}
 
@@ -3911,50 +4242,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 setThreeLinesOpen((v) => !v);
               }}
               aria-label="Open Studio Menu"
-              className="w-9 h-9 rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/60 text-[#F6E27A] flex items-center justify-center shrink-0 cursor-pointer"
+              className="w-10 h-10 rounded-full bg-black/52 hover:bg-black/70 border border-white/20 text-white flex items-center justify-center shrink-0 transition cursor-pointer"
             >
               <Menu className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setShareSheetOpen(true)}
-              aria-label="Share and Invite"
-              className="w-9 h-9 rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/60 text-[#F6E27A] flex items-center justify-center shrink-0 cursor-pointer"
-            >
-              <Share2 className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                if (isSeatMode) {
-                  const freeIdx = seatSlots.findIndex(
-                    (s, i) => i < seatTotal && !s.isHost && !s.guest && !s.locked
-                  );
-                  if (freeIdx === -1) {
-                    onShowToast('No unlocked seats open');
-                    return;
-                  }
-                  setSeatSlots((prev) =>
-                    prev.map((s) =>
-                      s.index === freeIdx
-                        ? { ...s, guest: INITIAL_VIEWERS[2] }
-                        : s
-                    )
-                  );
-                  onShowToast(`Joined Seat ${freeIdx + 1}`);
-                } else {
-                  setGuestInSolo((v) => {
-                    onShowToast(!v ? 'Guest Live active' : 'Guest Live removed');
-                    return !v;
-                  });
-                }
-              }}
-              className="px-2 h-9 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/80 text-[#060606] text-[10px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
-            >
-              <UserPlus className="w-3 h-3 text-[#9A7214]" />
-              <span>{isSeatMode ? 'Join Seat' : 'Guest Live'}</span>
             </button>
 
             <button
@@ -3963,10 +4253,10 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 setThreeLinesOpen(false);
                 setGiftBoxOpen(true);
               }}
-              aria-label="Open Admin Gift Box"
-              className="w-10 h-10 rounded-full bg-[#FFFFFF] border border-[#D4AF37] text-lg flex items-center justify-center shrink-0 shadow-lg cursor-pointer"
+              aria-label="Open Gift Box"
+              className="w-10 h-10 rounded-full bg-white border-2 border-[#F472B6]/65 text-lg flex items-center justify-center shrink-0 shadow-lg cursor-pointer"
             >
-              <span>🎁</span>
+              <Gift className="w-5 h-5 text-[#EC4899]" />
             </button>
           </div>
         </section>
@@ -4876,6 +5166,120 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               >
                 End Live
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ===================================================================
+           HOST HOUR RANK & LIVE LEADERBOARD MODAL
+           =================================================================== */}
+      {hourRankModalOpen && (
+        <div
+          onClick={() => setHourRankModalOpen(false)}
+          className="absolute inset-0 z-40 bg-black/55 backdrop-blur-[1px] flex items-end"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ backgroundColor: cardBg, color: inkPrimary }}
+            className="w-full rounded-t-3xl border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl max-h-[68%] flex flex-col"
+          >
+            <div className="w-10 h-1 rounded-full bg-white/20 mx-auto shrink-0" />
+            <div className="flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#F59E0B] to-[#EA580C] text-white flex items-center justify-center shadow">
+                  <Trophy className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#F59E0B]">
+                    Hourly Live Ranking
+                  </p>
+                  <h3 className="text-sm font-extrabold">
+                    Host Rank · Hour NO. 12
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHourRankModalOpen(false)}
+                style={{ backgroundColor: surfaceBg, color: inkPrimary }}
+                className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div
+              style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+              className="rounded-2xl border p-3 flex items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="px-2 py-0.5 rounded-full bg-[#EA580C] text-white text-[10px] font-black tabular-nums">
+                  #12
+                </span>
+                <ResilientImage
+                  src={activeRoom?.hostAvatar || effectiveAvatar}
+                  alt={effectiveName}
+                  fallbackLabel={effectiveName}
+                  className="w-9 h-9 rounded-full object-cover border border-[#F59E0B]"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold truncate">
+                    {activeRoom?.hostName || effectiveName}
+                  </p>
+                  <p className="text-[10px] font-mono tabular-nums" style={{ color: inkMuted }}>
+                    {liveSessionBeans.toLocaleString()} Beans this hour
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setHourRankModalOpen(false);
+                  setGiftBoxOpen(true);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#7C3AED] to-[#EC4899] text-white text-[10.5px] font-extrabold shrink-0 cursor-pointer"
+              >
+                Boost Rank 🎁
+              </button>
+            </div>
+
+            <div className="overflow-y-auto no-scrollbar space-y-1.5 flex-1">
+              {pkCandidates.slice(0, 4).map((host, i) => (
+                <div
+                  key={host.uid}
+                  style={{ backgroundColor: surfaceBg, borderColor: borderCol }}
+                  className="rounded-xl border px-3 py-2 flex items-center justify-between gap-2"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-5 text-xs font-mono font-black tabular-nums" style={{ color: goldAccent }}>
+                      #{i + 1}
+                    </span>
+                    <ResilientImage
+                      src={host.avatar}
+                      alt={host.name}
+                      fallbackLabel={host.name}
+                      className="w-8 h-8 rounded-full object-cover shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold truncate">{host.name}</p>
+                      <p className="text-[10px] tabular-nums" style={{ color: inkMuted }}>
+                        {(184000 - i * 24500).toLocaleString()} Beans
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHourRankModalOpen(false);
+                      handleSendPkRequest(host, '1v1');
+                    }}
+                    className="px-2.5 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
+                  >
+                    PK Link
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
         </div>

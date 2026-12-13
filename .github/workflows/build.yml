@@ -41,31 +41,32 @@ jobs:
 
       - name: Optimize intro video for Android WebView startup
         run: |
-          # Detect and remove only a leading black segment so the intro's first visible
-          # frame can start immediately instead of showing a black screen at launch.
+          # Only trim truly empty leading black frames (pix_th=0.05) so Frame 0 crimson glow stays intact.
           START=$(python3 - <<'PY'
           import re, subprocess
           p = subprocess.run(
               ['ffmpeg', '-hide_banner', '-i', 'public/intro.mp4',
-               '-vf', 'blackdetect=d=0.08:pix_th=0.25', '-an', '-f', 'null', '-'],
+               '-vf', 'blackdetect=d=0.08:pix_th=0.05', '-an', '-f', 'null', '-'],
               text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE
           )
           matches = re.findall(r'black_start:([0-9.]+)\s+black_end:([0-9.]+)', p.stderr)
           if matches:
               first_start, first_end = map(float, matches[0])
-              if first_start <= 0.15 and 0.15 < first_end < 5.0:
-                  print(f'{first_end + 0.03:.3f}')
+              if first_start <= 0.08 and 0.08 < first_end < 4.0:
+                  print(f'{first_end + 0.02:.3f}')
               else:
                   print('0')
           else:
               print('0')
           PY
           )
-          echo "Removing leading black frames up to ${START}s"
-          ffmpeg -hide_banner -loglevel error -i public/intro.mp4 -ss "$START" -map 0:v:0 -map 0:a? -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 23 -g 24 -keyint_min 24 -sc_threshold 0 -c:a aac -b:a 96k -movflags +faststart -y public/intro-optimized.mp4
-          mv public/intro-optimized.mp4 public/intro.mp4
-          # Poster and native splash now use the first visible frame, not a black frame.
-          ffmpeg -hide_banner -loglevel error -ss 0.10 -i public/intro.mp4 -frames:v 1 -vf "scale=720:-2" -q:v 4 -y public/intro-poster.jpg
+          if [ "$START" != "0" ]; then
+            echo "Trimming empty leading black frames up to ${START}s"
+            ffmpeg -hide_banner -loglevel error -i public/intro.mp4 -ss "$START" -map 0:v:0 -map 0:a? -c:v libx264 -profile:v baseline -level 3.1 -pix_fmt yuv420p -preset veryfast -crf 23 -g 24 -keyint_min 24 -sc_threshold 0 -c:a aac -b:a 96k -movflags +faststart -y public/intro-optimized.mp4
+            mv public/intro-optimized.mp4 public/intro.mp4
+          fi
+          # Poster matches exact Frame 0 of public/intro.mp4
+          ffmpeg -hide_banner -loglevel error -ss 0.00 -i public/intro.mp4 -frames:v 1 -vf "scale=720:-2" -q:v 4 -y public/intro-poster.jpg
 
       - name: Build Web App
         run: npm run build
@@ -73,7 +74,7 @@ jobs:
       - name: Generate Android Project
         run: npx cap add android
 
-      - name: Enable audio autoplay and camera/mic permissions in Android WebView
+      - name: Enable audio autoplay, camera/mic permissions, and Google Sign-In popup support in Android WebView
         run: |
           python3 - <<'PY'
           from pathlib import Path
@@ -99,12 +100,23 @@ jobs:
           package com.meei.app;
 
           import android.Manifest;
+          import android.app.Dialog;
           import android.content.pm.PackageManager;
+          import android.graphics.Color;
           import android.os.Bundle;
+          import android.os.Message;
+          import android.view.ViewGroup;
+          import android.view.Window;
+          import android.webkit.CookieManager;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
           import android.webkit.WebView;
+          import android.webkit.WebViewClient;
           import androidx.core.app.ActivityCompat;
           import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
+          import com.getcapacitor.BridgeWebChromeClient;
           import java.util.ArrayList;
           import java.util.List;
 
@@ -131,15 +143,95 @@ jobs:
               }
             }
 
+            private static String cleanMobileUserAgent(String ua) {
+              if (ua == null) return null;
+              return ua.replace("; wv)", ")").replace("; wv", "");
+            }
+
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
               ensureCameraAndMicPermissions();
               WebView webView = getBridge().getWebView();
               if (webView != null) {
-                // Prevent the WebView's default white first-paint flash.
-                webView.setBackgroundColor(android.graphics.Color.BLACK);
-                webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+                webView.setBackgroundColor(Color.BLACK);
+                WebSettings settings = webView.getSettings();
+                settings.setMediaPlaybackRequiresUserGesture(false);
+                settings.setJavaScriptCanOpenWindowsAutomatically(true);
+                settings.setSupportMultipleWindows(true);
+                String cleanUa = cleanMobileUserAgent(settings.getUserAgentString());
+                if (cleanUa != null) {
+                  settings.setUserAgentString(cleanUa);
+                }
+                CookieManager cm = CookieManager.getInstance();
+                cm.setAcceptCookie(true);
+                cm.setAcceptThirdPartyCookies(webView, true);
+
+                webView.setWebChromeClient(new BridgeWebChromeClient(getBridge()) {
+                  @Override
+                  public boolean onCreateWindow(
+                    WebView view,
+                    boolean isDialog,
+                    boolean isUserGesture,
+                    Message resultMsg
+                  ) {
+                    if (!isDialog) {
+                      return super.onCreateWindow(view, isDialog, isUserGesture, resultMsg);
+                    }
+                    final Dialog dialog = new Dialog(
+                      MainActivity.this,
+                      android.R.style.Theme_Black_NoTitleBar_Fullscreen
+                    );
+                    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+                    final WebView popup = new WebView(MainActivity.this);
+                    WebSettings ps = popup.getSettings();
+                    ps.setJavaScriptEnabled(true);
+                    ps.setDomStorageEnabled(true);
+                    ps.setJavaScriptCanOpenWindowsAutomatically(true);
+                    ps.setSupportMultipleWindows(true);
+                    String pua = cleanMobileUserAgent(ps.getUserAgentString());
+                    if (pua != null) {
+                      ps.setUserAgentString(pua);
+                    }
+                    CookieManager pcm = CookieManager.getInstance();
+                    pcm.setAcceptCookie(true);
+                    pcm.setAcceptThirdPartyCookies(popup, true);
+
+                    popup.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest req) {
+                        String url = req.getUrl() != null ? req.getUrl().toString() : "";
+                        return !(url.startsWith("http://") || url.startsWith("https://"));
+                      }
+                    });
+                    popup.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public void onCloseWindow(WebView window) {
+                        if (dialog.isShowing()) {
+                          dialog.dismiss();
+                        }
+                      }
+                    });
+
+                    dialog.setContentView(
+                      popup,
+                      new ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                      )
+                    );
+                    dialog.setOnDismissListener(d -> {
+                      popup.stopLoading();
+                      popup.destroy();
+                    });
+                    dialog.show();
+
+                    WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+                    transport.setWebView(popup);
+                    resultMsg.sendToTarget();
+                    return true;
+                  }
+                });
               }
             }
           }
@@ -151,18 +243,9 @@ jobs:
       - name: Prepare seamless Android launch screen
         run: |
           mkdir -p android/app/src/main/res/drawable-nodpi android/app/src/main/res/drawable
-          # Use the actual first frame of the intro as the temporary native window background.
-          ffmpeg -hide_banner -loglevel error -ss 0.10 -i public/intro.mp4 -frames:v 1 -vf "scale=1080:2400:force_original_aspect_ratio=increase,crop=1080:2400" -y android/app/src/main/res/drawable-nodpi/launch_splash.png
-          # Android 12 requires a splash icon slot; a transparent vector prevents the app/video-player icon flash.
-          cat > android/app/src/main/res/drawable/splash_transparent.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android"
-              android:width="1dp"
-              android:height="1dp"
-              android:viewportWidth="1"
-              android:viewportHeight="1">
-              <path android:fillColor="#00000000" android:pathData="M0,0h1v1h-1z" />
-          </vector>
-          EOF
+          # Use exact Frame 0 of intro.mp4 for both full-bleed background and Android 12+ centered splash icon
+          ffmpeg -hide_banner -loglevel error -ss 0.00 -i public/intro.mp4 -frames:v 1 -vf "scale=1080:2400:force_original_aspect_ratio=increase,crop=1080:2400" -y android/app/src/main/res/drawable-nodpi/launch_splash.png
+          ffmpeg -hide_banner -loglevel error -ss 0.00 -i public/intro.mp4 -frames:v 1 -vf "scale=512:512:force_original_aspect_ratio=increase,crop=512:512,format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lte(hypot(X-256,Y-256),215),255,0)'" -y android/app/src/main/res/drawable-nodpi/splash_brand_icon.png
           python3 - <<'PY'
           from pathlib import Path
           import re
@@ -186,7 +269,7 @@ jobs:
                       if re.search(item_re, body, re.S):
                           body = re.sub(item_re, item, body, flags=re.S)
                       else:
-                          body += f'\\n        {item}'
+                          body += f'\n        {item}'
                   return source[:m.start()] + opening + body + closing + source[m.end():]
 
               s = patch_style(s, 'AppTheme.NoActionBar', {
@@ -199,8 +282,8 @@ jobs:
               s = patch_style(s, 'AppTheme.NoActionBarLaunch', {
                   'android:windowBackground': '@drawable/launch_splash',
                   'windowSplashScreenBackground': '#000000',
-                  'windowSplashScreenAnimatedIcon': '@drawable/splash_transparent',
-                  'windowSplashScreenIconBackgroundColor': '#00000000',
+                  'windowSplashScreenAnimatedIcon': '@drawable/splash_brand_icon',
+                  'windowSplashScreenIconBackgroundColor': '#000000',
                   'postSplashScreenTheme': '@style/AppTheme.NoActionBar',
               })
               p.write_text(s)
