@@ -5,6 +5,10 @@ const config: CapacitorConfig = {
   appName: 'MEEI',
   webDir: 'dist',
   backgroundColor: '#000000',
+  server: {
+    androidScheme: 'https',
+    hostname: 'localhost',
+  },
   android: {
     backgroundColor: '#000000'
   },

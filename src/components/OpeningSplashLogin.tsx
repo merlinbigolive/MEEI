@@ -383,6 +383,13 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
         error instanceof Error ? error.message : 'Unable to sign in with Gmail.';
       if (message.includes('popup-closed-by-user')) {
         setAuthError('Sign-in was canceled. Tap Continue With Gmail to try again.');
+      } else if (message.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        setAuthError(
+          `This domain (${host || 'preview'}) is not yet authorized in Firebase Auth. Approve the Firebase setup prompt or add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (message.includes('popup-blocked')) {
+        setAuthError('Pop-up was blocked by browser. Please allow pop-ups and tap Continue With Gmail again.');
       } else {
         setAuthError(message);
       }
@@ -401,7 +408,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
         isValidHttpsUrl(activeOpeningAd.targetWebsiteUrl || '');
 
       return (
-        <div className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center overflow-hidden">
+        <div className="fixed inset-0 z-[100] bg-black overflow-hidden">
           <div
             role="button"
             tabIndex={0}
@@ -410,7 +417,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') handleTapActiveAd();
             }}
-            className="w-full h-full cursor-pointer"
+            className="relative w-full h-full overflow-hidden cursor-pointer"
           >
             {isPhotoOpeningAd ? (
               <img
@@ -418,7 +425,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                 alt={activeOpeningAd.title || 'MEEi Opening Ad'}
                 onLoad={hideNativeSplash}
                 onError={() => { hideNativeSplash(); setAdMediaUrl(''); }}
-                className="w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover object-center block"
               />
             ) : (
               <video
@@ -454,7 +461,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                 onError={() => {
                   setAdMediaUrl('');
                 }}
-                className="w-full h-full object-cover"
+                className="absolute inset-0 w-full h-full object-cover object-center block"
               />
             )}
           </div>
@@ -580,20 +587,22 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     // Default: Original MEEi Intro Video (plays directly with zero pre-video splash/logo screen, then opens Login)
     return (
       <div
-        className="fixed inset-0 z-[100] bg-black flex flex-col items-center justify-center overflow-hidden"
+        className="fixed inset-0 z-[100] bg-black overflow-hidden"
         onClick={() => {
           if (muted) setMuted(false);
         }}
       >
-        <img
-          src={typeof window !== 'undefined' && window.location.protocol === 'file:' ? './intro-poster.jpg' : '/intro-poster.jpg'}
-          alt=""
-          aria-hidden="true"
-          onLoad={() => {
-            requestAnimationFrame(() => requestAnimationFrame(hideNativeSplash));
-          }}
-          className="absolute inset-0 z-10 w-full h-full object-cover"
-        />
+        {!videoReady && (
+          <img
+            src={typeof window !== 'undefined' && window.location.protocol === 'file:' ? './intro-poster.jpg' : '/intro-poster.jpg'}
+            alt=""
+            aria-hidden="true"
+            onLoad={() => {
+              requestAnimationFrame(() => requestAnimationFrame(hideNativeSplash));
+            }}
+            className="absolute inset-0 z-10 w-full h-full object-cover object-center block pointer-events-none"
+          />
+        )}
         <video
           key="meei-intro-video"
           ref={attachIntroVideoRef}
@@ -635,7 +644,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
             hideNativeSplash();
             goToLoginStage();
           }}
-          className={`meei-splash-video relative z-20 w-full h-full object-cover bg-transparent transition-opacity duration-100 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
+          className={`meei-splash-video absolute inset-0 z-20 w-full h-full object-cover object-center block bg-transparent transition-opacity duration-100 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
         >
           <source src={resolvedIntroUrl} type="video/mp4" />
         </video>
