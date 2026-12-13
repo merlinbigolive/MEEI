@@ -47,24 +47,9 @@ export default defineConfig(() => {
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-          navigateFallbackDenylist: [/\.zip$/i, /^\/api\//],
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2,mp4}'],
+          navigateFallbackDenylist: [/\.zip$/i, /^\/api\//, /\.mp4$/i],
+          globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
           runtimeCaching: [
-            {
-              urlPattern: /\.mp4(\?.*)?$/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'meei-splash-video-cache',
-                rangeRequests: true,
-                expiration: {
-                  maxEntries: 6,
-                  maxAgeSeconds: 60 * 60 * 24 * 30,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200, 206],
-                },
-              },
-            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

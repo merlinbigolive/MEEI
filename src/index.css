@@ -64,6 +64,17 @@
   }
 }
 
+.meei-splash-video::-webkit-media-controls,
+.meei-splash-video::-webkit-media-controls-panel,
+.meei-splash-video::-webkit-media-controls-play-button,
+.meei-splash-video::-webkit-media-controls-start-playback-button,
+.meei-splash-video::-webkit-media-controls-overlay-play-button {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  -webkit-appearance: none !important;
+}
+
 .meei-themed-canvas {
   background-color: var(--meei-canvas);
   color: var(--meei-text);

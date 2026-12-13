@@ -4,6 +4,10 @@ const config: CapacitorConfig = {
   appId: 'com.meei.app',
   appName: 'MEEI',
   webDir: 'dist',
+  backgroundColor: '#000000',
+  android: {
+    backgroundColor: '#000000'
+  },
   plugins: {
     SplashScreen: {
       launchAutoHide: false,

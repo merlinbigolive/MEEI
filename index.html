@@ -36,8 +36,109 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <style>
+      html, body {
+        background-color: #000000;
+        margin: 0;
+        padding: 0;
+      }
+      #meei-early-video::-webkit-media-controls,
+      #meei-early-video::-webkit-media-controls-panel,
+      #meei-early-video::-webkit-media-controls-play-button,
+      #meei-early-video::-webkit-media-controls-start-playback-button,
+      #meei-early-video::-webkit-media-controls-overlay-play-button {
+        display: none !important;
+        opacity: 0 !important;
+        pointer-events: none !important;
+        -webkit-appearance: none !important;
+      }
+    </style>
   </head>
-  <body>
+  <body class="bg-black">
+    <div
+      id="meei-early-splash"
+      style="position:fixed;inset:0;z-index:2147483647;background:#000000;display:flex;align-items:center;justify-content:center;overflow:hidden;"
+    >
+      <video
+        id="meei-early-video"
+        src="./intro.mp4"
+        poster="./intro-poster.jpg"
+        autoplay
+        muted
+        playsinline
+        webkit-playsinline
+        preload="auto"
+        disablepictureinpicture
+        style="width:100%;height:100%;object-fit:cover;background:#000000;display:block;"
+      ></video>
+    </div>
+    <script>
+      (function () {
+        var box = document.getElementById('meei-early-splash');
+        var vid = document.getElementById('meei-early-video');
+        if (!box || !vid) return;
+        var finish = function () {
+          if (!window.__meeiEarlySplash || window.__meeiEarlySplash.ended) return;
+          window.__meeiEarlySplash.active = false;
+          window.__meeiEarlySplash.ended = true;
+          if (box && box.parentNode) {
+            box.parentNode.removeChild(box);
+          }
+          window.dispatchEvent(new CustomEvent('meei-early-splash-ended'));
+        };
+        window.__meeiEarlySplash = {
+          active: true,
+          ended: false,
+          dismiss: function () {
+            if (this.ended) return;
+            this.active = false;
+            this.ended = true;
+            if (box && box.parentNode) {
+              box.parentNode.removeChild(box);
+            }
+          },
+        };
+        var tryPlay = function () {
+          try {
+            vid.muted = true;
+            vid.defaultMuted = true;
+            vid.playsInline = true;
+            var p = vid.play();
+            if (p && p.catch) p.catch(function () {});
+          } catch (e) {}
+        };
+        vid.addEventListener('click', function () {
+          try {
+            vid.muted = false;
+          } catch (e) {}
+        });
+        vid.addEventListener('loadedmetadata', tryPlay);
+        vid.addEventListener('loadeddata', tryPlay);
+        vid.addEventListener('canplay', tryPlay);
+        vid.addEventListener('timeupdate', function () {
+          if (vid.duration > 0 && vid.currentTime >= vid.duration - 0.08) {
+            finish();
+          }
+        });
+        vid.addEventListener('ended', finish);
+        vid.addEventListener('error', function () {
+          if (vid.getAttribute('src') === './intro.mp4') {
+            vid.setAttribute('src', '/intro.mp4');
+            tryPlay();
+            return;
+          }
+          finish();
+        });
+        tryPlay();
+        setTimeout(function () {
+          if (window.__meeiEarlySplash && window.__meeiEarlySplash.active) {
+            if (vid.paused || vid.currentTime < 0.1) {
+              finish();
+            }
+          }
+        }, 7000);
+      })();
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
