@@ -24,6 +24,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Trash2,
   Upload,
   User as UserIcon,
   UserCheck,
@@ -50,6 +51,8 @@ import {
   LegalPolicySection,
   MessageNotificationSettings,
   QuickHubItem,
+  UserPostKind,
+  UserPostRecord,
   UserPrivacySettings,
   UserWalletRecord,
   VirtualGiftRecord,
@@ -61,7 +64,10 @@ import {
   THEME_PRESETS,
   resolveMeeiThemeKey,
 } from '../data/defaults';
-import { processUploadedImage } from '../utils/imageUpload';
+import {
+  extractVideoThumbnailAndDuration,
+  processUploadedImage,
+} from '../utils/imageUpload';
 import { copyTextWithFallback } from '../utils/clipboard';
 import { calculateWithGst } from '../utils/pricing';
 import {
@@ -124,10 +130,26 @@ export interface ProfileMediaItem {
   title: string;
   caption: string;
   mediaUrl: string;
+  posterUrl?: string;
+  storagePath?: string;
   isVideo: boolean;
   duration?: string;
   views?: string;
   createdAtLabel: string;
+  createdAtMs?: number;
+  authorUid?: string;
+  authorName?: string;
+  authorAvatar?: string;
+  authorPublicId?: string;
+}
+
+function formatRelativeTimeLabel(createdAtMs?: number): string {
+  if (!createdAtMs) return 'Just now';
+  const diffSec = Math.max(0, Math.floor((Date.now() - createdAtMs) / 1000));
+  if (diffSec < 60) return 'Just now';
+  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
+  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
+  return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
 const PROFILE_MEDIA_STORAGE_KEY = 'meei_profile_media_v1';
@@ -260,6 +282,20 @@ interface DevicePreviewFrameProps {
   allAdminJobs?: JobPostingRecord[];
   userJobApplications?: JobApplicationRecord[];
   allAdminJobApplications?: JobApplicationRecord[];
+  userPosts?: UserPostRecord[];
+  onPublishUserPost?: (params: {
+    postId: string;
+    kind: UserPostKind;
+    title: string;
+    caption: string;
+    file?: File | null;
+    previewUrl: string;
+    posterUrl?: string;
+    isVideo: boolean;
+    duration?: string;
+  }) => Promise<UserPostRecord | null>;
+  onToggleUserPostLike?: (postId: string, like: boolean) => Promise<void> | void;
+  onDeleteUserPost?: (postId: string, storagePath?: string) => Promise<void> | void;
   onSignOut?: () => void;
 }
 
@@ -269,7 +305,17 @@ type SheetState =
   | { type: 'none' }
   | { type: 'share' }
   | { type: 'editMedia'; focus: 'avatar' | 'banner' }
-  | { type: 'createMenu'; mode: 'menu' | 'post' | 'reel' | 'long_video' }
+  | { type: 'createMenu'; mode: 'menu' | 'create_post'; initialKind?: ProfileMediaKind }
+  | {
+      type: 'userProfile';
+      author: {
+        uid: string;
+        name: string;
+        avatar: string;
+        publicId: string;
+        bio?: string;
+      };
+    }
   | { type: 'boostPost'; post: BoostablePostOption }
   | { type: 'category'; item: QuickHubItem }
   | { type: 'video' }
@@ -357,6 +403,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   allAdminJobs = [],
   userJobApplications = [],
   allAdminJobApplications = [],
+  userPosts = [],
+  onPublishUserPost,
+  onToggleUserPostLike,
+  onDeleteUserPost,
   onSignOut,
 }) => {
   const [activeAppTab, setActiveAppTab] = useState<AppMainTab>('profile');
@@ -445,11 +495,15 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     ];
   });
 
+  const [createPostKind, setCreatePostKind] = useState<ProfileMediaKind>('post');
   const [newPostTitle, setNewPostTitle] = useState('');
   const [newPostCaption, setNewPostCaption] = useState('');
   const [newPostMediaUrl, setNewPostMediaUrl] = useState<string>(GENERATED_IMAGES.heroBanner);
+  const [newPostPosterUrl, setNewPostPosterUrl] = useState<string>('');
+  const [newPostFile, setNewPostFile] = useState<File | null>(null);
   const [newPostIsVideo, setNewPostIsVideo] = useState<boolean>(false);
   const [newPostDuration, setNewPostDuration] = useState<string>('0:30');
+  const [publishingPost, setPublishingPost] = useState<boolean>(false);
   const [profileMsgText, setProfileMsgText] = useState('');
 
   const {
@@ -769,8 +823,64 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     );
   };
 
-  const handlePublishNewPost = (e: React.FormEvent, mode: ProfileMediaKind = 'post') => {
+  const openCreatePostComposer = (initialKind: ProfileMediaKind = 'post') => {
+    setCreatePostKind(initialKind);
+    setNewPostTitle('');
+    setNewPostCaption('');
+    setNewPostMediaUrl(GENERATED_IMAGES.heroBanner);
+    setNewPostPosterUrl('');
+    setNewPostFile(null);
+    setNewPostIsVideo(false);
+    setNewPostDuration(initialKind === 'long_video' ? '06:40' : '0:30');
+    setSheet({ type: 'createMenu', mode: 'create_post', initialKind });
+  };
+
+  const myProfileMediaItems = React.useMemo<ProfileMediaItem[]>(() => {
+    const myFirestoreItems: ProfileMediaItem[] = (userPosts || [])
+      .filter((p) => (user ? p.authorUid === user.uid : false))
+      .map((p) => ({
+        id: p.postId,
+        kind: p.kind,
+        title: p.title,
+        caption: p.caption || p.title,
+        mediaUrl: p.mediaUrl,
+        posterUrl: p.posterUrl,
+        storagePath: p.storagePath,
+        isVideo: p.isVideo,
+        duration: p.duration,
+        views: String(Math.max(1, p.viewsCount || 1)),
+        createdAtLabel: formatRelativeTimeLabel(p.createdAtMs),
+        createdAtMs: p.createdAtMs,
+        authorUid: p.authorUid,
+        authorName: p.authorName,
+        authorAvatar: p.authorAvatar,
+        authorPublicId: p.authorPublicId,
+      }));
+    const firestoreIds = new Set(myFirestoreItems.map((m) => m.id));
+    const localOnly = uploadedMediaItems.filter((m) => !firestoreIds.has(m.id));
+    return [...myFirestoreItems, ...localOnly];
+  }, [userPosts, user, uploadedMediaItems]);
+
+  const handleOpenAuthorProfile = (author: {
+    uid: string;
+    name: string;
+    avatar: string;
+    publicId: string;
+    bio?: string;
+  }) => {
+    if (
+      author.uid === 'creator_profile' ||
+      (user && author.uid === user.uid)
+    ) {
+      setActiveAppTab('profile');
+      return;
+    }
+    setSheet({ type: 'userProfile', author });
+  };
+
+  const handlePublishNewPost = async (e: React.FormEvent, mode: ProfileMediaKind = createPostKind) => {
     e.preventDefault();
+    if (publishingPost) return;
     const cleanCaption = newPostCaption.trim();
     const cleanTitle =
       newPostTitle.trim() ||
@@ -778,102 +888,169 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         ? 'New Short / Reel'
         : mode === 'long_video'
         ? 'New Long Video'
-        : 'New Creator Post');
-    if (!cleanCaption && !newPostTitle.trim()) return;
+        : 'New Photo Post');
+    if (!cleanCaption && !newPostTitle.trim() && !newPostFile) {
+      onShowToast('Add a title, caption, or upload media first');
+      return;
+    }
 
-    const newItem: ProfileMediaItem = {
-      id: `pm_${Date.now()}`,
-      kind: mode,
-      title: cleanTitle,
-      caption: cleanCaption || cleanTitle,
-      mediaUrl: newPostMediaUrl || GENERATED_IMAGES.heroBanner,
-      isVideo: newPostIsVideo,
-      duration:
-        mode === 'reel'
-          ? newPostDuration || '0:30'
-          : mode === 'long_video'
-          ? newPostDuration || '06:40'
-          : undefined,
-      views: mode === 'post' ? undefined : '1',
-      createdAtLabel: 'Just now',
-    };
-    setUploadedMediaItems((prev) => [newItem, ...prev]);
-
-    const feedCreated: FeedPostItem = {
-      id: `fp_${Date.now()}`,
-      authorName: user?.displayName || profile.name,
-      authorAvatar: user?.photoURL || profile.avatarUrl,
-      handle: `@${(user?.displayName || profile.name).toLowerCase().replace(/\s+/g, '')}`,
-      timeAgo: 'Just now',
-      caption: `${mode === 'reel' ? '🎬 [Reel] ' : mode === 'long_video' ? '📺 [Long Video] ' : ''}${cleanTitle}${cleanCaption ? ` — ${cleanCaption}` : ''}`,
-      image: newPostIsVideo ? undefined : newPostMediaUrl || undefined,
-      likes: 1,
-      liked: true,
-      comments: [],
-    };
-    setFeedPosts((prev) => [feedCreated, ...prev]);
-    setNewPostTitle('');
-    setNewPostCaption('');
-    setNewPostMediaUrl(GENERATED_IMAGES.heroBanner);
-    setNewPostIsVideo(false);
-    closeSheet();
-    onShowToast(
+    const postId = `up_${Date.now()}`;
+    const resolvedDuration =
       mode === 'reel'
-        ? 'Reel uploaded to Profile & Feed'
+        ? newPostDuration || '0:30'
         : mode === 'long_video'
-        ? 'Long Video uploaded to Profile & Feed'
-        : 'Post published to Profile & Feed'
-    );
+        ? newPostDuration || '06:40'
+        : undefined;
+
+    setPublishingPost(true);
+    try {
+      const savedCloud = onPublishUserPost
+        ? await onPublishUserPost({
+            postId,
+            kind: mode,
+            title: cleanTitle,
+            caption: cleanCaption || cleanTitle,
+            file: newPostFile,
+            previewUrl: newPostMediaUrl || GENERATED_IMAGES.heroBanner,
+            posterUrl: newPostPosterUrl || undefined,
+            isVideo: newPostIsVideo,
+            duration: resolvedDuration,
+          })
+        : null;
+
+      const resolvedMediaUrl = savedCloud?.mediaUrl || newPostMediaUrl || GENERATED_IMAGES.heroBanner;
+      const newItem: ProfileMediaItem = {
+        id: savedCloud?.postId || postId,
+        kind: mode,
+        title: cleanTitle,
+        caption: cleanCaption || cleanTitle,
+        mediaUrl: resolvedMediaUrl,
+        posterUrl: savedCloud?.posterUrl || newPostPosterUrl || undefined,
+        storagePath: savedCloud?.storagePath,
+        isVideo: newPostIsVideo,
+        duration: resolvedDuration,
+        views: mode === 'post' ? undefined : '1',
+        createdAtLabel: 'Just now',
+        createdAtMs: Date.now(),
+        authorUid: user?.uid,
+        authorName: user?.displayName || profile.name,
+        authorAvatar: user?.photoURL || profile.avatarUrl,
+        authorPublicId: displayedMeeiId,
+      };
+      setUploadedMediaItems((prev) => [newItem, ...prev.filter((x) => x.id !== newItem.id)]);
+
+      if (!savedCloud) {
+        const feedCreated: FeedPostItem = {
+          id: `fp_${Date.now()}`,
+          authorName: user?.displayName || profile.name,
+          authorAvatar: user?.photoURL || profile.avatarUrl,
+          handle: `@${(user?.displayName || profile.name).toLowerCase().replace(/\s+/g, '')}`,
+          timeAgo: 'Just now',
+          caption: `${mode === 'reel' ? '🎬 [Reel] ' : mode === 'long_video' ? '📺 [Long Video] ' : ''}${cleanTitle}${cleanCaption ? ` — ${cleanCaption}` : ''}`,
+          image: newPostIsVideo ? undefined : resolvedMediaUrl || undefined,
+          likes: 1,
+          liked: true,
+          comments: [],
+        };
+        setFeedPosts((prev) => [feedCreated, ...prev]);
+      }
+
+      setNewPostTitle('');
+      setNewPostCaption('');
+      setNewPostMediaUrl(GENERATED_IMAGES.heroBanner);
+      setNewPostPosterUrl('');
+      setNewPostFile(null);
+      setNewPostIsVideo(false);
+      closeSheet();
+      onShowToast(
+        mode === 'reel'
+          ? 'Reel published to Feed, Search & Profile'
+          : mode === 'long_video'
+          ? 'Long Video published to Feed, Search & Profile'
+          : 'Photo Post published to Feed, Search & Profile'
+      );
+    } finally {
+      setPublishingPost(false);
+    }
   };
 
-  const handlePublishMediaFromFeed = (params: {
+  const handlePublishMediaFromFeed = async (params: {
     kind: ProfileMediaKind;
     title: string;
     caption: string;
     mediaUrl: string;
+    posterUrl?: string;
+    file?: File | null;
     isVideo: boolean;
     duration?: string;
   }) => {
+    const postId = `up_feed_${Date.now()}`;
+    const resolvedDuration =
+      params.kind === 'reel'
+        ? params.duration || '0:30'
+        : params.kind === 'long_video'
+        ? params.duration || '06:40'
+        : undefined;
+
+    const savedCloud = onPublishUserPost
+      ? await onPublishUserPost({
+          postId,
+          kind: params.kind,
+          title: params.title,
+          caption: params.caption || params.title,
+          file: params.file || null,
+          previewUrl: params.mediaUrl || GENERATED_IMAGES.heroBanner,
+          posterUrl: params.posterUrl,
+          isVideo: params.isVideo,
+          duration: resolvedDuration,
+        })
+      : null;
+
+    const resolvedMediaUrl = savedCloud?.mediaUrl || params.mediaUrl || GENERATED_IMAGES.heroBanner;
     const newItem: ProfileMediaItem = {
-      id: `pm_feed_${Date.now()}`,
+      id: savedCloud?.postId || postId,
       kind: params.kind,
       title: params.title,
       caption: params.caption || params.title,
-      mediaUrl: params.mediaUrl || GENERATED_IMAGES.heroBanner,
+      mediaUrl: resolvedMediaUrl,
+      posterUrl: savedCloud?.posterUrl || params.posterUrl,
+      storagePath: savedCloud?.storagePath,
       isVideo: params.isVideo,
-      duration:
-        params.kind === 'reel'
-          ? params.duration || '0:30'
-          : params.kind === 'long_video'
-          ? params.duration || '06:40'
-          : undefined,
+      duration: resolvedDuration,
       views: params.kind === 'post' ? undefined : '1',
       createdAtLabel: 'Just now',
-    };
-    setUploadedMediaItems((prev) => [newItem, ...prev]);
-
-    const feedCreated: FeedPostItem = {
-      id: `fp_${Date.now()}`,
+      createdAtMs: Date.now(),
+      authorUid: user?.uid,
       authorName: user?.displayName || profile.name,
       authorAvatar: user?.photoURL || profile.avatarUrl,
-      handle: `@${(user?.displayName || profile.name).toLowerCase().replace(/\s+/g, '')}`,
-      timeAgo: 'Just now',
-      caption: `${params.kind === 'reel' ? '🎬 [Reel] ' : params.kind === 'long_video' ? '📺 [Long Video] ' : ''}${params.title}${params.caption ? ` — ${params.caption}` : ''}`,
-      image: params.isVideo ? undefined : params.mediaUrl || undefined,
-      likes: 1,
-      liked: true,
-      comments: [],
+      authorPublicId: displayedMeeiId,
     };
-    setFeedPosts((prev) => [feedCreated, ...prev]);
+    setUploadedMediaItems((prev) => [newItem, ...prev.filter((x) => x.id !== newItem.id)]);
+
+    if (!savedCloud) {
+      const feedCreated: FeedPostItem = {
+        id: `fp_${Date.now()}`,
+        authorName: user?.displayName || profile.name,
+        authorAvatar: user?.photoURL || profile.avatarUrl,
+        handle: `@${(user?.displayName || profile.name).toLowerCase().replace(/\s+/g, '')}`,
+        timeAgo: 'Just now',
+        caption: `${params.kind === 'reel' ? '🎬 [Reel] ' : params.kind === 'long_video' ? '📺 [Long Video] ' : ''}${params.title}${params.caption ? ` — ${params.caption}` : ''}`,
+        image: params.isVideo ? undefined : resolvedMediaUrl || undefined,
+        likes: 1,
+        liked: true,
+        comments: [],
+      };
+      setFeedPosts((prev) => [feedCreated, ...prev]);
+    }
   };
 
   const boostablePostOptions = React.useMemo<BoostablePostOption[]>(() => {
     const items: BoostablePostOption[] = [
-      ...uploadedMediaItems.map((m) => ({
+      ...myProfileMediaItems.map((m) => ({
         id: m.id,
         title: m.title,
         mediaType: m.kind,
-        thumbnail: m.isVideo ? undefined : m.mediaUrl,
+        thumbnail: m.isVideo ? m.posterUrl : m.mediaUrl,
       })),
       {
         id: 'featured_video',
@@ -895,7 +1072,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       })),
     ];
     return items;
-  }, [uploadedMediaItems, featuredVideo, posts, feedPosts]);
+  }, [myProfileMediaItems, featuredVideo, posts, feedPosts]);
 
   const getPostPromoStatus = (postId: string) =>
     userAdPromotions.find((ad) => ad.postId === postId);
@@ -918,9 +1095,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
           theme={theme}
           isLightMode={isIvoryLight}
           profile={profile}
+          currentUserUid={user?.uid}
           meeiPublicId={displayedMeeiId}
           posts={feedPosts}
-          uploadedMediaItems={uploadedMediaItems}
+          uploadedMediaItems={myProfileMediaItems}
+          userPosts={userPosts}
           liveStreams={mergedLiveStreams}
           approvedAds={approvedAdPromotions}
           followedUids={followedUids}
@@ -937,8 +1116,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             })
           }
           onToggleLike={handleToggleFeedLike}
+          onToggleUserPostLike={onToggleUserPostLike}
           onAddComment={handleAddFeedComment}
           onPublishMediaToProfile={handlePublishMediaFromFeed}
+          onOpenCreatePost={(kind) => openCreatePostComposer(kind || 'post')}
+          onOpenAuthorProfile={handleOpenAuthorProfile}
           onOpenLiveStream={handleOpenLiveStreamItem}
           onOpenProfile={() => setActiveAppTab('profile')}
           onOpenAdminPanel={onOpenAdminPanel}
@@ -952,12 +1134,15 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
           theme={theme}
           isLightMode={isIvoryLight}
           profile={profile}
+          currentUserUid={user?.uid}
           meeiPublicId={displayedMeeiId}
-          uploadedMediaItems={uploadedMediaItems}
+          uploadedMediaItems={myProfileMediaItems}
+          userPosts={userPosts}
           liveStreams={mergedLiveStreams}
           followedUids={followedUids}
           onToggleFollow={(targetUid, nextFollow) => onToggleFollow?.(targetUid, nextFollow)}
           onOpenProfile={() => setActiveAppTab('profile')}
+          onOpenAuthorProfile={handleOpenAuthorProfile}
           onOpenLiveStream={handleOpenLiveStreamItem}
           onMessageCreator={() => handleOpenProfileMessage('compose')}
           onShowToast={onShowToast}
@@ -1492,22 +1677,17 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             )}
             <button
               type="button"
-              onClick={() =>
-                setSheet({
-                  type: 'createMenu',
-                  mode: 'menu',
-                })
-              }
+              onClick={() => openCreatePostComposer('post')}
               className="ml-auto golden-shine-btn px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 min-h-[38px] shadow cursor-pointer"
             >
               <Upload className="w-3.5 h-3.5" />
-              <span>Upload</span>
+              <span>Create Post</span>
             </button>
           </div>
 
           {/* SHORTS / REELS GRID */}
           <div className="grid grid-cols-3 gap-2">
-            {uploadedMediaItems
+            {myProfileMediaItems
               .filter((m) => m.kind === 'reel')
               .map((reel) => {
                 const promo = getPostPromoStatus(reel.id);
@@ -1671,7 +1851,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               </div>
             </div>
 
-            {uploadedMediaItems
+            {myProfileMediaItems
               .filter((m) => m.kind === 'long_video')
               .map((vid) => {
                 const promo = getPostPromoStatus(vid.id);
@@ -1693,6 +1873,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       {vid.isVideo ? (
                         <video
                           src={vid.mediaUrl}
+                          poster={vid.posterUrl}
                           muted
                           playsInline
                           className="w-full h-full object-cover"
@@ -1739,7 +1920,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             id: vid.id,
                             title: vid.title,
                             mediaType: 'long_video',
-                            thumbnail: vid.isVideo ? undefined : vid.mediaUrl,
+                            thumbnail: vid.isVideo ? vid.posterUrl : vid.mediaUrl,
                           })
                         }
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[9.5px] font-extrabold"
@@ -1763,7 +1944,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
 
           {/* NORMAL POSTS */}
           <div className="space-y-3">
-            {uploadedMediaItems
+            {myProfileMediaItems
               .filter((m) => m.kind === 'post')
               .map((item) => {
                 const promo = getPostPromoStatus(item.id);
@@ -2097,17 +2278,13 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   <div>
                     <h4 className="font-serif text-base font-bold text-white">
                       {sheet.mode === 'menu'
-                        ? 'Create & Upload on MEEi'
-                        : sheet.mode === 'reel'
-                        ? 'Upload Shorts / Reel'
-                        : sheet.mode === 'long_video'
-                        ? 'Upload Long Video'
-                        : 'Create Normal Post'}
+                        ? 'Choose Action'
+                        : 'Create Post on MEEi'}
                     </h4>
                     <p className="text-[11px] text-stone-400">
                       {sheet.mode === 'menu'
-                        ? 'Upload Reels, Long Videos, Normal Posts or Go Live'
-                        : 'Publishes to your Profile & MEEi Feed'}
+                        ? 'Create a Post or Go Live right now'
+                        : 'Upload Photo, Long Video, or Reels to Feed, Search & Profile'}
                     </p>
                   </div>
                   <button
@@ -2121,140 +2298,153 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                 </div>
 
                 {sheet.mode === 'menu' && (
-                  <div className="space-y-2.5">
-                    <div className="grid grid-cols-3 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewPostIsVideo(false);
-                          setNewPostDuration('0:30');
-                          setSheet({ type: 'createMenu', mode: 'reel' });
-                        }}
-                        className="p-3 rounded-2xl bg-stone-950 border border-white/15 hover:border-rose-400/60 text-left space-y-2 transition-colors"
-                      >
-                        <span className="w-9 h-9 rounded-xl bg-rose-500/20 text-rose-300 flex items-center justify-center">
-                          <Clapperboard className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-white">Shorts / Reel</p>
-                          <p className="text-[10px] text-stone-400">9:16 Video</p>
-                        </div>
-                      </button>
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => openCreatePostComposer('post')}
+                      className="p-4 rounded-2xl bg-stone-950 border border-white/15 hover:border-amber-400/70 text-left space-y-2.5 transition-colors"
+                    >
+                      <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-stone-950 flex items-center justify-center shadow-lg">
+                        <FilePlus2 className="w-5 h-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-extrabold text-white">Create Post</p>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          Photo · Long Video · Reels
+                        </p>
+                      </div>
+                    </button>
 
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewPostIsVideo(false);
-                          setNewPostDuration('06:40');
-                          setSheet({ type: 'createMenu', mode: 'long_video' });
-                        }}
-                        className="p-3 rounded-2xl bg-stone-950 border border-white/15 hover:border-sky-400/60 text-left space-y-2 transition-colors"
-                      >
-                        <span className="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-300 flex items-center justify-center">
-                          <Film className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-white">Long Video</p>
-                          <p className="text-[10px] text-stone-400">16:9 Vlog</p>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setNewPostIsVideo(false);
-                          setSheet({ type: 'createMenu', mode: 'post' });
-                        }}
-                        className="p-3 rounded-2xl bg-stone-950 border border-white/15 hover:border-amber-400/60 text-left space-y-2 transition-colors"
-                      >
-                        <span className="w-9 h-9 rounded-xl bg-white text-stone-950 flex items-center justify-center">
-                          <FilePlus2 className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-white">Normal Post</p>
-                          <p className="text-[10px] text-stone-400">Photo &amp; Text</p>
-                        </div>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => openCreatorStudio('live_setup')}
-                        className="p-3.5 rounded-2xl bg-gradient-to-br from-[#23140c] to-[#120a06] border border-[#f5d680]/55 hover:border-[#f5d680] text-left space-y-1.5 transition-colors"
-                      >
-                        <span className="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center shadow-md shadow-rose-600/30">
-                          <Video className="w-4 h-4" />
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-[#FCE9B2]">Go Live</p>
-                          <p className="text-[10px] text-[#e7cf9a]">Creator Studio</p>
-                        </div>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openCreatorStudio('pk_1v1')}
-                        className="p-3.5 rounded-2xl bg-[#1c110b] border border-[#f5d680]/30 hover:border-[#f5d680]/65 text-left space-y-1.5 transition-colors"
-                      >
-                        <span className="inline-flex px-2 py-1 rounded-lg bg-gradient-to-r from-[#f5d680] to-[#cf9a2e] text-[#1d120c] text-[10px] font-black tracking-wide">
-                          PK
-                        </span>
-                        <div>
-                          <p className="text-xs font-bold text-white">1V1 / Multi PK</p>
-                          <p className="text-[10px] text-stone-400">Live Battle</p>
-                        </div>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openCreatorStudio('live_setup')}
+                      className="p-4 rounded-2xl bg-gradient-to-br from-[#23140c] to-[#120a06] border border-[#f5d680]/60 hover:border-[#f5d680] text-left space-y-2.5 transition-colors"
+                    >
+                      <span className="w-11 h-11 rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-lg shadow-rose-600/35">
+                        <Video className="w-5 h-5" />
+                      </span>
+                      <div>
+                        <p className="text-sm font-extrabold text-[#FCE9B2]">Go Live</p>
+                        <p className="text-[11px] text-[#e7cf9a] mt-0.5">
+                          Live Stream · PK · Audio
+                        </p>
+                      </div>
+                    </button>
                   </div>
                 )}
 
-                {sheet.mode !== 'menu' && (
+                {sheet.mode === 'create_post' && (
                   <form
-                    onSubmit={(e) =>
-                      handlePublishNewPost(
-                        e,
-                        sheet.mode === 'reel'
-                          ? 'reel'
-                          : sheet.mode === 'long_video'
-                          ? 'long_video'
-                          : 'post'
-                      )
-                    }
+                    onSubmit={(e) => handlePublishNewPost(e, createPostKind)}
                     className="space-y-3"
                   >
+                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-stone-950 border border-white/10">
+                      {(
+                        [
+                          { id: 'post', label: 'Photo', icon: Camera },
+                          { id: 'long_video', label: 'Long Video', icon: Film },
+                          { id: 'reel', label: 'Reels', icon: Clapperboard },
+                        ] as { id: ProfileMediaKind; label: string; icon: React.ComponentType<{ className?: string }> }[]
+                      ).map((tab) => {
+                        const TabIcon = tab.icon;
+                        const active = createPostKind === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => {
+                              setCreatePostKind(tab.id);
+                              if (tab.id === 'post' && newPostIsVideo) {
+                                setNewPostIsVideo(false);
+                                setNewPostFile(null);
+                                setNewPostMediaUrl(GENERATED_IMAGES.heroBanner);
+                                setNewPostPosterUrl('');
+                              } else if (tab.id !== 'post') {
+                                setNewPostDuration(tab.id === 'reel' ? '0:30' : '06:40');
+                              }
+                            }}
+                            className={`min-h-[38px] rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
+                              active
+                                ? 'bg-amber-400 text-stone-950 shadow'
+                                : 'text-stone-300 hover:text-white'
+                            }`}
+                          >
+                            <TabIcon className="w-3.5 h-3.5" />
+                            <span>{tab.label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      className={`relative rounded-2xl overflow-hidden bg-black border border-white/10 ${
+                        createPostKind === 'reel'
+                          ? 'aspect-[9/14] max-h-[190px] mx-auto'
+                          : 'aspect-video max-h-[165px] w-full'
+                      }`}
+                    >
+                      {newPostIsVideo ? (
+                        <video
+                          src={newPostMediaUrl}
+                          poster={newPostPosterUrl || undefined}
+                          controls
+                          playsInline
+                          muted
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <ResilientImage
+                          src={newPostMediaUrl}
+                          alt="Post media preview"
+                          fallbackLabel="Media Preview"
+                          className="w-full h-full object-cover"
+                        />
+                      )}
+                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-amber-300">
+                        {createPostKind === 'reel'
+                          ? `Reel · ${newPostDuration}`
+                          : createPostKind === 'long_video'
+                          ? `Long Video · ${newPostDuration}`
+                          : 'Photo Post'}
+                      </span>
+                    </div>
+
                     <input
                       type="text"
                       value={newPostTitle}
                       onChange={(e) => setNewPostTitle(e.target.value)}
                       placeholder={
-                        sheet.mode === 'reel'
+                        createPostKind === 'reel'
                           ? 'Reel title (e.g. Sunset Dance Challenge)'
-                          : sheet.mode === 'long_video'
+                          : createPostKind === 'long_video'
                           ? 'Long video title (e.g. Full Trip Vlog)'
-                          : 'Post headline...'
+                          : 'Photo title / headline...'
                       }
-                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-white/40"
+                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
                     />
                     <textarea
                       rows={2}
                       required
                       value={newPostCaption}
                       onChange={(e) => setNewPostCaption(e.target.value)}
-                      placeholder="Write a caption or description..."
-                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-white/40"
+                      placeholder="Write a caption, story, or #hashtags..."
+                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
                     />
                     <div className="flex items-center gap-2">
-                      <label className="flex-1 min-h-[40px] rounded-xl bg-stone-950 border border-white/15 text-xs font-semibold text-stone-200 flex items-center justify-center gap-2 cursor-pointer px-3">
-                        <Upload className="w-3.5 h-3.5" />
+                      <label className="flex-1 min-h-[42px] rounded-xl bg-stone-950 border border-white/15 hover:border-amber-400/50 text-xs font-semibold text-stone-100 flex items-center justify-center gap-2 cursor-pointer px-3">
+                        <Upload className="w-3.5 h-3.5 text-amber-300" />
                         <span>
-                          {sheet.mode === 'post'
-                            ? 'Upload Photo'
-                            : 'Upload Video / Cover'}
+                          {newPostFile
+                            ? `Selected: ${newPostFile.name.slice(0, 18)}`
+                            : createPostKind === 'post'
+                            ? 'Choose Photo'
+                            : createPostKind === 'long_video'
+                            ? 'Choose Long Video'
+                            : 'Choose Reel Video'}
                         </span>
                         <input
                           type="file"
-                          accept={sheet.mode === 'post' ? 'image/*' : 'video/*,image/*'}
+                          accept={createPostKind === 'post' ? 'image/*' : 'video/*,image/*'}
                           className="hidden"
                           onChange={async (e) => {
                             const file = e.target.files?.[0];
@@ -2262,17 +2452,24 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             if (!file) return;
                             if (file.type.startsWith('video/')) {
                               const blobUrl = URL.createObjectURL(file);
+                              setNewPostFile(file);
                               setNewPostMediaUrl(blobUrl);
                               setNewPostIsVideo(true);
-                              setNewPostDuration(sheet.mode === 'reel' ? '0:28' : '08:12');
+                              const meta = await extractVideoThumbnailAndDuration(file);
+                              setNewPostDuration(
+                                meta.durationLabel || (createPostKind === 'reel' ? '0:28' : '08:12')
+                              );
+                              setNewPostPosterUrl(meta.posterDataUrl || '');
                               onShowToast(`Video attached: ${file.name}`);
                               return;
                             }
                             try {
-                              const dataUrl = await processUploadedImage(file, 960);
+                              const dataUrl = await processUploadedImage(file, 960, 0.8);
+                              setNewPostFile(file);
                               setNewPostMediaUrl(dataUrl);
+                              setNewPostPosterUrl('');
                               setNewPostIsVideo(false);
-                              onShowToast('Image attached');
+                              onShowToast('Photo attached');
                             } catch {
                               onShowToast('Unable to read media file');
                             }
@@ -2284,20 +2481,23 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         onClick={() =>
                           setSheet({ type: 'createMenu', mode: 'menu' })
                         }
-                        className="px-3.5 min-h-[40px] rounded-xl bg-stone-800 text-xs font-semibold"
+                        className="px-3.5 min-h-[42px] rounded-xl bg-stone-800 text-xs font-semibold"
                       >
                         Back
                       </button>
                     </div>
                     <button
                       type="submit"
-                      className="w-full min-h-[44px] rounded-full golden-shine-btn font-bold text-xs"
+                      disabled={publishingPost}
+                      className="w-full min-h-[44px] rounded-full golden-shine-btn font-extrabold text-xs disabled:opacity-60"
                     >
-                      {sheet.mode === 'reel'
-                        ? 'Upload Shorts / Reel'
-                        : sheet.mode === 'long_video'
-                        ? 'Upload Long Video'
-                        : 'Publish Normal Post'}
+                      {publishingPost
+                        ? 'Publishing Post...'
+                        : createPostKind === 'reel'
+                        ? 'Publish Reel'
+                        : createPostKind === 'long_video'
+                        ? 'Publish Long Video'
+                        : 'Publish Photo Post'}
                     </button>
                   </form>
                 )}
@@ -2312,17 +2512,35 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       ? 'Shorts / Reel'
                       : sheet.item.kind === 'long_video'
                       ? 'Long Video'
-                      : 'Normal Post'}{' '}
+                      : 'Photo Post'}{' '}
                     · {sheet.item.createdAtLabel}
                   </span>
-                  <button
-                    type="button"
-                    onClick={closeSheet}
-                    aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    {user && sheet.item.authorUid === user.uid && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onDeleteUserPost?.(sheet.item.id, sheet.item.storagePath);
+                          setUploadedMediaItems((prev) =>
+                            prev.filter((item) => item.id !== sheet.item.id)
+                          );
+                          closeSheet();
+                        }}
+                        aria-label="Delete post"
+                        className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-rose-500/20 text-rose-300"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={closeSheet}
+                      aria-label="Close"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
                 <div
                   className={`relative rounded-2xl overflow-hidden bg-black border border-white/10 ${
@@ -2334,6 +2552,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   {sheet.item.isVideo ? (
                     <video
                       src={sheet.item.mediaUrl}
+                      poster={sheet.item.posterUrl}
                       controls
                       autoPlay
                       playsInline
@@ -2363,7 +2582,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       id: sheet.item.id,
                       title: sheet.item.title,
                       mediaType: sheet.item.kind,
-                      thumbnail: sheet.item.isVideo ? undefined : sheet.item.mediaUrl,
+                      thumbnail: sheet.item.isVideo ? sheet.item.posterUrl : sheet.item.mediaUrl,
                     })
                   }
                   className="w-full min-h-[42px] rounded-full golden-shine-btn font-extrabold text-xs inline-flex items-center justify-center gap-1.5"
@@ -2373,6 +2592,246 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                 </button>
               </div>
             )}
+
+            {sheet.type === 'userProfile' && (() => {
+              const targetAuthor = sheet.author;
+              const authorPosts = (userPosts || []).filter(
+                (p) =>
+                  p.authorUid === targetAuthor.uid ||
+                  (targetAuthor.publicId && p.authorPublicId === targetAuthor.publicId)
+              );
+              const authorReels = authorPosts.filter((p) => p.kind === 'reel');
+              const authorVideos = authorPosts.filter((p) => p.kind === 'long_video');
+              const authorPhotos = authorPosts.filter((p) => p.kind === 'post');
+              const isFollowingTarget = followedUids.includes(targetAuthor.uid);
+              return (
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <ResilientImage
+                        src={targetAuthor.avatar || GENERATED_IMAGES.avatarPortrait}
+                        alt={targetAuthor.name}
+                        fallbackLabel={targetAuthor.name}
+                        className="w-12 h-12 rounded-full object-cover border border-amber-400/50 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <h4 className="font-serif text-base font-bold text-white truncate">
+                          {targetAuthor.name}
+                        </h4>
+                        <p className="text-[11px] text-amber-300 font-semibold truncate">
+                          ID: {targetAuthor.publicId} · {authorPosts.length} Posts
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onToggleFollow?.(targetAuthor.uid, !isFollowingTarget)}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${
+                          isFollowingTarget
+                            ? 'bg-stone-800 text-stone-200 border border-white/15'
+                            : 'golden-shine-btn text-stone-950'
+                        }`}
+                      >
+                        {isFollowingTarget ? 'Following' : 'Follow'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={closeSheet}
+                        aria-label="Close"
+                        className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full bg-stone-800"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  {targetAuthor.bio && (
+                    <p className="text-xs text-stone-300 leading-relaxed">
+                      {targetAuthor.bio}
+                    </p>
+                  )}
+
+                  {authorPosts.length === 0 ? (
+                    <div className="p-4 rounded-2xl bg-stone-950 border border-white/10 text-center text-xs text-stone-400">
+                      No uploaded posts yet from {targetAuthor.name}.
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {authorReels.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-rose-300">
+                            Reels ({authorReels.length})
+                          </p>
+                          <div className="grid grid-cols-3 gap-2">
+                            {authorReels.map((post) => (
+                              <button
+                                key={post.postId}
+                                type="button"
+                                onClick={() =>
+                                  setSheet({
+                                    type: 'mediaPlayer',
+                                    item: {
+                                      id: post.postId,
+                                      kind: post.kind,
+                                      title: post.title,
+                                      caption: post.caption,
+                                      mediaUrl: post.mediaUrl,
+                                      posterUrl: post.posterUrl,
+                                      isVideo: post.isVideo,
+                                      duration: post.duration,
+                                      createdAtLabel: formatRelativeTimeLabel(post.createdAtMs),
+                                      authorUid: post.authorUid,
+                                      authorName: post.authorName,
+                                      authorAvatar: post.authorAvatar,
+                                      authorPublicId: post.authorPublicId,
+                                    },
+                                  })
+                                }
+                                className="relative aspect-[9/14] rounded-xl overflow-hidden bg-black border border-white/10 text-left"
+                              >
+                                {post.isVideo ? (
+                                  <video
+                                    src={post.mediaUrl}
+                                    poster={post.posterUrl}
+                                    muted
+                                    playsInline
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <ResilientImage
+                                    src={post.mediaUrl}
+                                    alt={post.title}
+                                    fallbackLabel={post.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                )}
+                                <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-transparent to-transparent" />
+                                <p className="absolute bottom-1.5 inset-x-1.5 text-[10px] font-bold text-white line-clamp-2">
+                                  {post.title}
+                                </p>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {authorVideos.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-sky-300">
+                            Long Videos ({authorVideos.length})
+                          </p>
+                          <div className="space-y-2">
+                            {authorVideos.map((post) => (
+                              <button
+                                key={post.postId}
+                                type="button"
+                                onClick={() =>
+                                  setSheet({
+                                    type: 'mediaPlayer',
+                                    item: {
+                                      id: post.postId,
+                                      kind: post.kind,
+                                      title: post.title,
+                                      caption: post.caption,
+                                      mediaUrl: post.mediaUrl,
+                                      posterUrl: post.posterUrl,
+                                      isVideo: post.isVideo,
+                                      duration: post.duration,
+                                      createdAtLabel: formatRelativeTimeLabel(post.createdAtMs),
+                                      authorUid: post.authorUid,
+                                      authorName: post.authorName,
+                                      authorAvatar: post.authorAvatar,
+                                      authorPublicId: post.authorPublicId,
+                                    },
+                                  })
+                                }
+                                className="w-full p-2 rounded-xl bg-stone-950 border border-white/10 flex items-center gap-2.5 text-left"
+                              >
+                                <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0">
+                                  {post.isVideo ? (
+                                    <video
+                                      src={post.mediaUrl}
+                                      poster={post.posterUrl}
+                                      muted
+                                      playsInline
+                                      className="w-full h-full object-cover"
+                                    />
+                                  ) : (
+                                    <ResilientImage
+                                      src={post.mediaUrl}
+                                      alt={post.title}
+                                      fallbackLabel={post.title}
+                                      className="w-full h-full object-cover"
+                                    />
+                                  )}
+                                  <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[8.5px] font-bold text-white">
+                                    {post.duration || '06:40'}
+                                  </span>
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-xs font-bold text-white line-clamp-1">{post.title}</p>
+                                  <p className="text-[11px] text-stone-400 line-clamp-2 mt-0.5">{post.caption}</p>
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {authorPhotos.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                            Photos ({authorPhotos.length})
+                          </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            {authorPhotos.map((post) => (
+                              <button
+                                key={post.postId}
+                                type="button"
+                                onClick={() =>
+                                  setSheet({
+                                    type: 'mediaPlayer',
+                                    item: {
+                                      id: post.postId,
+                                      kind: post.kind,
+                                      title: post.title,
+                                      caption: post.caption,
+                                      mediaUrl: post.mediaUrl,
+                                      posterUrl: post.posterUrl,
+                                      isVideo: post.isVideo,
+                                      duration: post.duration,
+                                      createdAtLabel: formatRelativeTimeLabel(post.createdAtMs),
+                                      authorUid: post.authorUid,
+                                      authorName: post.authorName,
+                                      authorAvatar: post.authorAvatar,
+                                      authorPublicId: post.authorPublicId,
+                                    },
+                                  })
+                                }
+                                className="rounded-xl overflow-hidden bg-stone-950 border border-white/10 text-left"
+                              >
+                                <div className="aspect-[4/3] w-full overflow-hidden">
+                                  <ResilientImage
+                                    src={post.mediaUrl}
+                                    alt={post.title}
+                                    fallbackLabel={post.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                </div>
+                                <p className="p-2 text-[11px] font-bold text-white line-clamp-1">
+                                  {post.title}
+                                </p>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {sheet.type === 'boostPost' && (
               <BoostPostSheet

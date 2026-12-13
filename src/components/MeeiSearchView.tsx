@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Bookmark,
   Clapperboard,
+  Film,
   Image as ImageIcon,
   Heart,
   MessageCircle,
@@ -16,12 +17,12 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { CreatorProfile, CreatorTheme } from '../types/creator';
+import { CreatorProfile, CreatorTheme, UserPostRecord } from '../types/creator';
 import { LiveStreamItem } from './AppTabsContent';
 import type { ProfileMediaItem } from './DevicePreviewFrame';
 import { ResilientImage } from './ResilientImage';
 
-type SearchCategoryFilter = 'all' | 'creators' | 'reels' | 'portraits';
+type SearchCategoryFilter = 'all' | 'creators' | 'reels' | 'videos' | 'portraits';
 type SearchSortMode = 'Top' | 'Popular' | 'ID';
 
 interface SearchCreatorItem {
@@ -42,12 +43,30 @@ interface SearchReelItem {
   id: string;
   title: string;
   creator: string;
+  creatorUid?: string;
   handle: string;
   numericId: string;
   views: number;
   playing: boolean;
   muted: boolean;
   thumb: string;
+  posterUrl?: string;
+  isVideoFile?: boolean;
+}
+
+interface SearchLongVideoItem {
+  id: string;
+  title: string;
+  caption: string;
+  creator: string;
+  creatorUid: string;
+  creatorAvatar: string;
+  handle: string;
+  numericId: string;
+  duration: string;
+  views: number;
+  mediaUrl: string;
+  posterUrl?: string;
   isVideoFile?: boolean;
 }
 
@@ -83,12 +102,21 @@ interface MeeiSearchViewProps {
   theme: CreatorTheme;
   isLightMode?: boolean;
   profile: CreatorProfile;
+  currentUserUid?: string;
   meeiPublicId: string;
   uploadedMediaItems: ProfileMediaItem[];
+  userPosts?: UserPostRecord[];
   liveStreams: LiveStreamItem[];
   followedUids: string[];
   onToggleFollow: (targetUid: string, nextFollow: boolean) => void;
   onOpenProfile: () => void;
+  onOpenAuthorProfile?: (author: {
+    uid: string;
+    name: string;
+    avatar: string;
+    publicId: string;
+    bio?: string;
+  }) => void;
   onOpenLiveStream: (stream: LiveStreamItem) => void;
   onMessageCreator?: () => void;
   onShowToast: (msg: string) => void;
@@ -314,12 +342,15 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
   theme,
   isLightMode = false,
   profile,
+  currentUserUid,
   meeiPublicId,
   uploadedMediaItems,
+  userPosts = [],
   liveStreams,
   followedUids,
   onToggleFollow,
   onOpenProfile,
+  onOpenAuthorProfile,
   onOpenLiveStream,
   onMessageCreator,
   onShowToast,
@@ -334,6 +365,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
   const [commentsMap, setCommentsMap] = useState<Record<string, SearchCommentItem[]>>(INITIAL_COMMENTS);
 
   const [reelViewerId, setReelViewerId] = useState<string | null>(null);
+  const [activeLongVideoId, setActiveLongVideoId] = useState<string | null>(null);
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
   const [commentInput, setCommentInput] = useState('');
   const [savedModalOpen, setSavedModalOpen] = useState(false);
@@ -358,24 +390,49 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
   const textMuted = isLightMode ? '#5A5852' : theme.textSecondary;
   const goldAccent = isLightMode ? '#9A7214' : theme.accentColor;
 
-  // Merge user profile + live hosts + curated creators
+  // Merge user profile + posting Firestore authors + live hosts + curated creators
   const allCreators = useMemo<SearchCreatorItem[]>(() => {
     const selfItem: SearchCreatorItem = {
       id: 'c-self',
-      uid: 'creator_profile',
+      uid: currentUserUid || 'creator_profile',
       numericId: meeiPublicId || numericIdFromPublic,
       handle: selfHandle,
       name: profile.name,
       category: `${profile.tagline || 'Creator'} · Your Profile`,
       bio: profile.bio || 'Official MEEi Creator Profile',
       followers: 24800,
-      postsCount: uploadedMediaItems.length + 12,
+      postsCount: uploadedMediaItems.length,
       avatar: profile.avatarUrl,
       isSelf: true,
     };
 
+    const existingUids = new Set<string>([selfItem.uid, 'creator_profile']);
+    const communityCreators: SearchCreatorItem[] = [];
+    const postCountByUid: Record<string, number> = {};
+    for (const p of userPosts) {
+      postCountByUid[p.authorUid] = (postCountByUid[p.authorUid] || 0) + 1;
+    }
+
+    for (const p of userPosts) {
+      if (existingUids.has(p.authorUid)) continue;
+      existingUids.add(p.authorUid);
+      communityCreators.push({
+        id: `c-user-${p.authorUid}`,
+        uid: p.authorUid,
+        numericId: p.authorPublicId || p.authorUid.slice(0, 8),
+        handle: `@${p.authorName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'creator'}`,
+        name: p.authorName,
+        category: 'MEEi Community Creator',
+        bio: `Active MEEi creator · ${postCountByUid[p.authorUid] || 1} published posts`,
+        followers: 1200 + (postCountByUid[p.authorUid] || 1) * 150,
+        postsCount: postCountByUid[p.authorUid] || 1,
+        avatar: p.authorAvatar || profile.avatarUrl,
+      });
+    }
+
     const existingNames = new Set([
       selfItem.name.toLowerCase(),
+      ...communityCreators.map((c) => c.name.toLowerCase()),
       ...INITIAL_CREATORS.map((c) => c.name.toLowerCase()),
     ]);
 
@@ -395,8 +452,9 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
         avatar: s.hostAvatar,
       }));
 
-    return [selfItem, ...liveCreators, ...INITIAL_CREATORS];
+    return [selfItem, ...communityCreators, ...liveCreators, ...INITIAL_CREATORS];
   }, [
+    currentUserUid,
     meeiPublicId,
     numericIdFromPublic,
     selfHandle,
@@ -405,69 +463,176 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
     profile.bio,
     profile.avatarUrl,
     uploadedMediaItems.length,
+    userPosts,
     liveStreams,
   ]);
 
-  // Merge user's uploaded reels from Profile with curated Reels
+  // Merge Firestore userPosts reels + local uploaded reels + curated Reels
   const mergedReels = useMemo<SearchReelItem[]>(() => {
+    const cloudReels: SearchReelItem[] = userPosts
+      .filter((p) => p.kind === 'reel')
+      .map((p) => {
+        const override = reelsState.find((r) => r.id === p.postId);
+        return (
+          override || {
+            id: p.postId,
+            title: p.title,
+            creator: p.authorName,
+            creatorUid: p.authorUid,
+            handle: `@${p.authorName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'creator'}`,
+            numericId: p.authorPublicId,
+            views: Math.max(1, p.viewsCount || 120),
+            playing: false,
+            muted: true,
+            thumb: p.mediaUrl,
+            posterUrl: p.posterUrl,
+            isVideoFile: p.isVideo,
+          }
+        );
+      });
+    const cloudIds = new Set(cloudReels.map((r) => r.id));
+
     const userReels: SearchReelItem[] = uploadedMediaItems
-      .filter((m) => m.kind === 'reel')
+      .filter((m) => m.kind === 'reel' && !cloudIds.has(m.id))
       .map((m) => {
         const override = reelsState.find((r) => r.id === m.id);
         return (
           override || {
             id: m.id,
             title: m.title,
-            creator: profile.name,
+            creator: m.authorName || profile.name,
+            creatorUid: m.authorUid || currentUserUid || 'creator_profile',
             handle: selfHandle,
-            numericId: meeiPublicId || numericIdFromPublic,
+            numericId: m.authorPublicId || meeiPublicId || numericIdFromPublic,
             views: 1200,
             playing: false,
             muted: true,
             thumb: m.mediaUrl,
+            posterUrl: m.posterUrl,
             isVideoFile: m.isVideo,
           }
         );
       });
-    const userIds = new Set(userReels.map((r) => r.id));
-    return [...userReels, ...reelsState.filter((r) => !userIds.has(r.id))];
-  }, [uploadedMediaItems, reelsState, profile.name, selfHandle, meeiPublicId, numericIdFromPublic]);
+    const userIds = new Set([...cloudIds, ...userReels.map((r) => r.id)]);
+    return [...cloudReels, ...userReels, ...reelsState.filter((r) => !userIds.has(r.id))];
+  }, [
+    userPosts,
+    uploadedMediaItems,
+    reelsState,
+    profile.name,
+    currentUserUid,
+    selfHandle,
+    meeiPublicId,
+    numericIdFromPublic,
+  ]);
 
-  // Merge user's uploaded posts with curated 3:4 portrait posts
+  // Merge Firestore userPosts long_video + local uploaded long_video
+  const mergedLongVideos = useMemo<SearchLongVideoItem[]>(() => {
+    const cloudVideos: SearchLongVideoItem[] = userPosts
+      .filter((p) => p.kind === 'long_video')
+      .map((p) => ({
+        id: p.postId,
+        title: p.title,
+        caption: p.caption || p.title,
+        creator: p.authorName,
+        creatorUid: p.authorUid,
+        creatorAvatar: p.authorAvatar || profile.avatarUrl,
+        handle: `@${p.authorName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'creator'}`,
+        numericId: p.authorPublicId,
+        duration: p.duration || '06:40',
+        views: Math.max(1, p.viewsCount || 180),
+        mediaUrl: p.mediaUrl,
+        posterUrl: p.posterUrl,
+        isVideoFile: p.isVideo,
+      }));
+    const cloudIds = new Set(cloudVideos.map((v) => v.id));
+    const localVideos: SearchLongVideoItem[] = uploadedMediaItems
+      .filter((m) => m.kind === 'long_video' && !cloudIds.has(m.id))
+      .map((m) => ({
+        id: m.id,
+        title: m.title,
+        caption: m.caption || m.title,
+        creator: m.authorName || profile.name,
+        creatorUid: m.authorUid || currentUserUid || 'creator_profile',
+        creatorAvatar: m.authorAvatar || profile.avatarUrl,
+        handle: selfHandle,
+        numericId: m.authorPublicId || meeiPublicId || numericIdFromPublic,
+        duration: m.duration || '06:40',
+        views: 420,
+        mediaUrl: m.mediaUrl,
+        posterUrl: m.posterUrl,
+        isVideoFile: m.isVideo,
+      }));
+    return [...cloudVideos, ...localVideos];
+  }, [userPosts, uploadedMediaItems, profile.name, profile.avatarUrl, currentUserUid, selfHandle, meeiPublicId, numericIdFromPublic]);
+
+  // Merge Firestore userPosts photos + local uploaded posts + curated 3:4 portrait posts
   const mergedPortraits = useMemo<SearchPortraitPost[]>(() => {
+    const cloudPhotos: SearchPortraitPost[] = userPosts
+      .filter((p) => p.kind === 'post')
+      .map((p) => {
+        const override = portraitsState.find((x) => x.id === p.postId);
+        return (
+          override || {
+            id: p.postId,
+            creatorId: p.authorUid === currentUserUid ? 'c-self' : `c-user-${p.authorUid}`,
+            creatorUid: p.authorUid,
+            username: p.authorName,
+            handle: `@${p.authorName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'creator'}`,
+            numericId: p.authorPublicId,
+            avatar: p.authorAvatar || profile.avatarUrl,
+            photo: p.mediaUrl,
+            location: p.title || 'MEEi Photo Post',
+            liked: false,
+            reposted: false,
+            saved: false,
+            likes: p.likesCount || 0,
+            reposts: 0,
+            caption: p.caption || p.title,
+            fullCaption: `${p.title}${p.caption && p.caption !== p.title ? ` — ${p.caption}` : ''}`,
+            translated: `Translated: ${p.caption || p.title}`,
+            expanded: false,
+            isTranslated: false,
+          }
+        );
+      });
+    const cloudIds = new Set(cloudPhotos.map((p) => p.id));
+
     const userPortraits: SearchPortraitPost[] = uploadedMediaItems
-      .filter((m) => m.kind === 'post')
+      .filter((m) => m.kind === 'post' && !cloudIds.has(m.id))
       .map((m) => {
         const override = portraitsState.find((p) => p.id === m.id);
         return (
           override || {
             id: m.id,
             creatorId: 'c-self',
-            creatorUid: 'creator_profile',
-            username: profile.name,
+            creatorUid: m.authorUid || currentUserUid || 'creator_profile',
+            username: m.authorName || profile.name,
             handle: selfHandle,
-            numericId: meeiPublicId || numericIdFromPublic,
-            avatar: profile.avatarUrl,
+            numericId: m.authorPublicId || meeiPublicId || numericIdFromPublic,
+            avatar: m.authorAvatar || profile.avatarUrl,
             photo: m.mediaUrl,
-            location: 'Your Profile · #Portrait',
+            location: m.title || 'Your Profile · #Photo',
             liked: false,
             reposted: false,
             saved: false,
             likes: 128,
             reposts: 14,
             caption: m.caption || m.title,
-            fullCaption: `${m.caption || m.title} #MEEi #Portrait`,
+            fullCaption: `${m.caption || m.title} #MEEi #Photo`,
             translated: `Translated: ${m.caption || m.title}`,
             expanded: false,
             isTranslated: false,
           }
         );
       });
-    const userIds = new Set(userPortraits.map((p) => p.id));
-    return [...userPortraits, ...portraitsState.filter((p) => !userIds.has(p.id))];
+    const userIds = new Set([...cloudIds, ...userPortraits.map((p) => p.id)]);
+    return [...cloudPhotos, ...userPortraits, ...portraitsState.filter((p) => !userIds.has(p.id))];
   }, [
+    userPosts,
     uploadedMediaItems,
     portraitsState,
+    currentUserUid,
     profile.name,
     profile.avatarUrl,
     selfHandle,
@@ -497,6 +662,16 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
       });
   }, [mergedReels, query, sortBy]);
 
+  const filteredLongVideos = useMemo(() => {
+    return mergedLongVideos
+      .filter((v) => matchesQuery([v.title, v.caption, v.creator, v.handle, v.numericId], query))
+      .sort((a, b) => {
+        if (sortBy === 'Popular') return b.views - a.views;
+        if (sortBy === 'ID') return a.numericId.localeCompare(b.numericId);
+        return 0;
+      });
+  }, [mergedLongVideos, query, sortBy]);
+
   const filteredPortraits = useMemo(() => {
     return mergedPortraits
       .filter((p) =>
@@ -511,10 +686,12 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
 
   const showCreators = (category === 'all' || category === 'creators') && filteredCreators.length > 0;
   const showReels = (category === 'all' || category === 'reels') && filteredReels.length > 0;
+  const showVideos = (category === 'all' || category === 'videos') && filteredLongVideos.length > 0;
   const showPortraits = (category === 'all' || category === 'portraits') && filteredPortraits.length > 0;
   const visibleTotal =
     (showCreators ? filteredCreators.length : 0) +
     (showReels ? filteredReels.length : 0) +
+    (showVideos ? filteredLongVideos.length : 0) +
     (showPortraits ? filteredPortraits.length : 0);
 
   const savedPortraits = useMemo(
@@ -582,6 +759,11 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
   const quickViewCreator = useMemo(
     () => (quickViewCreatorId ? allCreators.find((c) => c.id === quickViewCreatorId) || null : null),
     [quickViewCreatorId, allCreators]
+  );
+
+  const activeLongVideo = useMemo(
+    () => (activeLongVideoId ? mergedLongVideos.find((v) => v.id === activeLongVideoId) || null : null),
+    [activeLongVideoId, mergedLongVideos]
   );
 
   const quickViewLiveStream = useMemo(() => {
@@ -727,7 +909,8 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
               { id: 'all', label: 'All' },
               { id: 'creators', label: 'Creators & IDs' },
               { id: 'reels', label: 'Reels' },
-              { id: 'portraits', label: 'Portrait Photos' },
+              { id: 'videos', label: 'Long Videos' },
+              { id: 'portraits', label: 'Photos' },
             ] as const
           ).map((pill) => {
             const active = category === pill.id;
@@ -908,6 +1091,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                     {reel.isVideoFile ? (
                       <video
                         src={reel.thumb}
+                        poster={reel.posterUrl}
                         muted={reel.muted}
                         autoPlay={reel.playing}
                         loop
@@ -985,7 +1169,101 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
           </section>
         )}
 
-        {/* 3:4 Portrait Photo Posts Section */}
+        {/* Long Videos Search Section */}
+        {showVideos && (
+          <section
+            className="px-3.5 py-3.5 border-b space-y-2.5"
+            style={{ borderColor: borderHairline, backgroundColor: surfaceCanvas }}
+          >
+            <div className="flex items-center justify-between">
+              <h2
+                className="text-xs font-extrabold tracking-tight flex items-center gap-1.5"
+                style={{ color: textPrimary }}
+              >
+                <Film className="w-3.5 h-3.5" style={{ color: goldAccent }} />
+                <span>Long Videos</span>
+              </h2>
+              <span className="text-[10px] font-mono font-bold" style={{ color: textMuted }}>
+                {filteredLongVideos.length} videos
+              </span>
+            </div>
+
+            <div className="space-y-2.5">
+              {filteredLongVideos.map((vid) => (
+                <div
+                  key={vid.id}
+                  className="rounded-2xl border p-2.5 flex items-center gap-3"
+                  style={{ borderColor: borderHairline, backgroundColor: surfaceCard }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveLongVideoId(vid.id)}
+                    className="relative w-28 aspect-video rounded-xl overflow-hidden bg-black shrink-0"
+                  >
+                    {vid.isVideoFile ? (
+                      <video
+                        src={vid.mediaUrl}
+                        poster={vid.posterUrl}
+                        muted
+                        playsInline
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <ResilientImage
+                        src={vid.mediaUrl}
+                        alt={vid.title}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/30">
+                      <span className="w-7 h-7 rounded-full bg-black/75 border border-white/60 text-white flex items-center justify-center">
+                        <Play className="w-3 h-3 fill-current ml-0.5" />
+                      </span>
+                    </span>
+                    <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[8.5px] font-bold text-white tabular-nums">
+                      {vid.duration}
+                    </span>
+                  </button>
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveLongVideoId(vid.id)}
+                      className="text-left block w-full"
+                    >
+                      <p className="text-xs font-extrabold line-clamp-1" style={{ color: textPrimary }}>
+                        {vid.title}
+                      </p>
+                      <p className="text-[11px] font-medium line-clamp-2 mt-0.5" style={{ color: textMuted }}>
+                        {vid.caption}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (vid.creatorUid === 'creator_profile' || (currentUserUid && vid.creatorUid === currentUserUid)) {
+                          onOpenProfile();
+                        } else if (onOpenAuthorProfile) {
+                          onOpenAuthorProfile({
+                            uid: vid.creatorUid,
+                            name: vid.creator,
+                            avatar: vid.creatorAvatar,
+                            publicId: vid.numericId,
+                          });
+                        }
+                      }}
+                      className="text-[10px] font-mono font-bold truncate hover:underline"
+                      style={{ color: goldAccent }}
+                    >
+                      {vid.creator} · ID: {vid.numericId}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Photo & 3:4 Portrait Posts Section */}
         {showPortraits && (
           <section className="px-3.5 pt-3.5 space-y-3.5" style={{ backgroundColor: surfaceCanvas }}>
             <div className="flex items-center justify-between">
@@ -994,10 +1272,10 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                 style={{ color: textPrimary }}
               >
                 <ImageIcon className="w-3.5 h-3.5" style={{ color: goldAccent }} />
-                <span>Portrait Photo Posts</span>
+                <span>Photo Posts</span>
               </h2>
               <span className="text-[10px] font-mono font-bold" style={{ color: textMuted }}>
-                {filteredPortraits.length} posts · 3:4
+                {filteredPortraits.length} posts
               </span>
             </div>
 
@@ -1021,7 +1299,21 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                     <div className="px-3.5 py-2.5 flex items-center justify-between gap-2">
                       <button
                         type="button"
-                        onClick={() => setQuickViewCreatorId(post.creatorId)}
+                        onClick={() => {
+                          const foundCreator = allCreators.find(
+                            (c) => c.id === post.creatorId || c.uid === post.creatorUid
+                          );
+                          if (foundCreator) {
+                            setQuickViewCreatorId(foundCreator.id);
+                          } else if (onOpenAuthorProfile) {
+                            onOpenAuthorProfile({
+                              uid: post.creatorUid,
+                              name: post.username,
+                              avatar: post.avatar,
+                              publicId: post.numericId,
+                            });
+                          }
+                        }}
                         className="flex items-center gap-2.5 min-w-0 text-left"
                       >
                         <div
@@ -1273,6 +1565,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             {activeViewerReel.isVideoFile ? (
               <video
                 src={activeViewerReel.thumb}
+                poster={activeViewerReel.posterUrl}
                 muted={activeViewerReel.muted}
                 autoPlay={activeViewerReel.playing}
                 loop
@@ -1597,6 +1890,31 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                   : 'Follow Creator'}
               </button>
 
+              {onOpenAuthorProfile && !quickViewCreator.isSelf && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = quickViewCreator;
+                    setQuickViewCreatorId(null);
+                    onOpenAuthorProfile({
+                      uid: target.uid,
+                      name: target.name,
+                      avatar: target.avatar,
+                      publicId: target.numericId,
+                      bio: target.bio,
+                    });
+                  }}
+                  className="px-4 py-2.5 rounded-2xl border text-xs font-extrabold"
+                  style={{
+                    backgroundColor: surfaceCard,
+                    borderColor: borderHairline,
+                    color: textPrimary,
+                  }}
+                >
+                  View Posts
+                </button>
+              )}
+
               {onMessageCreator && !quickViewCreator.isSelf && (
                 <button
                   type="button"
@@ -1649,6 +1967,76 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             </div>
           </div>
         </>
+      )}
+
+      {/* LONG VIDEO PLAYER MODAL */}
+      {activeLongVideo && (
+        <div
+          className="absolute inset-0 z-50 flex flex-col justify-between p-4"
+          style={{ backgroundColor: surfaceCanvas, color: textPrimary }}
+        >
+          <div
+            className="flex items-center justify-between border-b pb-2.5"
+            style={{ borderColor: borderHairline }}
+          >
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold truncate" style={{ color: textPrimary }}>
+                {activeLongVideo.title}
+              </p>
+              <p className="text-[10px] font-mono font-bold truncate" style={{ color: goldAccent }}>
+                {activeLongVideo.creator} · ID: {activeLongVideo.numericId} · {activeLongVideo.duration}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveLongVideoId(null)}
+              aria-label="Close Video Player"
+              className="w-8 h-8 rounded-full border flex items-center justify-center shrink-0"
+              style={{ backgroundColor: surfaceCard, borderColor: borderHairline, color: textPrimary }}
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="my-auto space-y-3">
+            <div
+              className="w-full aspect-video rounded-2xl overflow-hidden border bg-black"
+              style={{ borderColor: borderHairline }}
+            >
+              {activeLongVideo.isVideoFile ? (
+                <video
+                  src={activeLongVideo.mediaUrl}
+                  poster={activeLongVideo.posterUrl}
+                  controls
+                  autoPlay
+                  playsInline
+                  className="w-full h-full object-contain"
+                />
+              ) : (
+                <ResilientImage
+                  src={activeLongVideo.mediaUrl}
+                  alt={activeLongVideo.title}
+                  className="w-full h-full object-cover"
+                />
+              )}
+            </div>
+            <p className="text-xs font-semibold leading-relaxed" style={{ color: textPrimary }}>
+              {activeLongVideo.caption}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveLongVideoId(null)}
+            className="w-full py-2.5 rounded-2xl text-xs font-extrabold"
+            style={{
+              backgroundColor: isLightMode ? '#060606' : theme.accentColor,
+              color: isLightMode ? '#F6E27A' : '#060606',
+            }}
+          >
+            Done
+          </button>
+        </div>
       )}
     </div>
   );

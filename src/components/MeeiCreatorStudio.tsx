@@ -458,8 +458,10 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
   const [usingHardwareCamera, setUsingHardwareCamera] = useState(false);
   const [cameraStarting, setCameraStarting] = useState(false);
+  const [cameraPermissionDenied, setCameraPermissionDenied] = useState(false);
+  const [detectedLensCount, setDetectedLensCount] = useState<number>(0);
   const [cameraStatusMsg, setCameraStatusMsg] = useState(
-    'Studio HD Feed active • Tap Enable / Retry Camera for hardware lens'
+    'Starting Front camera preview...'
   );
   const [micActive, setMicActive] = useState(true);
   const [facingModePref, setFacingModePref] = useState<'user' | 'environment'>('user');
@@ -1197,6 +1199,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     el.muted = true;
     el.defaultMuted = true;
     el.playsInline = true;
+    el.setAttribute('muted', '');
     el.setAttribute('playsinline', 'true');
     el.setAttribute('webkit-playsinline', 'true');
     if (el.srcObject !== stream) {
@@ -1206,10 +1209,10 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       const playSafe = () => {
         el.play().catch(() => {});
       };
-      if (el.readyState >= 1) {
-        playSafe();
-      } else {
-        el.onloadedmetadata = playSafe;
+      playSafe();
+      if (el.readyState < 2) {
+        el.addEventListener('loadedmetadata', playSafe, { once: true });
+        el.addEventListener('canplay', playSafe, { once: true });
       }
     }
   };
@@ -1254,19 +1257,51 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     }
   };
 
+  const pickCandidateDeviceId = (
+    cams: MediaDeviceInfo[],
+    targetFacing: 'user' | 'environment',
+    excludeDeviceId: string | null
+  ): string | undefined => {
+    if (cams.length < 2) return undefined;
+    const rearRegex = /back|rear|environment|world|trás|trasera|external/i;
+    const frontRegex = /front|user|selfie|facetime|integrated/i;
+    const byLabel = cams.find((c) =>
+      targetFacing === 'environment'
+        ? rearRegex.test(c.label) && c.deviceId !== excludeDeviceId
+        : frontRegex.test(c.label) && c.deviceId !== excludeDeviceId
+    );
+    if (byLabel?.deviceId) return byLabel.deviceId;
+    const anyLabel = cams.find((c) =>
+      targetFacing === 'environment' ? rearRegex.test(c.label) : frontRegex.test(c.label)
+    );
+    if (anyLabel?.deviceId) return anyLabel.deviceId;
+    const curIdx = cams.findIndex((c) => c.deviceId === excludeDeviceId);
+    const nextCam = cams[(curIdx + 1) % cams.length];
+    if (nextCam?.deviceId && nextCam.deviceId !== excludeDeviceId) {
+      return nextCam.deviceId;
+    }
+    return undefined;
+  };
+
   const startOrRetryHardwareCamera = async (
     userInitiated = false,
     overrideFacing?: 'user' | 'environment',
     explicitDeviceId?: string,
-    overrideHd?: '1080p' | '720p'
+    overrideHd?: '1080p' | '720p',
+    isSwitchRequest = false
   ) => {
+    if (watchingRoom || currentMode === 'Audio Room' || !canAccessLive18Plus) {
+      return;
+    }
     const reqId = ++cameraReqSeqRef.current;
     const targetFacing = overrideFacing ?? facingModePref;
     const targetHd = overrideHd ?? hdProfile;
+    const previousDeviceId = activeDeviceIdRef.current;
 
     setCameraStarting(true);
+    setCameraPermissionDenied(false);
     setCameraStatusMsg(
-      `Starting ${targetFacing === 'user' ? 'Front' : 'Rear'} camera...`
+      `Starting ${targetFacing === 'user' ? 'Front' : 'Back'} camera...`
     );
 
     const wIdeal = targetHd === '1080p' ? 1920 : 1280;
@@ -1276,13 +1311,32 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       if (!isMountedRef.current || reqId !== cameraReqSeqRef.current) return;
       setCameraStarting(false);
       setUsingHardwareCamera(false);
-      setCameraStatusMsg('Camera API unavailable • Studio HD Feed active');
+      setCameraStatusMsg('Camera API unavailable • Tap Studio Cam or check HTTPS');
       if (userInitiated) onShowToast('Camera unavailable • Using Studio HD Feed');
       return;
     }
 
-    // Release active hardware stream first so Android/iOS can switch lenses cleanly
+    // Release active hardware stream first so Android/iOS WebView can switch Front <-> Back cleanly
     stopHardwareCamera(false);
+
+    // Refresh known devices before building fallback constraint chain
+    let knownCams = videoDevicesRef.current;
+    if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
+      try {
+        const allDevs = await navigator.mediaDevices.enumerateDevices();
+        knownCams = allDevs.filter((d) => d.kind === 'videoinput');
+        videoDevicesRef.current = knownCams;
+        if (isMountedRef.current) {
+          setDetectedLensCount(knownCams.length);
+        }
+      } catch {
+        // ignore enumerate failure
+      }
+    }
+
+    const candidateDeviceId =
+      explicitDeviceId ||
+      pickCandidateDeviceId(knownCams, targetFacing, previousDeviceId);
 
     const configs: MediaStreamConstraints[] = [];
     if (explicitDeviceId) {
@@ -1301,6 +1355,8 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         }
       );
     }
+
+    // Standard mobile Front/Back constraint first
     configs.push(
       {
         video: {
@@ -1313,7 +1369,28 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       {
         video: { facingMode: { exact: targetFacing } },
         audio: false,
-      },
+      }
+    );
+
+    // Matched deviceId fallback (helps WebViews where facingMode exact isn't supported)
+    if (candidateDeviceId && candidateDeviceId !== explicitDeviceId) {
+      configs.push(
+        {
+          video: {
+            deviceId: { exact: candidateDeviceId },
+            width: { ideal: wIdeal },
+            height: { ideal: hIdeal },
+          },
+          audio: false,
+        },
+        {
+          video: { deviceId: { exact: candidateDeviceId } },
+          audio: false,
+        }
+      );
+    }
+
+    configs.push(
       {
         video: {
           facingMode: { ideal: targetFacing },
@@ -1343,27 +1420,62 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         mediaStreamRef.current = stream;
         const vTrack = stream.getVideoTracks()[0];
         const settings = vTrack?.getSettings?.();
-        activeDeviceIdRef.current = settings?.deviceId || explicitDeviceId || null;
+        activeDeviceIdRef.current = settings?.deviceId || candidateDeviceId || null;
 
-        // Refresh available video input devices for reliable front/rear flipping
+        // Refresh full labeled device list after permission is granted
+        let camsAfter = videoDevicesRef.current;
         if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
           try {
             const devs = await navigator.mediaDevices.enumerateDevices();
-            videoDevicesRef.current = devs.filter((d) => d.kind === 'videoinput');
+            camsAfter = devs.filter((d) => d.kind === 'videoinput');
+            videoDevicesRef.current = camsAfter;
+            setDetectedLensCount(camsAfter.length);
           } catch {
             // ignore enumerate error
           }
         }
 
+        // Determine actual lens facing when hardware reports it
+        let resolvedFacing: 'user' | 'environment' = targetFacing;
+        if (settings?.facingMode === 'user' || settings?.facingMode === 'environment') {
+          resolvedFacing = settings.facingMode;
+        } else if (vTrack?.label) {
+          if (/back|rear|environment|world|trás|trasera/i.test(vTrack.label)) {
+            resolvedFacing = 'environment';
+          } else if (/front|user|selfie|facetime/i.test(vTrack.label)) {
+            resolvedFacing = 'user';
+          }
+        }
+
+        setFacingModePref(resolvedFacing);
+        setCameraPermissionDenied(false);
         setUsingHardwareCamera(true);
         setCameraStarting(false);
         attachStreamToAllVideos(stream);
-        const lensLabel = targetFacing === 'user' ? 'Front' : 'Rear';
+        window.requestAnimationFrame(() => {
+          if (isMountedRef.current && mediaStreamRef.current === stream) {
+            attachStreamToAllVideos(stream);
+          }
+        });
+
+        const lensLabel = resolvedFacing === 'user' ? 'Front' : 'Back';
+        const camCountTag = camsAfter.length >= 2 ? ` · ${camsAfter.length} Lenses` : '';
         setCameraStatusMsg(
-          `Hardware Camera Live (${targetHd.toUpperCase()} · ${lensLabel})`
+          `${lensLabel} Camera Live (${targetHd.toUpperCase()}${camCountTag})`
         );
+
         if (userInitiated) {
-          onShowToast(`${lensLabel} Camera active`);
+          if (
+            isSwitchRequest &&
+            camsAfter.length <= 1 &&
+            previousDeviceId &&
+            activeDeviceIdRef.current === previousDeviceId &&
+            resolvedFacing !== targetFacing
+          ) {
+            onShowToast('Only 1 camera found on this device');
+          } else {
+            onShowToast(`${lensLabel} Camera Active`);
+          }
         }
         return;
       } catch (err) {
@@ -1378,70 +1490,39 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     setCameraStarting(false);
     setUsingHardwareCamera(false);
     const denied = lastErrName === 'NotAllowedError' || lastErrName === 'PermissionDeniedError';
+    setCameraPermissionDenied(denied);
     setCameraStatusMsg(
       denied
-        ? 'Camera permission blocked • Allow camera & tap Retry Cam'
-        : 'No hardware camera found • Studio HD Feed active'
+        ? 'Camera permission needed • Tap Start Camera to allow'
+        : 'Camera not ready • Tap Start Camera to retry'
     );
     if (userInitiated) {
       onShowToast(
         denied
-          ? 'Please allow Camera permission in browser/app settings'
+          ? 'Please allow Camera permission in App / Browser settings'
           : 'No hardware camera detected • Studio HD Feed active'
       );
     }
   };
 
+  const handleSelectCameraFacing = async (targetFacing: 'user' | 'environment') => {
+    setFacingModePref(targetFacing);
+    setFallbackPhotoIdx((i) => i + 1);
+    const cams = videoDevicesRef.current;
+    const explicitId = pickCandidateDeviceId(cams, targetFacing, activeDeviceIdRef.current);
+    await startOrRetryHardwareCamera(true, targetFacing, explicitId, undefined, true);
+  };
+
   const handleFlipCamera = async () => {
     const nextFacing: 'user' | 'environment' =
       facingModePref === 'user' ? 'environment' : 'user';
-    setFacingModePref(nextFacing);
-    setFallbackPhotoIdx((i) => i + 1);
-
-    // Refresh device list if needed and pick matching or next camera deviceId
-    let cams = videoDevicesRef.current;
-    if (
-      cams.length < 2 &&
-      navigator.mediaDevices &&
-      typeof navigator.mediaDevices.enumerateDevices === 'function'
-    ) {
-      try {
-        const all = await navigator.mediaDevices.enumerateDevices();
-        cams = all.filter((d) => d.kind === 'videoinput');
-        videoDevicesRef.current = cams;
-      } catch {
-        // ignore enumerate failure
-      }
-    }
-
-    let nextDeviceId: string | undefined;
-    if (cams.length >= 2) {
-      const rearRegex = /back|rear|environment|world|trás|trasera/i;
-      const frontRegex = /front|user|selfie|facetime|integrated/i;
-      const byLabel = cams.find((c) =>
-        nextFacing === 'environment'
-          ? rearRegex.test(c.label) && c.deviceId !== activeDeviceIdRef.current
-          : frontRegex.test(c.label) && c.deviceId !== activeDeviceIdRef.current
-      );
-      if (byLabel) {
-        nextDeviceId = byLabel.deviceId;
-      } else {
-        const curIdx = cams.findIndex((c) => c.deviceId === activeDeviceIdRef.current);
-        const nextCam = cams[(curIdx + 1) % cams.length];
-        if (nextCam && nextCam.deviceId !== activeDeviceIdRef.current) {
-          nextDeviceId = nextCam.deviceId;
-        }
-      }
-    }
-
-    await startOrRetryHardwareCamera(true, nextFacing, nextDeviceId);
+    await handleSelectCameraFacing(nextFacing);
   };
 
-  // Initial camera boot + strict cleanup on close
+  // Lifecycle mount flag + hard cleanup on close
   useEffect(() => {
     isMountedRef.current = true;
     ensureStudioImg(0);
-    startOrRetryHardwareCamera(false);
     return () => {
       isMountedRef.current = false;
       cameraReqSeqRef.current += 1;
@@ -1450,13 +1531,83 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Auto-start camera cleanly before Go Live (and stop when Audio Room or watching another room)
+  useEffect(() => {
+    if (!canAccessLive18Plus || watchingRoom) {
+      if (watchingRoom && mediaStreamRef.current) {
+        stopHardwareCamera(true);
+      }
+      return;
+    }
+    if (currentMode === 'Audio Room') {
+      if (mediaStreamRef.current) {
+        stopHardwareCamera(true);
+      }
+      setCameraStatusMsg('Audio Room mode • Voice seats active');
+      return;
+    }
+    const existingTrack = mediaStreamRef.current?.getVideoTracks?.()[0];
+    if (!existingTrack || existingTrack.readyState === 'ended') {
+      startOrRetryHardwareCamera(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAccessLive18Plus, watchingRoom, currentMode]);
+
+  // Auto-start camera when browser/APK permission becomes granted or window regains focus
+  useEffect(() => {
+    if (watchingRoom || !canAccessLive18Plus) return;
+    let permStatus: PermissionStatus | null = null;
+
+    const retryIfNeeded = () => {
+      if (!isMountedRef.current || watchingRoom || !canAccessLive18Plus || currentMode === 'Audio Room') {
+        return;
+      }
+      const track = mediaStreamRef.current?.getVideoTracks?.()[0];
+      if (!track || track.readyState === 'ended') {
+        startOrRetryHardwareCamera(false);
+      } else {
+        attachStreamToAllVideos(mediaStreamRef.current);
+      }
+    };
+
+    if (navigator.permissions && typeof navigator.permissions.query === 'function') {
+      navigator.permissions
+        .query({ name: 'camera' as PermissionName })
+        .then((status) => {
+          if (!isMountedRef.current) return;
+          permStatus = status;
+          status.onchange = () => {
+            if (status.state === 'granted') {
+              retryIfNeeded();
+            }
+          };
+        })
+        .catch(() => {});
+    }
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === 'visible') {
+        retryIfNeeded();
+      }
+    };
+    window.addEventListener('focus', onFocusOrVisible);
+    document.addEventListener('visibilitychange', onFocusOrVisible);
+
+    return () => {
+      if (permStatus) permStatus.onchange = null;
+      window.removeEventListener('focus', onFocusOrVisible);
+      document.removeEventListener('visibilitychange', onFocusOrVisible);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canAccessLive18Plus, watchingRoom, currentMode]);
+
   // Re-attach video stream when switching between pre-live, solo live, and Multi-PK
   useEffect(() => {
     if (usingHardwareCamera && mediaStreamRef.current) {
       attachStreamToAllVideos(mediaStreamRef.current);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLiveRunning, currentMode, usingHardwareCamera, facingModePref]);
+  }, [canAccessLive18Plus, isLiveRunning, currentMode, usingHardwareCamera, facingModePref]);
 
   // Continuous 0deg center-locked Canvas renderer
   useEffect(() => {
@@ -1875,6 +2026,28 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     onShowToast(`${inspectedUser.name} ${action}: ${nextVal ? 'ON' : 'OFF'}`);
   };
 
+  // Merge Firestore live comments + studio comments for display (must stay above conditional return)
+  const mergedComments = useMemo(() => {
+    const remote = liveMessages.map((m) => ({
+      id: m.id,
+      user: {
+        id: m.senderUid,
+        uid: m.senderUid,
+        name: m.senderName,
+        userId: m.senderPublicId || getMeeiPublicId(m.senderUid),
+        idLevel: 'Lv. 18',
+        avatar: DEFAULT_AVATAR,
+      } as StudioPersonProfile,
+      text: m.text,
+    }));
+    const blockedUids = new Set(
+      allViewers.filter((v) => v.blocked).map((v) => v.userId)
+    );
+    return [...chatItems, ...remote]
+      .filter((c) => !blockedUids.has(c.user.userId))
+      .slice(-5);
+  }, [chatItems, liveMessages, allViewers]);
+
   // Strict 18+ Safety Age Gate (preserved)
   if (!canAccessLive18Plus) {
     return (
@@ -1944,28 +2117,6 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   const elapsedFormatted = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(
     elapsedSec % 60
   ).padStart(2, '0')}`;
-
-  // Merge Firestore live comments + studio comments for display
-  const mergedComments = useMemo(() => {
-    const remote = liveMessages.map((m) => ({
-      id: m.id,
-      user: {
-        id: m.senderUid,
-        uid: m.senderUid,
-        name: m.senderName,
-        userId: m.senderPublicId || getMeeiPublicId(m.senderUid),
-        idLevel: 'Lv. 18',
-        avatar: DEFAULT_AVATAR,
-      } as StudioPersonProfile,
-      text: m.text,
-    }));
-    const blockedUids = new Set(
-      allViewers.filter((v) => v.blocked).map((v) => v.userId)
-    );
-    return [...chatItems, ...remote]
-      .filter((c) => !blockedUids.has(c.user.userId))
-      .slice(-5);
-  }, [chatItems, liveMessages, allViewers]);
 
   const cardBg = isLightMode ? '#FFFFFF' : theme.cardBg;
   const surfaceBg = isLightMode ? '#F8F7F4' : theme.elevBg;
@@ -2064,24 +2215,39 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     <span>SA</span>
                   </button>
                 )}
+                {currentMode !== 'Audio Room' && (
+                  <div className="flex items-center rounded-full bg-[#0E0E12]/90 border border-white/25 p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCameraFacing('user')}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold transition cursor-pointer ${
+                        facingModePref === 'user'
+                          ? 'bg-[#F6E27A] text-[#060606]'
+                          : 'text-white/85 hover:text-white'
+                      }`}
+                    >
+                      Front
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectCameraFacing('environment')}
+                      className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold transition cursor-pointer ${
+                        facingModePref === 'environment'
+                          ? 'bg-[#F6E27A] text-[#060606]'
+                          : 'text-white/85 hover:text-white'
+                      }`}
+                    >
+                      Back
+                    </button>
+                  </div>
+                )}
                 <button
                   type="button"
                   onClick={() => startOrRetryHardwareCamera(true)}
                   className="px-2.5 py-1 rounded-full bg-[#F6E27A] hover:bg-[#FBE98E] text-[#060606] text-[10px] font-extrabold flex items-center gap-1 shadow cursor-pointer"
                 >
                   <Video className="w-3 h-3" />
-                  <span>{cameraStarting ? 'Starting...' : 'Retry Cam'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopHardwareCamera();
-                    setCameraStatusMsg('Studio HD Feed active (0° locked)');
-                    onShowToast('Studio Cam active');
-                  }}
-                  className="px-2 py-1 rounded-full bg-white/[0.15] border border-white/25 text-[10px] font-extrabold text-white cursor-pointer"
-                >
-                  Studio Cam
+                  <span>{cameraStarting ? 'Starting...' : usingHardwareCamera ? 'Cam On' : 'Start Cam'}</span>
                 </button>
               </div>
             </div>
@@ -2090,6 +2256,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0E0E12]/82 backdrop-blur-md border border-white/15 px-2.5 py-1">
               <span className="text-[10px] font-semibold text-white/90 truncate">
                 {cameraStatusMsg}
+                {detectedLensCount >= 2 ? ' • Front/Back ready' : ''}
               </span>
               <button
                 type="button"
@@ -2104,6 +2271,31 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 {stabilizerLocked ? 'Steady Lock: ON' : 'Steady Lock: OFF'}
               </button>
             </div>
+
+            {/* One-tap hardware camera activation overlay if camera hasn't started yet */}
+            {!usingHardwareCamera && currentMode !== 'Audio Room' && !watchingRoom && (
+              <div className="flex items-center justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => startOrRetryHardwareCamera(true)}
+                  className="px-3.5 py-2 rounded-2xl bg-[#0E0E12]/90 hover:bg-[#171720] border border-[#F6E27A]/70 text-white shadow-xl flex items-center gap-2 cursor-pointer"
+                >
+                  <Camera className="w-4 h-4 text-[#F6E27A] shrink-0" />
+                  <div className="text-left">
+                    <p className="text-[11px] font-extrabold text-[#F6E27A] leading-tight">
+                      {cameraStarting
+                        ? `Starting ${facingModePref === 'user' ? 'Front' : 'Back'} Camera...`
+                        : cameraPermissionDenied
+                        ? 'Allow & Start Camera'
+                        : 'Tap to Start Camera Preview'}
+                    </p>
+                    <p className="text-[9px] text-white/75 leading-tight">
+                      Preview Front or Back camera before going Live
+                    </p>
+                  </div>
+                </button>
+              </div>
+            )}
 
             {/* Pre-Live 3 Modes Only: Go Live first, then send PK Requests in-live (BIGO style) */}
             <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#0E0E12]/84 backdrop-blur-md border border-white/15">
@@ -2233,7 +2425,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 className="py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] border border-white/20 text-white flex flex-col items-center gap-1 cursor-pointer"
               >
                 <Video className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-bold truncate w-full text-center">Cam Retry</span>
+                <span className="text-[9px] font-bold truncate w-full text-center">
+                  {usingHardwareCamera ? 'Restart Cam' : 'Start Cam'}
+                </span>
               </button>
 
               <button
@@ -2243,7 +2437,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               >
                 <RotateCw className="w-3.5 h-3.5 text-[#F6E27A]" />
                 <span className="text-[9px] font-bold truncate w-full text-center">
-                  {facingModePref === 'user' ? 'Camera Flip' : 'Rear Flip'}
+                  {facingModePref === 'user' ? 'Front → Back' : 'Back → Front'}
                 </span>
               </button>
 
@@ -2557,7 +2751,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         }`}
                       />
                       <span>
-                        HD {hdProfile.toUpperCase()} · {facingModePref === 'user' ? 'FRONT' : 'REAR'}
+                        HD {hdProfile.toUpperCase()} · {facingModePref === 'user' ? 'FRONT' : 'BACK'}
                       </span>
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-[#0E0E12]/72 text-white text-[9px] font-bold truncate">
@@ -2575,6 +2769,30 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         <span>Cam On</span>
                       </button>
                     )}
+                    <div className="flex items-center rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/55 p-[1.5px]">
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCameraFacing('user')}
+                        className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold cursor-pointer ${
+                          facingModePref === 'user'
+                            ? 'bg-[#F6E27A] text-[#060606]'
+                            : 'text-white/80'
+                        }`}
+                      >
+                        Front
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCameraFacing('environment')}
+                        className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold cursor-pointer ${
+                          facingModePref === 'environment'
+                            ? 'bg-[#F6E27A] text-[#060606]'
+                            : 'text-white/80'
+                        }`}
+                      >
+                        Back
+                      </button>
+                    </div>
                     <button
                       type="button"
                       onClick={() => {
@@ -2586,15 +2804,6 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     >
                       <Swords className="w-2.5 h-2.5" />
                       <span>PK</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleFlipCamera}
-                      aria-label="Flip Camera"
-                      className="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 border border-[#F6E27A]/55 text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCw className="w-2.5 h-2.5" />
-                      <span>Flip</span>
                     </button>
                   </div>
                 </div>
@@ -2651,6 +2860,15 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handleFlipCamera}
+                      aria-label="Switch Front or Back Camera"
+                      className="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 border border-white/25 text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCw className="w-2.5 h-2.5" />
+                      <span>{facingModePref === 'user' ? 'Front' : 'Back'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -2896,6 +3114,15 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   </div>
 
                   <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={handleFlipCamera}
+                      aria-label="Switch Front or Back Camera"
+                      className="px-2 py-0.5 rounded-full bg-[#0E0E12]/85 border border-white/25 text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCw className="w-2.5 h-2.5" />
+                      <span>{facingModePref === 'user' ? 'Front' : 'Back'}</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -3524,7 +3751,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     className="p-2 rounded-xl border text-[10px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
                   >
                     <RotateCw className="w-3.5 h-3.5" style={{ color: goldAccent }} />
-                    <span>Flip Cam</span>
+                    <span>{facingModePref === 'user' ? 'Switch Back' : 'Switch Front'}</span>
                   </button>
                   <button
                     type="button"

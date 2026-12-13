@@ -1,9 +1,11 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   Bell,
   Bookmark,
   Check,
   ChevronDown,
+  Clapperboard,
   Film,
   Heart,
   Megaphone,
@@ -23,19 +25,26 @@ import {
   CreatorProfile,
   CreatorTheme,
   MessageNotificationSettings,
+  UserPostRecord,
 } from '../types/creator';
 import { AdPromotionRecord, SystemNotificationRecord } from '../firebase';
 import { LocalSystemAlert } from './MeeiMessengerHub';
 import { FeedPostItem, LiveStreamItem } from './AppTabsContent';
 import type { ProfileMediaItem, ProfileMediaKind } from './DevicePreviewFrame';
 import { ResilientImage } from './ResilientImage';
+import {
+  extractVideoThumbnailAndDuration,
+  processUploadedImage,
+} from '../utils/imageUpload';
 
 type FeedFilterMode = 'all' | 'following' | 'ads' | 'media';
 type RichFeedKind = 'reel' | 'video' | 'post' | 'ad-landscape' | 'ad-vertical';
 
 interface RichFeedItem {
   id: string;
+  firestorePostId?: string;
   authorUid: string;
+  authorPublicId?: string;
   kind: RichFeedKind;
   isAd: boolean;
   username: string;
@@ -43,6 +52,7 @@ interface RichFeedItem {
   audio: string;
   avatarImg: string;
   mediaImg: string;
+  posterUrl?: string;
   mediaUrl?: string;
   isVideoFile?: boolean;
   price?: string;
@@ -83,9 +93,11 @@ interface MeeiFeedViewProps {
   theme: CreatorTheme;
   isLightMode?: boolean;
   profile: CreatorProfile;
+  currentUserUid?: string;
   meeiPublicId: string;
   posts: FeedPostItem[];
   uploadedMediaItems: ProfileMediaItem[];
+  userPosts?: UserPostRecord[];
   liveStreams: LiveStreamItem[];
   approvedAds?: AdPromotionRecord[];
   followedUids: string[];
@@ -95,14 +107,25 @@ interface MeeiFeedViewProps {
   onToggleFollow: (targetUid: string, nextFollow: boolean) => void;
   onBoostFeedPost?: (post: FeedPostItem) => void;
   onToggleLike: (postId: string) => void;
+  onToggleUserPostLike?: (postId: string, like: boolean) => Promise<void> | void;
   onAddComment: (postId: string, text: string) => void;
   onPublishMediaToProfile?: (params: {
     kind: ProfileMediaKind;
     title: string;
     caption: string;
     mediaUrl: string;
+    posterUrl?: string;
+    file?: File | null;
     isVideo: boolean;
     duration?: string;
+  }) => Promise<void> | void;
+  onOpenCreatePost?: (kind?: ProfileMediaKind) => void;
+  onOpenAuthorProfile?: (author: {
+    uid: string;
+    name: string;
+    avatar: string;
+    publicId: string;
+    bio?: string;
   }) => void;
   onOpenLiveStream: (stream: LiveStreamItem) => void;
   onOpenProfile: () => void;
@@ -220,9 +243,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
   theme,
   isLightMode = false,
   profile,
+  currentUserUid,
   meeiPublicId,
   posts,
   uploadedMediaItems,
+  userPosts = [],
   liveStreams,
   approvedAds = [],
   followedUids,
@@ -232,8 +257,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
   onToggleFollow,
   onBoostFeedPost,
   onToggleLike,
+  onToggleUserPostLike,
   onAddComment,
   onPublishMediaToProfile,
+  onOpenCreatePost,
+  onOpenAuthorProfile,
   onOpenLiveStream,
   onOpenProfile,
   onOpenAdminPanel,
@@ -277,12 +305,17 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
   const [commentInput, setCommentInput] = useState('');
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
-  const [uploadKind, setUploadKind] = useState<'reel' | 'video'>('reel');
+  const [uploadKind, setUploadKind] = useState<'post' | 'reel' | 'video'>('post');
   const [uploadMediaUrl, setUploadMediaUrl] = useState('');
+  const [uploadPosterUrl, setUploadPosterUrl] = useState('');
+  const [uploadFileObj, setUploadFileObj] = useState<File | null>(null);
+  const [uploadDurationLabel, setUploadDurationLabel] = useState('0:30');
   const [uploadFileName, setUploadFileName] = useState('');
   const [uploadIsVideoFile, setUploadIsVideoFile] = useState(false);
+  const [uploadTitle, setUploadTitle] = useState('');
   const [uploadCaption, setUploadCaption] = useState('');
   const [uploadHashtags, setUploadHashtags] = useState('');
+  const [uploadingFeedPost, setUploadingFeedPost] = useState(false);
   const [activityOpen, setActivityOpen] = useState(false);
   const [unreadActivityDot, setUnreadActivityDot] = useState(true);
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
@@ -385,33 +418,67 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
       badge: 'Sponsored',
     }));
 
-    const profileUploadsMapped: RichFeedItem[] = uploadedMediaItems.map((m) => ({
-      id: `pm_feed_${m.id}`,
-      authorUid: 'creator_profile',
-      kind: m.kind === 'long_video' ? 'video' : m.kind === 'reel' ? 'reel' : 'post',
+    const userPostIds = new Set(userPosts.map((up) => up.postId));
+
+    const firestorePostsMapped: RichFeedItem[] = userPosts.map((up) => ({
+      id: up.postId,
+      firestorePostId: up.postId,
+      authorUid: up.authorUid,
+      authorPublicId: up.authorPublicId,
+      kind: up.kind === 'long_video' ? 'video' : up.kind === 'reel' ? 'reel' : 'post',
       isAd: false,
-      username: profile.name,
-      handle: `@${profile.name.toLowerCase().replace(/\s+/g, '')}`,
-      audio: `${profile.name} · ${m.duration || 'Original audio'}`,
-      avatarImg: profile.avatarUrl,
-      mediaImg: m.mediaUrl,
-      mediaUrl: m.isVideo ? m.mediaUrl : undefined,
-      isVideoFile: m.isVideo,
-      likes: 240,
-      liked: false,
-      reposts: 18,
+      username: up.authorName,
+      handle: up.authorPublicId,
+      audio: `${up.authorName} · ${up.duration || (up.kind === 'post' ? 'Photo Post' : 'Original audio')}`,
+      avatarImg: up.authorAvatar || profile.avatarUrl,
+      mediaImg: up.posterUrl || up.mediaUrl,
+      posterUrl: up.posterUrl,
+      mediaUrl: up.isVideo ? up.mediaUrl : undefined,
+      isVideoFile: up.isVideo,
+      likes: up.likesCount,
+      liked: Boolean(likedLocalMap[up.postId]),
+      reposts: 0,
       reposted: false,
       saved: false,
-      caption: m.caption || m.title,
-      fullCaption: `${m.title}${m.caption ? ` — ${m.caption}` : ''}`,
-      translated: `Translated: ${m.caption || m.title}`,
-      badge: m.kind === 'long_video' ? 'Video' : m.kind === 'reel' ? 'Reel' : 'Post',
-      isBoostable: true,
+      caption: up.caption || up.title,
+      fullCaption: `${up.title}${up.caption && up.caption !== up.title ? ` — ${up.caption}` : ''}`,
+      translated: `Translated: ${up.caption || up.title}`,
+      badge: up.kind === 'long_video' ? 'Long Video' : up.kind === 'reel' ? 'Reel' : 'Photo',
+      isBoostable: up.authorUid === currentUserUid,
     }));
+
+    const profileUploadsMapped: RichFeedItem[] = uploadedMediaItems
+      .filter((m) => !userPostIds.has(m.id))
+      .map((m) => ({
+        id: `pm_feed_${m.id}`,
+        authorUid: m.authorUid || 'creator_profile',
+        authorPublicId: m.authorPublicId || meeiPublicId,
+        kind: m.kind === 'long_video' ? 'video' : m.kind === 'reel' ? 'reel' : 'post',
+        isAd: false,
+        username: m.authorName || profile.name,
+        handle: m.authorPublicId || `@${(m.authorName || profile.name).toLowerCase().replace(/\s+/g, '')}`,
+        audio: `${m.authorName || profile.name} · ${m.duration || 'Original audio'}`,
+        avatarImg: m.authorAvatar || profile.avatarUrl,
+        mediaImg: m.posterUrl || m.mediaUrl,
+        posterUrl: m.posterUrl,
+        mediaUrl: m.isVideo ? m.mediaUrl : undefined,
+        isVideoFile: m.isVideo,
+        likes: 240,
+        liked: false,
+        reposts: 18,
+        reposted: false,
+        saved: false,
+        caption: m.caption || m.title,
+        fullCaption: `${m.title}${m.caption ? ` — ${m.caption}` : ''}`,
+        translated: `Translated: ${m.caption || m.title}`,
+        badge: m.kind === 'long_video' ? 'Long Video' : m.kind === 'reel' ? 'Reel' : 'Photo',
+        isBoostable: true,
+      }));
 
     const externalPostsMapped: RichFeedItem[] = posts.map((p) => ({
       id: p.id,
       authorUid: 'creator_profile',
+      authorPublicId: meeiPublicId,
       kind: 'post',
       isAd: false,
       username: p.authorName,
@@ -427,14 +494,15 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
       caption: p.caption,
       fullCaption: p.caption,
       translated: `Translated: ${p.caption}`,
-      badge: 'Post',
+      badge: 'Photo',
       isBoostable: true,
     }));
 
     const seen = new Set<string>();
     const combined: RichFeedItem[] = [];
     for (const item of [
-      ...profileUploadsMapped.slice(0, 2),
+      ...firestorePostsMapped,
+      ...profileUploadsMapped,
       ...adminApprovedItems,
       ...richItems,
       ...externalPostsMapped,
@@ -444,7 +512,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
       combined.push(item);
     }
     return combined;
-  }, [approvedAds, uploadedMediaItems, profile.name, profile.avatarUrl, profile.bannerUrl, posts, richItems]);
+  }, [userPosts, approvedAds, uploadedMediaItems, profile.name, profile.avatarUrl, profile.bannerUrl, meeiPublicId, currentUserUid, posts, richItems, likedLocalMap]);
 
   const filteredPosts = useMemo(() => {
     return mergedFeed.filter((post) => {
@@ -468,7 +536,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
       onToggleLike(post.id);
       return;
     }
-    setLikedLocalMap((prev) => ({ ...prev, [post.id]: !prev[post.id] }));
+    const nextLiked = !likedLocalMap[post.id];
+    setLikedLocalMap((prev) => ({ ...prev, [post.id]: nextLiked }));
+    if (post.firestorePostId && onToggleUserPostLike) {
+      onToggleUserPostLike(post.firestorePostId, nextLiked);
+    }
   };
 
   const handleCommentSubmit = (e: React.FormEvent) => {
@@ -489,69 +561,77 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
     setCommentInput('');
   };
 
-  const handleGalleryFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleGalleryFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     const isVid = file.type.startsWith('video/');
     setUploadFileName(file.name);
+    setUploadFileObj(file);
     setUploadIsVideoFile(isVid);
-    setUploadKind(isVid ? 'video' : 'reel');
-    const url = URL.createObjectURL(file);
-    setUploadMediaUrl(url);
+    if (isVid) {
+      if (uploadKind === 'post') setUploadKind('reel');
+      const url = URL.createObjectURL(file);
+      setUploadMediaUrl(url);
+      const meta = await extractVideoThumbnailAndDuration(file);
+      setUploadDurationLabel(meta.durationLabel || '0:30');
+      setUploadPosterUrl(meta.posterDataUrl || '');
+      return;
+    }
+    try {
+      const compressed = await processUploadedImage(file, 960, 0.8);
+      setUploadMediaUrl(compressed);
+      setUploadPosterUrl('');
+    } catch {
+      const url = URL.createObjectURL(file);
+      setUploadMediaUrl(url);
+      setUploadPosterUrl('');
+    }
   };
 
-  const handlePublishGalleryPost = () => {
-    const cap = uploadCaption.trim() || 'Fresh post on MEEi feed';
+  const handlePublishGalleryPost = async () => {
+    if (uploadingFeedPost) return;
+    const cap = uploadCaption.trim() || uploadTitle.trim() || 'Fresh post on MEEi feed';
+    const titleFinal =
+      uploadTitle.trim() ||
+      (uploadKind === 'reel' ? 'New Reel' : uploadKind === 'video' ? 'New Long Video' : 'New Photo Post');
     const tags = uploadHashtags.trim();
     const fullText = [cap, tags].filter(Boolean).join(' ');
     const mediaFinal =
       uploadMediaUrl ||
       'https://images.unsplash.com/photo-1516450360452-9312f5e86fc7?auto=format&fit=crop&w=900&q=80';
 
-    onPublishMediaToProfile?.({
-      kind: uploadKind === 'video' ? 'long_video' : 'reel',
-      title: cap.slice(0, 60),
-      caption: fullText,
-      mediaUrl: mediaFinal,
-      isVideo: uploadIsVideoFile,
-      duration: uploadKind === 'video' ? '02:15' : '0:28',
-    });
+    const mappedKind: ProfileMediaKind =
+      uploadKind === 'video' ? 'long_video' : uploadKind === 'reel' ? 'reel' : 'post';
 
-    const newItem: RichFeedItem = {
-      id: `feed_up_${Date.now()}`,
-      authorUid: 'creator_profile',
-      kind: uploadKind,
-      isAd: false,
-      username: profile.name,
-      handle: `@${profile.name.toLowerCase().replace(/\s+/g, '')}`,
-      audio: `${profile.name} · ${uploadFileName || 'Original audio'}`,
-      avatarImg: profile.avatarUrl,
-      mediaImg: mediaFinal,
-      mediaUrl: uploadIsVideoFile ? mediaFinal : undefined,
-      isVideoFile: uploadIsVideoFile,
-      likes: 1,
-      liked: true,
-      reposts: 0,
-      reposted: false,
-      saved: false,
-      caption: fullText,
-      fullCaption: fullText,
-      translated: `Translated: ${fullText}`,
-      badge: uploadKind === 'video' ? 'Video' : 'Reel',
-      isBoostable: true,
-    };
+    setUploadingFeedPost(true);
+    try {
+      await onPublishMediaToProfile?.({
+        kind: mappedKind,
+        title: titleFinal.slice(0, 120),
+        caption: fullText,
+        mediaUrl: mediaFinal,
+        posterUrl: uploadPosterUrl || undefined,
+        file: uploadFileObj,
+        isVideo: uploadIsVideoFile,
+        duration: mappedKind === 'long_video' ? uploadDurationLabel || '06:40' : mappedKind === 'reel' ? uploadDurationLabel || '0:28' : undefined,
+      });
 
-    setRichItems((prev) => [newItem, ...prev]);
-    setPlayingMap((prev) => ({ ...prev, [newItem.id]: true }));
-    setUploadModalOpen(false);
-    setUploadCaption('');
-    setUploadHashtags('');
-    setUploadMediaUrl('');
-    setUploadFileName('');
-    setUploadIsVideoFile(false);
-    setActiveFilter('all');
-    scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
-    onShowToast('Published to Feed & User Profile');
+      setUploadModalOpen(false);
+      setUploadTitle('');
+      setUploadCaption('');
+      setUploadHashtags('');
+      setUploadMediaUrl('');
+      setUploadPosterUrl('');
+      setUploadFileObj(null);
+      setUploadFileName('');
+      setUploadIsVideoFile(false);
+      setActiveFilter('all');
+      scrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      onShowToast('Published to Feed, Search & Profile');
+    } finally {
+      setUploadingFeedPost(false);
+    }
   };
 
   const activeCommentPost = mergedFeed.find((p) => p.id === commentPostId) || null;
@@ -585,7 +665,13 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
       >
         <button
           type="button"
-          onClick={() => setUploadModalOpen(true)}
+          onClick={() => {
+            if (onOpenCreatePost) {
+              onOpenCreatePost('post');
+            } else {
+              setUploadModalOpen(true);
+            }
+          }}
           aria-label="Create New Post"
           style={{
             backgroundColor: surfaceBg,
@@ -824,9 +910,10 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
             filteredPosts.map((post) => {
               const isExternal = posts.some((p) => p.id === post.id);
               const liked = isExternal ? post.liked : Boolean(likedLocalMap[post.id]);
-              const likesCount = isExternal
-                ? post.likes
-                : post.likes + (likedLocalMap[post.id] ? 1 : 0);
+              const likesCount =
+                isExternal || post.firestorePostId
+                  ? post.likes
+                  : post.likes + (likedLocalMap[post.id] ? 1 : 0);
               const reposted = Boolean(repostedMap[post.id]);
               const repostCount = post.reposts + (reposted ? 1 : 0);
               const saved = Boolean(savedMap[post.id]);
@@ -857,8 +944,18 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                     <button
                       type="button"
                       onClick={() => {
-                        if (post.authorUid === 'creator_profile') {
+                        if (
+                          post.authorUid === 'creator_profile' ||
+                          (currentUserUid && post.authorUid === currentUserUid)
+                        ) {
                           onOpenProfile();
+                        } else if (onOpenAuthorProfile) {
+                          onOpenAuthorProfile({
+                            uid: post.authorUid,
+                            name: post.username,
+                            avatar: post.avatarImg,
+                            publicId: post.authorPublicId || post.handle,
+                          });
                         } else {
                           onShowToast(`Viewing ${post.username} (${post.handle})`);
                         }
@@ -1043,6 +1140,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                       {post.mediaUrl && post.isVideoFile ? (
                         <video
                           src={post.mediaUrl}
+                          poster={post.posterUrl}
                           muted={muted}
                           loop
                           playsInline
@@ -1556,47 +1654,55 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 )}
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setUploadKind('reel')}
-                  style={
-                    uploadKind === 'reel'
-                      ? undefined
-                      : {
-                          backgroundColor: canvasBg,
-                          borderColor: borderHairline,
-                          color: inkPrimary,
-                        }
-                  }
-                  className={`py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
-                    uploadKind === 'reel' ? 'bg-[#060606] text-white' : 'border'
-                  }`}
-                >
-                  Reel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setUploadKind('video')}
-                  style={
-                    uploadKind === 'video'
-                      ? undefined
-                      : {
-                          backgroundColor: canvasBg,
-                          borderColor: borderHairline,
-                          color: inkPrimary,
-                        }
-                  }
-                  className={`py-1.5 rounded-xl text-xs font-extrabold cursor-pointer ${
-                    uploadKind === 'video' ? 'bg-[#060606] text-white' : 'border'
-                  }`}
-                >
-                  Video
-                </button>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { id: 'post', label: 'Photo', icon: Camera },
+                    { id: 'video', label: 'Long Video', icon: Film },
+                    { id: 'reel', label: 'Reels', icon: Clapperboard },
+                  ] as const
+                ).map((tab) => {
+                  const Icon = tab.icon;
+                  const active = uploadKind === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setUploadKind(tab.id)}
+                      style={
+                        active
+                          ? undefined
+                          : {
+                              backgroundColor: canvasBg,
+                              borderColor: borderHairline,
+                              color: inkPrimary,
+                            }
+                      }
+                      className={`py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer ${
+                        active ? 'bg-[#060606] text-[#F6E27A]' : 'border'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="space-y-2">
+              <input
+                type="text"
+                value={uploadTitle}
+                onChange={(e) => setUploadTitle(e.target.value)}
+                placeholder="Post title..."
+                style={{
+                  backgroundColor: surfaceBg,
+                  borderColor: borderHairline,
+                  color: inkPrimary,
+                }}
+                className="w-full rounded-xl border px-3.5 py-2 text-xs font-bold focus:outline-none"
+              />
               <textarea
                 rows={2}
                 value={uploadCaption}
@@ -1625,10 +1731,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
 
             <button
               type="button"
+              disabled={uploadingFeedPost}
               onClick={handlePublishGalleryPost}
-              className="w-full py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold border border-[#D4AF37]/60 cursor-pointer"
+              className="w-full py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold border border-[#D4AF37]/60 cursor-pointer disabled:opacity-60"
             >
-              Publish to Feed &amp; Profile
+              {uploadingFeedPost ? 'Publishing...' : 'Publish to Feed, Search & Profile'}
             </button>
           </div>
         </div>

@@ -3135,5 +3135,145 @@ service cloud.firestore {
         allow delete: if isValidId(appId) && isMainAdmin();
       }
     }
+
+    function isValidUserPost(data, postId) {
+      return data.keys().hasAll([
+          'postId',
+          'authorUid',
+          'authorName',
+          'authorPublicId',
+          'kind',
+          'title',
+          'caption',
+          'mediaUrl',
+          'isVideo',
+          'visibility',
+          'likesCount',
+          'viewsCount',
+          'createdAtMs',
+          'updatedAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'postId',
+          'authorUid',
+          'authorName',
+          'authorPublicId',
+          'authorAvatar',
+          'kind',
+          'title',
+          'caption',
+          'mediaUrl',
+          'posterUrl',
+          'storagePath',
+          'isVideo',
+          'duration',
+          'visibility',
+          'likesCount',
+          'viewsCount',
+          'createdAtMs',
+          'updatedAtMs',
+          'createdAt',
+          'updatedAt'
+        ])
+        && isValidId(data.postId)
+        && data.postId == postId
+        && isValidId(data.authorUid)
+        && data.authorName is string
+        && data.authorName.size() >= 1
+        && data.authorName.size() <= 100
+        && data.authorPublicId is string
+        && data.authorPublicId.size() >= 1
+        && data.authorPublicId.size() <= 40
+        && (!('authorAvatar' in data) || (data.authorAvatar is string && data.authorAvatar.size() <= 500))
+        && data.kind in ['post', 'long_video', 'reel']
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 140
+        && data.caption is string
+        && data.caption.size() <= 1200
+        && data.mediaUrl is string
+        && data.mediaUrl.size() >= 1
+        && data.mediaUrl.size() <= 350000
+        && (!('posterUrl' in data) || (data.posterUrl is string && data.posterUrl.size() <= 200000))
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 300))
+        && data.isVideo is bool
+        && (!('duration' in data) || (data.duration is string && data.duration.size() <= 24))
+        && data.visibility == 'public'
+        && data.likesCount is int
+        && data.likesCount >= 0
+        && data.likesCount <= 10000000
+        && data.viewsCount is int
+        && data.viewsCount >= 0
+        && data.viewsCount <= 100000000
+        && data.createdAtMs is int
+        && data.createdAtMs >= 0
+        && data.updatedAtMs is int
+        && data.updatedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /userPosts/{postId} {
+      allow get: if isValidId(postId)
+        && (
+          existing().visibility == 'public'
+          || (isSignedIn() && existing().authorUid == request.auth.uid)
+          || isMainAdmin()
+        );
+
+      allow list: if resource.data.visibility == 'public'
+        || (isSignedIn() && resource.data.authorUid == request.auth.uid)
+        || isMainAdmin();
+
+      allow create: if isValidId(postId)
+        && isVerified()
+        && isValidUserPost(incoming(), postId)
+        && incoming().authorUid == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().viewsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(postId)
+        && isVerified()
+        && isValidUserPost(incoming(), postId)
+        && incoming().postId == existing().postId
+        && incoming().authorUid == existing().authorUid
+        && incoming().kind == existing().kind
+        && incoming().mediaUrl == existing().mediaUrl
+        && incoming().isVideo == existing().isVideo
+        && incoming().visibility == existing().visibility
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().authorUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title',
+              'caption',
+              'updatedAtMs',
+              'updatedAt'
+            ])
+          )
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'likesCount',
+              'updatedAtMs',
+              'updatedAt'
+            ])
+            && (
+              incoming().likesCount == existing().likesCount + 1
+              || incoming().likesCount == existing().likesCount - 1
+            )
+          )
+        );
+
+      allow delete: if isValidId(postId)
+        && isVerified()
+        && (existing().authorUid == request.auth.uid || isMainAdmin());
+    }
   }
 }

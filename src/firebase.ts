@@ -42,6 +42,8 @@ import {
   LegalPolicySection,
   MessageNotificationSettings,
   RoomGiftEventRecord,
+  UserPostKind,
+  UserPostRecord,
   UserPrivacySettings,
   UserWalletRecord,
   VirtualGiftAnimationType,
@@ -6502,6 +6504,189 @@ export async function updateJobApplicationStatusByAdmin(params: {
     }).catch(() => {});
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+function mapDocToUserPost(id: string, data: Record<string, unknown>): UserPostRecord {
+  const kindRaw = String(data.kind || 'post');
+  const kind: UserPostKind =
+    kindRaw === 'reel' || kindRaw === 'long_video' || kindRaw === 'post' ? kindRaw : 'post';
+  return {
+    postId: String(data.postId || id),
+    authorUid: String(data.authorUid || ''),
+    authorName: String(data.authorName || 'MEEi Creator'),
+    authorPublicId: String(data.authorPublicId || 'MEEi00000'),
+    authorAvatar: typeof data.authorAvatar === 'string' && data.authorAvatar ? data.authorAvatar : undefined,
+    kind,
+    title: String(data.title || 'New Post'),
+    caption: String(data.caption || ''),
+    mediaUrl: String(data.mediaUrl || ''),
+    posterUrl: typeof data.posterUrl === 'string' && data.posterUrl ? data.posterUrl : undefined,
+    storagePath: typeof data.storagePath === 'string' && data.storagePath ? data.storagePath : undefined,
+    isVideo: Boolean(data.isVideo),
+    duration: typeof data.duration === 'string' && data.duration ? data.duration : undefined,
+    visibility: 'public',
+    likesCount: Math.max(0, Math.trunc(Number(data.likesCount || 0))),
+    viewsCount: Math.max(0, Math.trunc(Number(data.viewsCount || 0))),
+    createdAtMs: Math.max(0, Math.trunc(Number(data.createdAtMs || Date.now()))),
+    updatedAtMs: Math.max(0, Math.trunc(Number(data.updatedAtMs || Date.now()))),
+  };
+}
+
+export async function uploadPostMediaFile(params: {
+  uid: string;
+  postId: string;
+  file: File;
+}): Promise<{ downloadUrl: string; storagePath: string }> {
+  const cleanFileName = params.file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 64) || 'media';
+  const safeUid = params.uid.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 80);
+  const storagePath = `user_posts/${safeUid}/${params.postId}_${cleanFileName}`;
+  const fileRef = storageRef(storage, storagePath);
+  const contentType =
+    params.file.type ||
+    (cleanFileName.endsWith('.mp4')
+      ? 'video/mp4'
+      : cleanFileName.endsWith('.webm')
+      ? 'video/webm'
+      : 'image/jpeg');
+  await uploadBytes(fileRef, params.file, { contentType });
+  const downloadUrl = await getDownloadURL(fileRef);
+  return { downloadUrl, storagePath };
+}
+
+export async function publishUserPost(params: {
+  user: User;
+  postId: string;
+  authorName: string;
+  authorPublicId: string;
+  authorAvatar?: string;
+  kind: UserPostKind;
+  title: string;
+  caption: string;
+  mediaUrl: string;
+  posterUrl?: string;
+  storagePath?: string;
+  isVideo: boolean;
+  duration?: string;
+}): Promise<UserPostRecord> {
+  const safePostId = params.postId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const path = `userPosts/${safePostId}`;
+  const nowMs = Math.trunc(Date.now());
+  const cleanMediaUrl = params.mediaUrl.trim().slice(0, 350000);
+  if (!cleanMediaUrl) {
+    throw new Error('Post media URL is required.');
+  }
+
+  const safeAvatar =
+    params.authorAvatar && !params.authorAvatar.startsWith('data:') && params.authorAvatar.length <= 500
+      ? params.authorAvatar.trim()
+      : params.user.photoURL && params.user.photoURL.length <= 500
+      ? params.user.photoURL
+      : '';
+
+  const payload: Record<string, unknown> = {
+    postId: safePostId,
+    authorUid: params.user.uid,
+    authorName: (params.authorName || params.user.displayName || 'MEEi Creator').trim().slice(0, 100) || 'MEEi Creator',
+    authorPublicId: (params.authorPublicId || getMeeiPublicId(params.user.uid)).trim().slice(0, 40),
+    kind: params.kind,
+    title: (params.title || 'New Post').trim().slice(0, 140) || 'New Post',
+    caption: (params.caption || '').trim().slice(0, 1200),
+    mediaUrl: cleanMediaUrl,
+    isVideo: Boolean(params.isVideo),
+    visibility: 'public',
+    likesCount: 0,
+    viewsCount: 0,
+    createdAtMs: nowMs,
+    updatedAtMs: nowMs,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  if (safeAvatar) {
+    payload.authorAvatar = safeAvatar;
+  }
+  if (params.posterUrl && params.posterUrl.trim() && params.posterUrl.length <= 200000) {
+    payload.posterUrl = params.posterUrl.trim();
+  }
+  if (params.storagePath && params.storagePath.trim() && params.storagePath.length <= 300) {
+    payload.storagePath = params.storagePath.trim();
+  }
+  if (params.duration && params.duration.trim()) {
+    payload.duration = params.duration.trim().slice(0, 24);
+  }
+
+  try {
+    await setDoc(doc(db, 'userPosts', safePostId), payload);
+    return mapDocToUserPost(safePostId, payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeToPublicUserPosts(
+  onPosts: (posts: UserPostRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = 'userPosts';
+  const q = query(collection(db, path), where('visibility', '==', 'public'), limit(160));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => mapDocToUserPost(d.id, d.data() as Record<string, unknown>))
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onPosts(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function toggleUserPostLikeCount(params: {
+  postId: string;
+  like: boolean;
+}): Promise<number> {
+  const safePostId = params.postId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const path = `userPosts/${safePostId}`;
+  try {
+    return await runTransaction(db, async (tx) => {
+      const ref = doc(db, 'userPosts', safePostId);
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return 0;
+      const current = Math.max(0, Math.trunc(Number(snap.data()?.likesCount || 0)));
+      const next = params.like ? current + 1 : Math.max(0, current - 1);
+      if (next === current) return current;
+      tx.update(ref, {
+        likesCount: next,
+        updatedAtMs: Math.trunc(Date.now()),
+        updatedAt: serverTimestamp(),
+      });
+      return next;
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteUserPost(params: {
+  postId: string;
+  storagePath?: string;
+}): Promise<void> {
+  const safePostId = params.postId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 128);
+  const path = `userPosts/${safePostId}`;
+  try {
+    await deleteDoc(doc(db, 'userPosts', safePostId));
+    if (params.storagePath) {
+      await deleteObject(storageRef(storage, params.storagePath)).catch(() => {});
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

@@ -32,6 +32,8 @@ import {
   LegalPolicySection,
   MessageNotificationSettings,
   MobileTab,
+  UserPostKind,
+  UserPostRecord,
   UserPrivacySettings,
   UserWalletRecord,
   VirtualGiftRecord,
@@ -112,6 +114,8 @@ import {
   subscribeToPublicLiveRooms,
   subscribeToPublishedJobs,
   subscribeToSaMarquee,
+  deleteUserPost,
+  subscribeToPublicUserPosts,
   subscribeToSaModerations,
   subscribeToSaPricing,
   subscribeToSaRoles,
@@ -134,8 +138,11 @@ import {
   syncUserProfile,
   SystemNotificationRecord,
   toggleFollowTarget,
+  toggleUserPostLikeCount,
   unblockUserAccount,
   updateVipPerksSvipState,
+  uploadPostMediaFile,
+  publishUserPost,
   VipMemberPerksRecord,
 } from './firebase';
 import { EditorPanel } from './components/EditorPanel';
@@ -156,6 +163,7 @@ import {
 import { buildStandaloneHtml } from './utils/codeGenerators';
 import { calculateWithGst } from './utils/pricing';
 import { downloadCompleteSourceZip } from './utils/downloadSourceZip';
+import { processUploadedImage } from './utils/imageUpload';
 
 const STORAGE_KEY = 'creatorkit_mobile_studio_v1';
 const THEME_STORAGE_KEY = 'meei_selected_theme_v1';
@@ -328,6 +336,7 @@ export default function App() {
   const [allAdminJobs, setAllAdminJobs] = useState<JobPostingRecord[]>([]);
   const [userJobApplications, setUserJobApplications] = useState<JobApplicationRecord[]>([]);
   const [allAdminJobApplications, setAllAdminJobApplications] = useState<JobApplicationRecord[]>([]);
+  const [userPosts, setUserPosts] = useState<UserPostRecord[]>([]);
 
   const roleInfo = React.useMemo(
     () => getUserAdminRoleInfo(user, saRoles, disabledCountries),
@@ -457,6 +466,10 @@ export default function App() {
       (policies) => setLegalPolicies(policies),
       () => {}
     );
+    const unsubUserPosts = subscribeToPublicUserPosts(
+      (posts) => setUserPosts(posts),
+      () => {}
+    );
 
     return () => {
       unsubApprovedOpening();
@@ -471,6 +484,7 @@ export default function App() {
       unsubWalletCredits();
       unsubMods();
       unsubPolicies();
+      unsubUserPosts();
     };
   }, []);
 
@@ -1033,6 +1047,114 @@ export default function App() {
       },
     }));
     showToast('Profile details saved');
+  };
+
+  const handlePublishUserPost = async (params: {
+    postId: string;
+    kind: UserPostKind;
+    title: string;
+    caption: string;
+    file?: File | null;
+    previewUrl: string;
+    posterUrl?: string;
+    isVideo: boolean;
+    duration?: string;
+  }): Promise<UserPostRecord | null> => {
+    if (!auth.currentUser) {
+      return null;
+    }
+    const currentUser = auth.currentUser;
+    let finalMediaUrl = params.previewUrl;
+    let finalStoragePath: string | undefined;
+
+    if (params.file) {
+      try {
+        const uploaded = await uploadPostMediaFile({
+          uid: currentUser.uid,
+          postId: params.postId,
+          file: params.file,
+        });
+        finalMediaUrl = uploaded.downloadUrl;
+        finalStoragePath = uploaded.storagePath;
+      } catch {
+        if (!params.isVideo) {
+          try {
+            const compressed = await processUploadedImage(params.file, 720, 0.72);
+            if (compressed.length <= 345000) {
+              finalMediaUrl = compressed;
+            }
+          } catch {
+            // Keep previewUrl if already data/https
+          }
+        }
+      }
+    }
+
+    // Never store raw blob: URLs in shared Firestore documents (other devices cannot load blob:)
+    if (finalMediaUrl.startsWith('blob:')) {
+      if (params.posterUrl && !params.posterUrl.startsWith('blob:') && params.posterUrl.length <= 345000) {
+        finalMediaUrl = params.posterUrl;
+      } else {
+        return null;
+      }
+    }
+    if (finalMediaUrl.length > 350000) {
+      return null;
+    }
+
+    try {
+      const saved = await publishUserPost({
+        user: currentUser,
+        postId: params.postId,
+        authorName: state.profile.name || currentUser.displayName || 'MEEi Creator',
+        authorPublicId: getMeeiPublicId(currentUser.uid),
+        authorAvatar: state.profile.avatarUrl || currentUser.photoURL || undefined,
+        kind: params.kind,
+        title: params.title,
+        caption: params.caption,
+        mediaUrl: finalMediaUrl,
+        posterUrl: params.posterUrl,
+        storagePath: finalStoragePath,
+        isVideo: params.isVideo,
+        duration: params.duration,
+      });
+      setUserPosts((prev) => {
+        const exists = prev.some((item) => item.postId === saved.postId);
+        return exists
+          ? prev.map((item) => (item.postId === saved.postId ? saved : item))
+          : [saved, ...prev];
+      });
+      return saved;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleToggleUserPostLike = async (postId: string, like: boolean) => {
+    if (!auth.currentUser) return;
+    setUserPosts((prev) =>
+      prev.map((item) =>
+        item.postId === postId
+          ? { ...item, likesCount: like ? item.likesCount + 1 : Math.max(0, item.likesCount - 1) }
+          : item
+      )
+    );
+    try {
+      await toggleUserPostLikeCount({ postId, like });
+    } catch {
+      // Ignore transient failure
+    }
+  };
+
+  const handleDeleteUserPost = async (postId: string, storagePath?: string) => {
+    if (!auth.currentUser) return;
+    setUserPosts((prev) => prev.filter((item) => item.postId !== postId));
+    try {
+      await deleteUserPost({ postId, storagePath });
+      showToast('Post deleted');
+    } catch {
+      showToast('Unable to delete post right now');
+    }
   };
 
   const handleUpdatePrivacy = async (next: UserPrivacySettings) => {
@@ -1985,6 +2107,10 @@ export default function App() {
                 allAdminJobs={allAdminJobs}
                 userJobApplications={userJobApplications}
                 allAdminJobApplications={allAdminJobApplications}
+                userPosts={userPosts}
+                onPublishUserPost={handlePublishUserPost}
+                onToggleUserPostLike={handleToggleUserPostLike}
+                onDeleteUserPost={handleDeleteUserPost}
                 onSignOut={handleSignOut}
               />
             </section>
@@ -2148,6 +2274,10 @@ export default function App() {
               allAdminJobs={allAdminJobs}
               userJobApplications={userJobApplications}
               allAdminJobApplications={allAdminJobApplications}
+              userPosts={userPosts}
+              onPublishUserPost={handlePublishUserPost}
+              onToggleUserPostLike={handleToggleUserPostLike}
+              onDeleteUserPost={handleDeleteUserPost}
               onSignOut={handleSignOut}
             />
           </div>

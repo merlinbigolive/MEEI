@@ -322,3 +322,25 @@ export interface RoomGiftEventRecord {
   createdAtMs: number;
 }
 
+export type UserPostKind = 'post' | 'long_video' | 'reel';
+
+export interface UserPostRecord {
+  postId: string;
+  authorUid: string;
+  authorName: string;
+  authorPublicId: string;
+  authorAvatar?: string;
+  kind: UserPostKind;
+  title: string;
+  caption: string;
+  mediaUrl: string;
+  posterUrl?: string;
+  storagePath?: string;
+  isVideo: boolean;
+  duration?: string;
+  visibility: 'public';
+  likesCount: number;
+  viewsCount: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}

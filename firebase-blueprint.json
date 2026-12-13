@@ -2017,6 +2017,51 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["applicantUid", "fileName", "mimeType", "sizeBytes", "pdfBase64", "updatedAt"]
+    },
+    "UserPost": {
+      "title": "UserPost",
+      "description": "Public user-published photos, long videos, and reels visible across Feed, Search, and Profile.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "maxLength": 100 },
+        "authorPublicId": { "type": "string", "maxLength": 40 },
+        "authorAvatar": { "type": "string", "maxLength": 500 },
+        "kind": { "type": "string", "enum": ["post", "long_video", "reel"], "maxLength": 16 },
+        "title": { "type": "string", "maxLength": 140 },
+        "caption": { "type": "string", "maxLength": 1200 },
+        "mediaUrl": { "type": "string", "maxLength": 350000 },
+        "posterUrl": { "type": "string", "maxLength": 200000 },
+        "storagePath": { "type": "string", "maxLength": 300 },
+        "isVideo": { "type": "boolean" },
+        "duration": { "type": "string", "maxLength": 24 },
+        "visibility": { "type": "string", "enum": ["public"], "maxLength": 16 },
+        "likesCount": { "type": "number" },
+        "viewsCount": { "type": "number" },
+        "createdAtMs": { "type": "number" },
+        "updatedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "postId",
+        "authorUid",
+        "authorName",
+        "authorPublicId",
+        "kind",
+        "title",
+        "caption",
+        "mediaUrl",
+        "isVideo",
+        "visibility",
+        "likesCount",
+        "viewsCount",
+        "createdAtMs",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2191,6 +2236,10 @@
     "/jobApplications/{appId}/privateResume/{docId}": {
       "schema": { "$ref": "#/entities/PrivateResumeDoc" },
       "description": "Private PDF resume subcollection readable only by applicant or Main Admin."
+    },
+    "/userPosts/{postId}": {
+      "schema": { "$ref": "#/entities/UserPost" },
+      "description": "User-published photos, long videos, and reels displayed on Feed, Search, and Profile."
     }
   }
 }

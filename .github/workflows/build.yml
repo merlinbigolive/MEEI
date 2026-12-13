@@ -73,20 +73,68 @@ jobs:
       - name: Generate Android Project
         run: npx cap add android
 
-      - name: Enable audio autoplay in Android WebView
+      - name: Enable audio autoplay and camera/mic permissions in Android WebView
         run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest_path = Path('android/app/src/main/AndroidManifest.xml')
+          if manifest_path.exists():
+              xml = manifest_path.read_text()
+              needed = [
+                  '<uses-permission android:name="android.permission.CAMERA" />',
+                  '<uses-permission android:name="android.permission.RECORD_AUDIO" />',
+                  '<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+                  '<uses-feature android:name="android.hardware.camera" android:required="false" />',
+                  '<uses-feature android:name="android.hardware.camera.front" android:required="false" />',
+                  '<uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />',
+              ]
+              additions = '\n    '.join(tag for tag in needed if tag not in xml)
+              if additions:
+                  xml = xml.replace('<application', f'    {additions}\n\n    <application', 1)
+                  manifest_path.write_text(xml)
+          PY
+
           mkdir -p android/app/src/main/java/com/meei/app
           cat > android/app/src/main/java/com/meei/app/MainActivity.java <<'EOF'
           package com.meei.app;
 
+          import android.Manifest;
+          import android.content.pm.PackageManager;
           import android.os.Bundle;
           import android.webkit.WebView;
+          import androidx.core.app.ActivityCompat;
+          import androidx.core.content.ContextCompat;
           import com.getcapacitor.BridgeActivity;
+          import java.util.ArrayList;
+          import java.util.List;
 
           public class MainActivity extends BridgeActivity {
+            private static final int MEEI_MEDIA_PERM_REQ = 4401;
+
+            private void ensureCameraAndMicPermissions() {
+              String[] perms = new String[] {
+                Manifest.permission.CAMERA,
+                Manifest.permission.RECORD_AUDIO
+              };
+              List<String> missing = new ArrayList<>();
+              for (String p : perms) {
+                if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) {
+                  missing.add(p);
+                }
+              }
+              if (!missing.isEmpty()) {
+                ActivityCompat.requestPermissions(
+                  this,
+                  missing.toArray(new String[0]),
+                  MEEI_MEDIA_PERM_REQ
+                );
+              }
+            }
+
             @Override
             public void onCreate(Bundle savedInstanceState) {
               super.onCreate(savedInstanceState);
+              ensureCameraAndMicPermissions();
               WebView webView = getBridge().getWebView();
               if (webView != null) {
                 // Prevent the WebView's default white first-paint flash.
