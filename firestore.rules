@@ -1047,15 +1047,77 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function hasLiveRoomAccess(roomId) {
+      return isSignedIn() && (
+        get(/databases/$(database)/documents/liveRooms/$(roomId)).data.isPrivate == false
+        || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+        || exists(/databases/$(database)/documents/liveRooms/$(roomId)/accessGrants/$(request.auth.uid))
+        || isMainAdmin()
+      );
+    }
+
+    function isValidLiveRoomPresence(data, participantUid) {
+      return data.keys().hasAll(['uid', 'displayName', 'publicId', 'role', 'updatedAtMs', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'publicId', 'avatar', 'role', 'updatedAtMs', 'updatedAt'])
+        && data.uid is string
+        && data.uid == participantUid
+        && data.uid == request.auth.uid
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.publicId is string
+        && data.publicId.size() >= 3
+        && data.publicId.size() <= 32
+        && (!('avatar' in data) || (data.avatar is string && data.avatar.size() <= 500))
+        && data.role in ['host', 'viewer', 'guest']
+        && data.updatedAtMs is int
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveRoomSeat(data, seatIndexStr) {
+      return data.keys().hasAll(['seatIndex', 'isHost', 'locked', 'micOn', 'occupantUid', 'updatedAtMs', 'updatedAt'])
+        && data.keys().hasOnly(['seatIndex', 'isHost', 'locked', 'micOn', 'occupantUid', 'occupantName', 'occupantPublicId', 'occupantAvatar', 'updatedAtMs', 'updatedAt'])
+        && data.seatIndex is int
+        && data.seatIndex >= 0
+        && data.seatIndex <= 11
+        && string(data.seatIndex) == seatIndexStr
+        && data.isHost is bool
+        && data.locked is bool
+        && data.micOn is bool
+        && data.occupantUid is string
+        && data.occupantUid.size() <= 128
+        && (!('occupantName' in data) || (data.occupantName is string && data.occupantName.size() <= 80))
+        && (!('occupantPublicId' in data) || (data.occupantPublicId is string && data.occupantPublicId.size() <= 32))
+        && (!('occupantAvatar' in data) || (data.occupantAvatar is string && data.occupantAvatar.size() <= 500))
+        && data.updatedAtMs is int
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveRoomAccessGrant(data, grantUid) {
+      return data.keys().hasAll(['grantUid', 'grantedByHostUid', 'createdAtMs', 'createdAt'])
+        && data.keys().hasOnly(['grantUid', 'grantedByHostUid', 'displayName', 'createdAtMs', 'createdAt'])
+        && isValidId(data.grantUid)
+        && data.grantUid == grantUid
+        && isValidId(data.grantedByHostUid)
+        && (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80))
+        && data.createdAtMs is int
+        && data.createdAt is timestamp;
+    }
+
     match /liveRooms/{roomId} {
       allow get: if isValidId(roomId)
         && isSignedIn()
         && isAdult18Plus()
-        && (existing().isPrivate == false || existing().hostUid == request.auth.uid);
+        && (
+          existing().isPrivate == false
+          || existing().hostUid == request.auth.uid
+          || exists(/databases/$(database)/documents/liveRooms/$(roomId)/accessGrants/$(request.auth.uid))
+          || isMainAdmin()
+        );
 
       allow list: if isSignedIn()
         && isAdult18Plus()
-        && (resource.data.isPrivate == false || resource.data.hostUid == request.auth.uid);
+        && (resource.data.isPrivate == false || resource.data.hostUid == request.auth.uid || isMainAdmin());
 
       allow create: if isValidId(roomId)
         && isVerified()
@@ -1095,16 +1157,6 @@ service cloud.firestore {
             ])
           )
           || (
-            existing().status == 'live'
-            && existing().isPrivate == false
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'viewerCount',
-              'giftPool',
-              'updatedAtMs',
-              'updatedAt'
-            ])
-          )
-          || (
             (
               isMainAdmin()
               || (
@@ -1129,10 +1181,7 @@ service cloud.firestore {
         allow get, list: if isValidId(roomId)
           && isSignedIn()
           && isAdult18Plus()
-          && (
-            get(/databases/$(database)/documents/liveRooms/$(roomId)).data.isPrivate == false
-            || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
-          );
+          && hasLiveRoomAccess(roomId);
 
         allow create: if isValidId(roomId)
           && isValidId(messageId)
@@ -1141,16 +1190,21 @@ service cloud.firestore {
           && isValidLiveRoomMessage(incoming())
           && incoming().createdAt == request.time
           && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.status == 'live'
-          && (
-            get(/databases/$(database)/documents/liveRooms/$(roomId)).data.isPrivate == false
-            || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
-          );
+          && hasLiveRoomAccess(roomId);
 
         allow update, delete: if false;
       }
 
       match /requests/{requestId} {
-        allow get, list: if isValidId(roomId)
+        allow get: if isValidId(roomId)
+          && isSignedIn()
+          && isAdult18Plus()
+          && (
+            get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+            || existing().requesterUid == request.auth.uid
+          );
+
+        allow list: if isValidId(roomId)
           && isSignedIn()
           && isAdult18Plus()
           && (
@@ -1174,12 +1228,135 @@ service cloud.firestore {
           && isAdult18Plus()
           && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
           && isValidLiveRoomJoinRequest(incoming())
+          && existing().status == 'pending'
+          && incoming().status in ['approved', 'rejected']
           && incoming().requesterUid == existing().requesterUid
           && incoming().requestKind == existing().requestKind
           && incoming().createdAt == existing().createdAt
           && incoming().diff(existing()).affectedKeys().hasOnly(['status']);
 
         allow delete: if false;
+      }
+
+      match /presence/{participantUid} {
+        allow get: if isValidId(roomId)
+          && isValidId(participantUid)
+          && isSignedIn()
+          && isAdult18Plus()
+          && (hasLiveRoomAccess(roomId) || isOwner(participantUid));
+
+        allow list: if isValidId(roomId)
+          && isSignedIn()
+          && isAdult18Plus()
+          && hasLiveRoomAccess(roomId);
+
+        allow create, update: if isValidId(roomId)
+          && isValidId(participantUid)
+          && isVerified()
+          && isAdult18Plus()
+          && isOwner(participantUid)
+          && isValidLiveRoomPresence(incoming(), participantUid)
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.status == 'live'
+          && hasLiveRoomAccess(roomId);
+
+        allow delete: if isValidId(roomId)
+          && isValidId(participantUid)
+          && isSignedIn()
+          && (
+            isOwner(participantUid)
+            || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+            || isMainAdmin()
+          );
+      }
+
+      match /seats/{seatIndex} {
+        allow get, list: if isValidId(roomId)
+          && isSignedIn()
+          && isAdult18Plus()
+          && hasLiveRoomAccess(roomId);
+
+        allow create: if isValidId(roomId)
+          && seatIndex.matches('^([0-9]|1[01])$')
+          && isVerified()
+          && isAdult18Plus()
+          && isValidLiveRoomSeat(incoming(), seatIndex)
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.status == 'live'
+          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid;
+
+        allow update: if isValidId(roomId)
+          && seatIndex.matches('^([0-9]|1[01])$')
+          && isVerified()
+          && isAdult18Plus()
+          && isValidLiveRoomSeat(incoming(), seatIndex)
+          && incoming().seatIndex == existing().seatIndex
+          && incoming().isHost == existing().isHost
+          && incoming().updatedAt == request.time
+          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.status == 'live'
+          && (
+            get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+            || (
+              seatIndex != '0'
+              && hasLiveRoomAccess(roomId)
+              && (
+                // Self take unlocked vacant seat
+                (
+                  existing().locked == false
+                  && existing().occupantUid == ''
+                  && incoming().locked == false
+                  && incoming().occupantUid == request.auth.uid
+                )
+                ||
+                // Current seat occupant toggles own mic or vacates seat
+                (
+                  existing().occupantUid == request.auth.uid
+                  && incoming().locked == existing().locked
+                  && (incoming().occupantUid == request.auth.uid || incoming().occupantUid == '')
+                )
+              )
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      match /accessGrants/{grantUid} {
+        allow get: if isValidId(roomId)
+          && isValidId(grantUid)
+          && isSignedIn()
+          && isAdult18Plus()
+          && (
+            isOwner(grantUid)
+            || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+            || isMainAdmin()
+          );
+
+        allow list: if isValidId(roomId)
+          && isSignedIn()
+          && isAdult18Plus()
+          && (
+            get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+            || resource.data.grantUid == request.auth.uid
+            || isMainAdmin()
+          );
+
+        allow create, update: if isValidId(roomId)
+          && isValidId(grantUid)
+          && isVerified()
+          && isAdult18Plus()
+          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+          && isValidLiveRoomAccessGrant(incoming(), grantUid)
+          && incoming().grantedByHostUid == request.auth.uid
+          && incoming().createdAt == request.time;
+
+        allow delete: if isValidId(roomId)
+          && isValidId(grantUid)
+          && isVerified()
+          && (
+            get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+            || isMainAdmin()
+          );
       }
     }
 
@@ -1296,13 +1473,18 @@ service cloud.firestore {
         && incoming().participantUids == existing().participantUids
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && incoming().fromScore == existing().fromScore
+        && incoming().toScore == existing().toScore
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'status',
-          'fromScore',
-          'toScore',
           'expiresAtMs',
           'updatedAt'
-        ]);
+        ])
+        && (
+          (existing().status == 'pending' && request.auth.uid == existing().toUid && incoming().status in ['accepted', 'declined'])
+          || (existing().status == 'pending' && request.auth.uid == existing().fromUid && incoming().status == 'declined')
+          || (existing().status == 'accepted' && incoming().status == 'ended')
+        );
 
       allow delete: if false;
     }
@@ -2023,39 +2205,51 @@ service cloud.firestore {
       allow get: if isValidId(userId) && (isOwner(userId) || isMainAdmin());
       allow list: if isMainAdmin();
 
+      // Strictly preserve one-time 2,500 starter Diamonds policy (0 Beans)
       allow create: if isValidId(userId)
-        && isAuthenticated()
+        && isVerified()
         && isValidWalletDoc(incoming(), userId)
         && incoming().updatedAt == request.time
-        && (isOwner(userId) || incoming().diamondBalance == 2500);
+        && (
+          isMainAdmin()
+          || (isOwner(userId) && incoming().diamondBalance == 2500 && incoming().beansBalance == 0)
+        );
 
+      // Owner can only decrease/spend Diamonds; cannot mint Diamonds or Beans; no third-party Beans inflation
       allow update: if isValidId(userId)
-        && isAuthenticated()
+        && isVerified()
         && isValidWalletDoc(incoming(), userId)
         && incoming().uid == existing().uid
         && incoming().updatedAt == request.time
         && (
-          isOwner(userId)
-          || isMainAdmin()
+          isMainAdmin()
           || (
-            incoming().diamondBalance == existing().diamondBalance
-            && incoming().beansBalance >= existing().beansBalance
+            isOwner(userId)
+            && incoming().diamondBalance <= existing().diamondBalance
+            && incoming().beansBalance == existing().beansBalance
           )
         );
 
       allow delete: if isValidId(userId) && isMainAdmin();
     }
 
+    // Legacy MeeiLiveView collections (untouched client flow; fixed isAuthenticated() bug)
     match /gift_transactions/{txId} {
       allow get: if isValidId(txId)
-        && isAuthenticated()
+        && isSignedIn()
+        && (existing().senderUid == request.auth.uid || existing().hostUid == request.auth.uid || isMainAdmin());
+      allow list: if isSignedIn()
         && (resource.data.senderUid == request.auth.uid || resource.data.hostUid == request.auth.uid || isMainAdmin());
-      allow list: if isAuthenticated() && (resource.data.senderUid == request.auth.uid || resource.data.hostUid == request.auth.uid || isMainAdmin());
 
       allow create: if isValidId(txId)
-        && isAuthenticated()
+        && isVerified()
+        && incoming().txId is string
         && incoming().txId == txId
         && incoming().senderUid == request.auth.uid
+        && incoming().hostUid is string
+        && isValidId(incoming().hostUid)
+        && incoming().giftId is string
+        && isValidId(incoming().giftId)
         && incoming().qty is int
         && incoming().qty >= 1
         && incoming().qty <= 999
@@ -2069,11 +2263,12 @@ service cloud.firestore {
     }
 
     match /roomGiftEvents/{eventId} {
-      allow get: if isValidId(eventId);
-      allow list: if true;
+      allow get: if isValidId(eventId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.eventId is string;
 
       allow create: if isValidId(eventId)
-        && isAuthenticated()
+        && isVerified()
+        && incoming().eventId is string
         && incoming().eventId == eventId
         && incoming().senderUid == request.auth.uid
         && incoming().qty is int
@@ -3274,6 +3469,249 @@ service cloud.firestore {
       allow delete: if isValidId(postId)
         && isVerified()
         && (existing().authorUid == request.auth.uid || isMainAdmin());
+    }
+
+    // =====================================================================
+    // ISOLATED CREATOR STUDIO GIFT LEDGER & ROOM GIFT EVENTS
+    // Verified atomically against virtual_gifts catalog, liveRooms, & wallet
+    // =====================================================================
+    function isValidCreatorStudioGiftTx(data, txId) {
+      return data.keys().hasAll([
+          'txId',
+          'senderUid',
+          'senderName',
+          'hostUid',
+          'hostName',
+          'giftId',
+          'giftName',
+          'thumbnailUrl',
+          'animationType',
+          'durationSeconds',
+          'diamondPrice',
+          'diamondsSpent',
+          'beansReward',
+          'beansEarned',
+          'qty',
+          'roomId',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'txId',
+          'senderUid',
+          'senderName',
+          'hostUid',
+          'hostName',
+          'giftId',
+          'giftName',
+          'thumbnailUrl',
+          'animationUrl',
+          'animationType',
+          'durationSeconds',
+          'diamondPrice',
+          'diamondsSpent',
+          'beansReward',
+          'beansEarned',
+          'qty',
+          'roomId',
+          'pkInviteId',
+          'pkSide',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && isValidId(data.txId)
+        && data.txId == txId
+        && isValidId(data.senderUid)
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 80
+        && isValidId(data.hostUid)
+        && data.hostName is string
+        && data.hostName.size() >= 1
+        && data.hostName.size() <= 80
+        && isValidId(data.giftId)
+        && data.giftName is string
+        && data.giftName.size() >= 1
+        && data.giftName.size() <= 80
+        && data.thumbnailUrl is string
+        && data.thumbnailUrl.size() <= 1500
+        && (!('animationUrl' in data) || (data.animationUrl is string && data.animationUrl.size() <= 1500))
+        && data.animationType in ['lottie', 'mp4', 'webp', 'none']
+        && data.durationSeconds is int
+        && data.durationSeconds >= 1
+        && data.durationSeconds <= 30
+        && data.diamondPrice is int
+        && data.diamondPrice >= 0
+        && data.diamondsSpent is int
+        && data.diamondsSpent >= 0
+        && data.beansReward is int
+        && data.beansReward >= 0
+        && data.beansEarned is int
+        && data.beansEarned >= 0
+        && data.qty is int
+        && data.qty >= 1
+        && data.qty <= 999
+        && isValidId(data.roomId)
+        && (!('pkInviteId' in data) || (data.pkInviteId is string && data.pkInviteId.size() <= 128))
+        && (!('pkSide' in data) || data.pkSide in ['left', 'right'])
+        && data.createdAtMs is int
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCreatorStudioGiftEvent(data, eventId) {
+      return data.keys().hasAll([
+          'eventId',
+          'txId',
+          'roomId',
+          'isPrivateRoom',
+          'senderUid',
+          'senderName',
+          'hostUid',
+          'hostName',
+          'giftId',
+          'giftName',
+          'thumbnailUrl',
+          'animationType',
+          'durationSeconds',
+          'qty',
+          'diamondsSpent',
+          'beansEarned',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'eventId',
+          'txId',
+          'roomId',
+          'isPrivateRoom',
+          'senderUid',
+          'senderName',
+          'hostUid',
+          'hostName',
+          'giftId',
+          'giftName',
+          'thumbnailUrl',
+          'animationUrl',
+          'animationType',
+          'durationSeconds',
+          'qty',
+          'diamondsSpent',
+          'beansEarned',
+          'pkInviteId',
+          'pkSide',
+          'createdAtMs',
+          'createdAt'
+        ])
+        && isValidId(data.eventId)
+        && data.eventId == eventId
+        && isValidId(data.txId)
+        && isValidId(data.roomId)
+        && data.isPrivateRoom is bool
+        && isValidId(data.senderUid)
+        && data.senderName is string
+        && data.senderName.size() >= 1
+        && data.senderName.size() <= 80
+        && isValidId(data.hostUid)
+        && data.hostName is string
+        && data.hostName.size() >= 1
+        && data.hostName.size() <= 80
+        && isValidId(data.giftId)
+        && data.giftName is string
+        && data.giftName.size() >= 1
+        && data.giftName.size() <= 80
+        && data.thumbnailUrl is string
+        && data.thumbnailUrl.size() <= 1500
+        && (!('animationUrl' in data) || (data.animationUrl is string && data.animationUrl.size() <= 1500))
+        && data.animationType in ['lottie', 'mp4', 'webp', 'none']
+        && data.durationSeconds is int
+        && data.durationSeconds >= 1
+        && data.durationSeconds <= 30
+        && data.qty is int
+        && data.qty >= 1
+        && data.qty <= 999
+        && data.diamondsSpent is int
+        && data.diamondsSpent >= 0
+        && data.beansEarned is int
+        && data.beansEarned >= 0
+        && (!('pkInviteId' in data) || (data.pkInviteId is string && data.pkInviteId.size() <= 128))
+        && (!('pkSide' in data) || data.pkSide in ['left', 'right'])
+        && data.createdAtMs is int
+        && data.createdAt is timestamp;
+    }
+
+    match /creatorStudioGiftTransactions/{txId} {
+      allow get: if isValidId(txId)
+        && isSignedIn()
+        && (existing().senderUid == request.auth.uid || existing().hostUid == request.auth.uid || isMainAdmin());
+
+      allow list: if isSignedIn()
+        && (resource.data.senderUid == request.auth.uid || resource.data.hostUid == request.auth.uid || isMainAdmin());
+
+      allow create: if isValidId(txId)
+        && isVerified()
+        && isAdult18Plus()
+        && isValidCreatorStudioGiftTx(incoming(), txId)
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/virtual_gifts/$(incoming().giftId))
+        && get(/databases/$(database)/documents/virtual_gifts/$(incoming().giftId)).data.isActive == true
+        && incoming().diamondPrice == get(/databases/$(database)/documents/virtual_gifts/$(incoming().giftId)).data.diamondPrice
+        && incoming().beansReward == get(/databases/$(database)/documents/virtual_gifts/$(incoming().giftId)).data.beansReward
+        && incoming().diamondsSpent == incoming().diamondPrice * incoming().qty
+        && incoming().beansEarned == incoming().beansReward * incoming().qty
+        && exists(/databases/$(database)/documents/liveRooms/$(incoming().roomId))
+        && get(/databases/$(database)/documents/liveRooms/$(incoming().roomId)).data.status == 'live'
+        && incoming().hostUid == get(/databases/$(database)/documents/liveRooms/$(incoming().roomId)).data.hostUid
+        && hasLiveRoomAccess(incoming().roomId)
+        && (
+          incoming().diamondsSpent == 0
+          || (
+            exists(/databases/$(database)/documents/wallets/$(request.auth.uid))
+            && getAfter(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance
+               == get(/databases/$(database)/documents/wallets/$(request.auth.uid)).data.diamondBalance - incoming().diamondsSpent
+          )
+        );
+
+      allow update, delete: if false;
+    }
+
+    match /creatorStudioRoomGiftEvents/{eventId} {
+      allow get: if isValidId(eventId)
+        && isSignedIn()
+        && isAdult18Plus()
+        && (
+          existing().senderUid == request.auth.uid
+          || existing().hostUid == request.auth.uid
+          || hasLiveRoomAccess(existing().roomId)
+        );
+
+      allow list: if isSignedIn()
+        && isAdult18Plus()
+        && (
+          resource.data.isPrivateRoom == false
+          || resource.data.senderUid == request.auth.uid
+          || resource.data.hostUid == request.auth.uid
+          || isMainAdmin()
+        );
+
+      allow create: if isValidId(eventId)
+        && isVerified()
+        && isAdult18Plus()
+        && isValidCreatorStudioGiftEvent(incoming(), eventId)
+        && incoming().senderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/liveRooms/$(incoming().roomId))
+        && incoming().isPrivateRoom == get(/databases/$(database)/documents/liveRooms/$(incoming().roomId)).data.isPrivate
+        && existsAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId))
+        && getAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId)).data.senderUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId)).data.hostUid == incoming().hostUid
+        && getAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId)).data.roomId == incoming().roomId
+        && getAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId)).data.giftId == incoming().giftId
+        && getAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId)).data.qty == incoming().qty
+        && getAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId)).data.diamondsSpent == incoming().diamondsSpent
+        && getAfter(/databases/$(database)/documents/creatorStudioGiftTransactions/$(incoming().txId)).data.beansEarned == incoming().beansEarned;
+
+      allow update, delete: if false;
     }
   }
 }

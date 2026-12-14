@@ -2062,6 +2062,148 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CreatorStudioGiftTransaction": {
+      "title": "CreatorStudioGiftTransaction",
+      "description": "Immutable Creator Studio virtual gift transaction ledger verified against virtual_gifts pricing and atomic wallet deduction.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "hostUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "maxLength": 80 },
+        "giftId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "giftName": { "type": "string", "maxLength": 80 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1500 },
+        "animationUrl": { "type": "string", "maxLength": 1500 },
+        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "none"], "maxLength": 16 },
+        "durationSeconds": { "type": "integer" },
+        "diamondPrice": { "type": "integer" },
+        "diamondsSpent": { "type": "integer" },
+        "beansReward": { "type": "integer" },
+        "beansEarned": { "type": "integer" },
+        "qty": { "type": "integer" },
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pkInviteId": { "type": "string", "maxLength": 128 },
+        "pkSide": { "type": "string", "enum": ["left", "right"], "maxLength": 12 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "txId",
+        "senderUid",
+        "senderName",
+        "hostUid",
+        "hostName",
+        "giftId",
+        "giftName",
+        "thumbnailUrl",
+        "animationType",
+        "durationSeconds",
+        "diamondPrice",
+        "diamondsSpent",
+        "beansReward",
+        "beansEarned",
+        "qty",
+        "roomId",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
+    "CreatorStudioRoomGiftEvent": {
+      "title": "CreatorStudioRoomGiftEvent",
+      "description": "Real-time Creator Studio room broadcast gift event backed by atomic CreatorStudioGiftTransaction.",
+      "type": "object",
+      "properties": {
+        "eventId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "txId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isPrivateRoom": { "type": "boolean" },
+        "senderUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderName": { "type": "string", "maxLength": 80 },
+        "hostUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "hostName": { "type": "string", "maxLength": 80 },
+        "giftId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "giftName": { "type": "string", "maxLength": 80 },
+        "thumbnailUrl": { "type": "string", "maxLength": 1500 },
+        "animationUrl": { "type": "string", "maxLength": 1500 },
+        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "none"], "maxLength": 16 },
+        "durationSeconds": { "type": "integer" },
+        "qty": { "type": "integer" },
+        "diamondsSpent": { "type": "integer" },
+        "beansEarned": { "type": "integer" },
+        "pkInviteId": { "type": "string", "maxLength": 128 },
+        "pkSide": { "type": "string", "enum": ["left", "right"], "maxLength": 12 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "eventId",
+        "txId",
+        "roomId",
+        "isPrivateRoom",
+        "senderUid",
+        "senderName",
+        "hostUid",
+        "hostName",
+        "giftId",
+        "giftName",
+        "thumbnailUrl",
+        "animationType",
+        "durationSeconds",
+        "qty",
+        "diamondsSpent",
+        "beansEarned",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
+    "LiveRoomPresence": {
+      "title": "LiveRoomPresence",
+      "description": "Real-time heartbeat presence entry for active viewer or co-host inside a Creator Studio live room.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "publicId": { "type": "string", "maxLength": 32 },
+        "avatar": { "type": "string", "maxLength": 500 },
+        "role": { "type": "string", "enum": ["host", "viewer", "guest"], "maxLength": 16 },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "publicId", "role", "updatedAtMs", "updatedAt"]
+    },
+    "LiveRoomSeat": {
+      "title": "LiveRoomSeat",
+      "description": "Persisted voice seat slot (0..11) for Creator Studio Audio Room and Private Room.",
+      "type": "object",
+      "properties": {
+        "seatIndex": { "type": "integer" },
+        "isHost": { "type": "boolean" },
+        "locked": { "type": "boolean" },
+        "micOn": { "type": "boolean" },
+        "occupantUid": { "type": "string", "maxLength": 128 },
+        "occupantName": { "type": "string", "maxLength": 80 },
+        "occupantPublicId": { "type": "string", "maxLength": 32 },
+        "occupantAvatar": { "type": "string", "maxLength": 500 },
+        "updatedAtMs": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["seatIndex", "isHost", "locked", "micOn", "occupantUid", "updatedAtMs", "updatedAt"]
+    },
+    "LiveRoomAccessGrant": {
+      "title": "LiveRoomAccessGrant",
+      "description": "Host-issued admission grant allowing a specific user into a Private Creator Studio room.",
+      "type": "object",
+      "properties": {
+        "grantUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedByHostUid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 80 },
+        "createdAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["grantUid", "grantedByHostUid", "createdAtMs", "createdAt"]
     }
   },
   "firestore": {
@@ -2128,6 +2270,18 @@
     "/liveRooms/{roomId}/requests/{requestId}": {
       "schema": { "$ref": "#/entities/LiveRoomJoinRequest" },
       "description": "Guest Live and Audio Seat join requests moderated by room host."
+    },
+    "/liveRooms/{roomId}/presence/{participantUid}": {
+      "schema": { "$ref": "#/entities/LiveRoomPresence" },
+      "description": "Real-time heartbeat presence inside a live room."
+    },
+    "/liveRooms/{roomId}/seats/{seatIndex}": {
+      "schema": { "$ref": "#/entities/LiveRoomSeat" },
+      "description": "Persisted 6/9/12 audio and private room voice seats."
+    },
+    "/liveRooms/{roomId}/accessGrants/{grantUid}": {
+      "schema": { "$ref": "#/entities/LiveRoomAccessGrant" },
+      "description": "Host-controlled private room admission grants."
     },
     "/pkInvites/{inviteId}": {
       "schema": { "$ref": "#/entities/PkInvite" },
@@ -2240,6 +2394,14 @@
     "/userPosts/{postId}": {
       "schema": { "$ref": "#/entities/UserPost" },
       "description": "User-published photos, long videos, and reels displayed on Feed, Search, and Profile."
+    },
+    "/creatorStudioGiftTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/CreatorStudioGiftTransaction" },
+      "description": "Isolated immutable Creator Studio gift transaction ledger verified against catalog pricing and wallet debit."
+    },
+    "/creatorStudioRoomGiftEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/CreatorStudioRoomGiftEvent" },
+      "description": "Real-time Creator Studio room gift events backed by atomic transactions."
     }
   }
 }

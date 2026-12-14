@@ -640,6 +640,42 @@
   animation: studioSheetSlideUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+@keyframes studioBigoGiftComboIn {
+  0% { opacity: 0; transform: translate3d(-24px, 6px, 0) scale(0.92); }
+  20% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.04); }
+  80% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0.96; transform: translate3d(0, 0, 0) scale(1); }
+}
+.studio-bigo-gift-pill {
+  animation: studioBigoGiftComboIn 0.36s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+@keyframes studioBigoPkShimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(220%); }
+}
+.studio-bigo-pk-shimmer {
+  animation: studioBigoPkShimmer 2.4s linear infinite;
+  will-change: transform;
+}
+
+@keyframes studioBigoSpeakRing {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(52, 211, 153, 0.55); }
+  50% { transform: scale(1.05); box-shadow: 0 0 0 6px rgba(52, 211, 153, 0); }
+}
+.studio-bigo-speak-ring {
+  animation: studioBigoSpeakRing 1.15s ease-out infinite;
+}
+
+@keyframes studioBigoPopScale {
+  0% { opacity: 0; transform: scale(0.86); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.studio-bigo-pop {
+  animation: studioBigoPopScale 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
 /* ========================================================================
    MEEi LIVE — GLOBAL LIVE HOUSE & ~202PX GOLDEN EVENT BANNER
    ======================================================================== */

@@ -1,0 +1,381 @@
+/* Isolated MEEi Creator Live Studio — Minimalist White & Gold Editorial Theme */
+
+.cs-studio-root {
+  --bg-canvas: #ffffff;
+  --bg-surface: #f8f7f4;
+  --ink-primary: #060606;
+  --ink-muted: #5a5852;
+  --border-hairline: #eceae4;
+  --gold-deep: #b88b1e;
+  --gold-base: #d4af37;
+  --gold-bright: #f6e27a;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.display-tight {
+  letter-spacing: -0.03em;
+}
+
+.font-mono-tabular,
+.cs-tabular {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.cs-no-scrollbar,
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.cs-no-scrollbar::-webkit-scrollbar,
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Editorial gold borders & avatar rings */
+.studio-outer-frame {
+  border: 1.5px solid rgba(212, 175, 55, 0.8);
+}
+
+.solo-thin-gold-rim {
+  border: 1.5px solid rgba(212, 175, 55, 0.72);
+}
+
+.avatar-gold-ring {
+  background: linear-gradient(135deg, #b88b1e, #f6e27a, #d4af37);
+  padding: 2px;
+}
+
+/* Locked upright 0deg camera framing with zero drift/tilt/wandering */
+.locked-stage-box {
+  position: relative;
+  overflow: hidden;
+}
+
+.locked-camera-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center center;
+  transform-origin: center center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  will-change: filter, transform;
+}
+
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(1.2);
+  }
+}
+
+.live-pulse-dot {
+  animation: livePulse 1.7s ease-in-out infinite;
+}
+
+@keyframes csGoldSpeakRing {
+  0% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(212, 175, 55, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0);
+  }
+}
+
+.cs-speak-ring {
+  animation: csGoldSpeakRing 1.35s ease-out infinite;
+}
+
+/* Multi PK Fire & Bijli (lightning) clash between left and right sides */
+@keyframes fireBeamGlow {
+  0%,
+  100% {
+    opacity: 0.88;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes bijliStrike {
+  0%,
+  18%,
+  26%,
+  56%,
+  64%,
+  100% {
+    opacity: 0.25;
+  }
+  22%,
+  60% {
+    opacity: 1;
+  }
+}
+
+@keyframes emberFloat {
+  0% {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-48px);
+    opacity: 0;
+  }
+}
+
+.pk-fire-line {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 242, 150, 0.96) 0%,
+    rgba(255, 136, 0, 0.96) 50%,
+    rgba(229, 57, 53, 0.96) 85%,
+    rgba(255, 193, 7, 0.92) 100%
+  );
+  box-shadow: 0 0 12px rgba(255, 136, 0, 0.9), 0 0 22px rgba(246, 226, 122, 0.55);
+  animation: fireBeamGlow 1.1s ease-in-out infinite;
+}
+
+.pk-bijli-icon {
+  animation: bijliStrike 1.35s linear infinite;
+  filter: drop-shadow(0 0 8px rgba(255, 244, 150, 0.95))
+    drop-shadow(0 0 16px rgba(56, 189, 248, 0.92));
+}
+
+.pk-spark-rise {
+  animation: emberFloat 1.2s ease-out infinite;
+}
+
+/* Thin crisp white dividers between seats in Audio & Private Rooms */
+.white-line-seat-grid {
+  border: 1px solid #ffffff;
+}
+
+.white-line-seat-cell {
+  border-right: 1px solid #ffffff;
+  border-bottom: 1px solid #ffffff;
+}
+
+/* Big animated emoji burst */
+@keyframes bigBurstRise {
+  0% {
+    transform: translateY(12px) scale(0.5);
+    opacity: 0;
+  }
+  22% {
+    transform: translateY(0) scale(1.22);
+    opacity: 1;
+  }
+  75% {
+    transform: translateY(-42px) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-76px) scale(0.9);
+    opacity: 0;
+  }
+}
+
+.big-emoji-burst {
+  animation: bigBurstRise 1.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes emojiBob {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-3px) scale(1.1);
+  }
+}
+
+.emoji-bob {
+  display: inline-block;
+  animation: emojiBob 1.35s ease-in-out infinite;
+}
+
+/* Uppercase Golden Shine Marquee in Gift Drawer */
+@keyframes marqueeScroll {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.golden-marquee-track {
+  display: inline-flex;
+  white-space: nowrap;
+  width: max-content;
+  animation: marqueeScroll 14s linear infinite;
+}
+
+.golden-shine-caps {
+  background: linear-gradient(
+    90deg,
+    #8a620b 0%,
+    #d4af37 22%,
+    #fff6b3 48%,
+    #f6e27a 55%,
+    #b88b1e 78%,
+    #8a620b 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Frosted translucent comment chips */
+.frosted-comment-chip {
+  background: rgba(14, 14, 18, 0.76);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(246, 226, 122, 0.28);
+  color: #fffdf7;
+}
+
+/* Smooth Editorial Tactile Motion */
+.cs-tactile {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 180ms ease;
+}
+
+.cs-tactile:active {
+  transform: scale(0.97);
+}
+
+@keyframes csSheetSlideUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 24px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cs-sheet-enter {
+  animation: csSheetSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes csPopCard {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.cs-pop-card {
+  animation: csPopCard 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes csGiftSlideIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.cs-gift-slide {
+  animation: csGiftSlideIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes csGiftOverlayPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.86) translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translate3d(0, 0, 0);
+  }
+}
+
+.cs-gift-overlay-pop {
+  animation: csGiftOverlayPop 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* White & Gold Editorial Range Sliders */
+.cs-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 5px;
+  border-radius: 9999px;
+  background: #eceae4;
+  outline: none;
+}
+
+.cs-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #060606;
+  border: 2px solid #f6e27a;
+  box-shadow: 0 2px 6px rgba(6, 6, 6, 0.28);
+  cursor: pointer;
+}
+
+.cs-range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #060606;
+  border: 2px solid #f6e27a;
+  box-shadow: 0 2px 6px rgba(6, 6, 6, 0.28);
+  cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-pulse-dot,
+  .cs-speak-ring,
+  .pk-fire-line,
+  .pk-bijli-icon,
+  .pk-spark-rise,
+  .big-emoji-burst,
+  .emoji-bob,
+  .golden-marquee-track,
+  .cs-sheet-enter,
+  .cs-pop-card,
+  .cs-gift-slide,
+  .cs-gift-overlay-pop {
+    animation: none !important;
+  }
+
+  .cs-tactile:active {
+    transform: none !important;
+  }
+}

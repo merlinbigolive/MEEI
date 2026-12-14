@@ -1,0 +1,81 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Global default-deny safety net
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isMainAdmin() {
+      return isVerified() && request.auth.token.email == 'ashiamdutta1@gmail.com';
+    }
+
+    // Existing User Posts media path preserved (owner-scoped, verified, size/MIME guarded)
+    match /user_posts/{uid}/{allSubpaths=**} {
+      allow read: if isSignedIn();
+      allow write: if isVerified()
+        && request.auth.uid == uid
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 50 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/.*')
+        );
+      allow delete: if isVerified() && (request.auth.uid == uid || isMainAdmin());
+    }
+
+    // Creator Studio covers / snap frames (strictly owner-scoped, MIME & 10MB guarded)
+    match /creator_studio_media/{uid}/{fileName} {
+      allow read: if isSignedIn();
+      allow write: if isVerified()
+        && request.auth.uid == uid
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isVerified() && (request.auth.uid == uid || isMainAdmin());
+    }
+
+    // Main Admin Big-Screen Virtual Gift assets (thumbnails, Lottie JSON, MP4, WebP)
+    match /virtual_gifts/{allSubpaths=**} {
+      allow read: if isSignedIn();
+      allow write, delete: if isMainAdmin()
+        && (
+          request.resource == null
+          || (
+            request.resource.size > 0
+            && request.resource.size <= 25 * 1024 * 1024
+            && (
+              request.resource.contentType.matches('image/.*')
+              || request.resource.contentType.matches('video/.*')
+              || request.resource.contentType == 'application/json'
+            )
+          )
+        );
+    }
+
+    // Main Admin Live Event Banners
+    match /live_event_banners/{allSubpaths=**} {
+      allow read: if isSignedIn();
+      allow write, delete: if isMainAdmin()
+        && (
+          request.resource == null
+          || (
+            request.resource.size > 0
+            && request.resource.size <= 10 * 1024 * 1024
+            && request.resource.contentType.matches('image/.*')
+          )
+        );
+    }
+  }
+}
