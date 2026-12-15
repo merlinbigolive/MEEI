@@ -1,41 +1,34 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
-  Bell,
+  ArrowRight,
+  Award,
   Camera,
-  ChevronLeft,
-  Crosshair,
   Eye,
   Flame,
-  Gem,
   Gift,
   KeyRound,
   Lock,
-  Megaphone,
+  Maximize2,
   Menu,
   Mic,
   MicOff,
+  Music,
   Pause,
   Play,
-  Plus,
-  Radio,
   RotateCw,
   Send,
-  Share2,
   Shield,
   SlidersHorizontal,
-  Sparkles,
-  Swords,
-  Timer,
-  Trophy,
+  Smile,
+  Upload,
+  UserCheck,
   UserPlus,
-  Users,
   Video,
-  VideoOff,
+  Volume2,
+  VolumeX,
   Wand2,
-  Wifi,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   CreatorStudioMode,
@@ -45,8 +38,6 @@ import {
   LiveRoomJoinRequestRecord,
   LiveRoomMessageRecord,
   LiveRoomRecord,
-  OWN_COUNTRY_CODE,
-  PkInviteMode,
   PkInviteRecord,
   respondLiveRoomJoinRequest,
   respondPkInvite,
@@ -63,74 +54,71 @@ import {
   updateLiveRoomSession,
 } from '../firebase';
 import {
-  DeviceNetworkTelemetry,
-  getRtcConfigDiagnostics,
-  readDeviceNetworkTelemetry,
-  startMicLevelMonitor,
-} from '../services/creatorStudioRtc';
-import {
-  claimRoomSeatRemote,
   computePkScoresFromGiftEvents,
   computeTopSupportersFromEvents,
-  CreatorStudioGiftTransactionRecord,
   CreatorStudioRoomGiftEventRecord,
-  determinePkWinner,
   ensureStarterWalletOnce,
-  grantPrivateRoomAccess,
-  initializeHostRoomSeats,
   joinOrPulseRoomPresence,
   leaveRoomPresence,
   LiveRoomAccessGrantRecord,
   LiveRoomPresenceRecord,
-  LiveRoomSeatRecord,
   sendCreatorStudioGiftTransaction,
   STARTER_DIAMOND_ALLOCATION,
-  subscribeToCreatorStudioGiftHistory,
   subscribeToCreatorStudioPkGiftEvents,
   subscribeToCreatorStudioRoomGiftEvents,
   subscribeToMyPrivateRoomAccess,
   subscribeToRoomAccessGrants,
   subscribeToRoomPresence,
-  subscribeToRoomSeats,
-  toggleRoomSeatLockRemote,
-  toggleRoomSeatMicRemote,
   toRoomGiftOverlayEvent,
-  vacateRoomSeatRemote,
 } from '../services/creatorStudioService';
 import {
   CreatorTheme,
   RoomGiftEventRecord,
   UserPrivacySettings,
   UserWalletRecord,
+  VirtualGiftCategory,
   VirtualGiftRecord,
 } from '../types/creator';
 import { CreatorStudioGiftOverlay } from './studio/CreatorStudioGiftOverlay';
 import { CreatorStudioGiftSheet } from './studio/CreatorStudioGiftSheet';
 import {
-  StudioControlCenterSheet,
+  PkPopupData,
   StudioDiamondShopModal,
-  StudioHourRankModal,
-  StudioPkConnectModal,
-  StudioRequestsDrawer,
-  StudioSeatControlsSheet,
+  StudioEndLiveModal,
+  StudioGuestLiveSheet,
+  StudioInboxSheet,
+  StudioLiveMenuSheet,
+  StudioMusicPlaylistSheet,
+  StudioPkBattleSheet,
+  StudioPkRequestPopupModal,
   StudioShareSheet,
-  StudioSummaryModal,
-  StudioUserInspectSheet,
+  StudioViewerBlockSheet,
+  StudioViewerGamesSheet,
+  StudioViewerMenuSheet,
+  StudioViewerQualitySheet,
+  StudioViewerReportSheet,
   StudioViewersModal,
+  ViewerSheetKind,
 } from './studio/CreatorStudioModals';
 import { StudioAvatar } from './studio/StudioAvatar';
 import {
-  FilterKitPreset,
-  MultiPkHostCount,
+  createStudioBackdropDataUrl,
+  FaceFilterPreset,
+  InboxThreadItem,
   OutgoingWaitingPk,
+  PkCandidateHost,
   PkDurationOption,
   PkParticipant,
-  RoomSeatSlot,
-  SeatCountOption,
-  STUDIO_FILTER_PRESETS,
+  STUDIO_BEAUTY_PRESETS,
+  STUDIO_CATEGORIES,
+  STUDIO_FACE_FILTERS,
+  STUDIO_QUICK_EMOJIS,
   StudioModeLabel,
+  StudioMusicTrack,
   StudioPersonProfile,
   StudioScreenId,
+  UnifiedFlowScreen,
+  VIEWER_QUALITY_PRESETS,
 } from './studio/studioTypes';
 import './studio/creatorStudio.css';
 
@@ -142,6 +130,7 @@ interface MeeiCreatorStudioProps {
   profileAvatar: string;
   meeiPublicId?: string;
   initialScreen?: StudioScreenId;
+  initialFlow?: UnifiedFlowScreen;
   watchingRoom?: LiveRoomRecord | null;
   publicLiveRooms?: LiveRoomRecord[];
   theme?: CreatorTheme;
@@ -167,7 +156,23 @@ interface MeeiCreatorStudioProps {
   }) => Promise<void> | void;
   onToggleFollow?: (targetUid: string, nextFollow: boolean) => void;
   onOpenProfile?: () => void;
-  onOpenAdminPanel?: (tab?: 'sa_hub' | 'gift_box' | 'stealth_live' | 'ads_banners') => void;
+  onOpenAdminPanel?: (
+    tab?: 'sa_hub' | 'gift_box' | 'stealth_live' | 'ads_banners',
+    giftCategory?: VirtualGiftCategory
+  ) => void;
+  messengerUnreadCount?: number;
+  onOpenMessenger?: (options?: {
+    boxTab?: 'inbox' | 'request' | 'system';
+    returnFlow?: UnifiedFlowScreen;
+    peer?: {
+      uid: string;
+      displayName: string;
+      photoURL?: string;
+      initialText?: string;
+    };
+  }) => void;
+  onOpenCreatorCenter?: (returnFlow?: UnifiedFlowScreen) => void;
+  onOpenGame?: (game: 'ludo' | 'chess', returnFlow?: UnifiedFlowScreen) => void;
   onSendDirectMessage?: (targetName: string, targetUid: string, text: string) => void;
   onClose: () => void;
   onShowToast: (msg: string) => void;
@@ -175,40 +180,66 @@ interface MeeiCreatorStudioProps {
   onLiveEnded?: (roomId: string) => void;
 }
 
-function mapInitialScreenToMode(
+interface FloatingBubbleItem {
+  id: string;
+  icon: string;
+  bg: string;
+  x: number;
+  y: number;
+  driftX: string;
+  dur: string;
+  size: number;
+  fast: boolean;
+}
+
+interface TapRippleItem {
+  id: string;
+  x: number;
+  y: number;
+}
+
+interface ChatFeedItem {
+  id: string;
+  sender: string;
+  text: string;
+  highlight?: boolean;
+}
+
+const DEFAULT_MUSIC_TRACKS: StudioMusicTrack[] = [
+  { id: 'trk1', title: 'Neon Velvet.mp3', tag: 'Default MP3', url: '', freq: 261.63 },
+  { id: 'trk2', title: 'Magenta Pulse.mp3', tag: 'Default MP3', url: '', freq: 329.63 },
+  { id: 'trk3', title: 'Violet Sunset.mp3', tag: 'Default MP3', url: '', freq: 392.0 },
+];
+
+const BUBBLE_ICONS = ['❤️', '👍', '💖', '🩷', '💜', '👍🏻'];
+const BUBBLE_GRADIENTS = [
+  'linear-gradient(135deg, rgba(42,200,230,0.92), rgba(108,155,242,0.92))',
+  'linear-gradient(135deg, rgba(108,155,242,0.92), rgba(148,114,232,0.92))',
+  'linear-gradient(135deg, rgba(247,243,252,0.96), rgba(239,232,248,0.96))',
+];
+
+function mapInitialMode(
   initialScreen?: StudioScreenId,
   watchingRoom?: LiveRoomRecord | null
 ): StudioModeLabel {
-  if (watchingRoom) {
-    if (watchingRoom.mode === 'pk_1v1' || watchingRoom.mode === 'punishment_pk') {
-      return '1V1 PK';
-    }
-    if (watchingRoom.mode === 'multi_pk') {
-      return 'Multi PK';
-    }
-    if (watchingRoom.mode === 'audio_room') return 'Audio Room';
-    if (watchingRoom.mode === 'private_room') return 'Private Room';
-    return 'Live';
-  }
+  const m = watchingRoom?.mode;
+  if (m === 'pk_1v1' || m === 'punishment_pk') return '1V1 PK';
+  if (m === 'multi_pk') return 'Multi PK';
+  if (m === 'audio_room') return 'Audio Room';
+  if (m === 'private_room') return 'Private Room';
   if (initialScreen === 'audio_room') return 'Audio Room';
   if (initialScreen === 'private_room') return 'Private Room';
+  if (initialScreen === 'pk_1v1' || initialScreen === 'punishment_pk') return '1V1 PK';
+  if (initialScreen === 'multi_pk') return 'Multi PK';
   return 'Live';
 }
 
-function mapModeToFirebaseMode(mode: StudioModeLabel): CreatorStudioMode {
+function mapModeToFirebase(mode: StudioModeLabel): CreatorStudioMode {
   if (mode === '1V1 PK') return 'pk_1v1';
   if (mode === 'Multi PK') return 'multi_pk';
   if (mode === 'Audio Room') return 'audio_room';
   if (mode === 'Private Room') return 'private_room';
   return 'live';
-}
-
-function makeEmptySeats(): RoomSeatSlot[] {
-  const arr: RoomSeatSlot[] = [];
-  for (let i = 0; i < 12; i += 1) {
-    arr.push({ index: i, isHost: i === 0, locked: false, micOn: true, guest: null });
-  }
-  return arr;
 }
 
 export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
@@ -217,6 +248,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   profileAvatar,
   meeiPublicId,
   initialScreen = 'live_setup',
+  initialFlow,
   watchingRoom = null,
   publicLiveRooms = [],
   isAdmin = false,
@@ -231,459 +263,431 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   followedUids = [],
   onUpdatePrivacy,
   onToggleFollow,
-  onOpenProfile,
   onOpenAdminPanel,
+  messengerUnreadCount,
+  onOpenMessenger,
+  onOpenCreatorCenter,
+  onOpenGame,
   onSendDirectMessage,
   onClose,
   onShowToast,
   onLiveStarted,
   onLiveEnded,
 }) => {
-  const effectiveName = (profileName || user?.displayName || 'Creator').trim();
-  const effectiveAvatar = (profileAvatar || user?.photoURL || '').trim();
-  const effectiveMeeiId =
-    meeiPublicId || (user?.uid ? getMeeiPublicId(user.uid) : '8849201');
-  const hostProfile: StudioPersonProfile = useMemo(
-    () => ({
-      id: 'host-main',
-      uid: user?.uid || `host_${effectiveMeeiId}`,
-      name: effectiveName,
-      userId: effectiveMeeiId,
-      idLevel: 'Host',
-      avatar: effectiveAvatar,
-      admin: true,
-    }),
-    [user?.uid, effectiveMeeiId, effectiveName, effectiveAvatar]
-  );
+  const effectiveName = (profileName || user?.displayName || 'MEEi Creator').trim();
+  const effectiveAvatar = profileAvatar || user?.photoURL || '';
+  const effectivePublicId = meeiPublicId || (user?.uid ? getMeeiPublicId(user.uid) : '104829');
+  const activeUid = user?.uid || 'guest_local';
 
-  // Core Screen & Mode State
+  /* =========================================================================
+     UNIFIED SCREEN FLOW & SAFETY GATES
+     ========================================================================= */
+  const [flowScreen, setFlowScreen] = useState<UnifiedFlowScreen>(() =>
+    initialFlow || (watchingRoom ? 'viewer' : initialScreen === 'creator_live' ? 'creator' : 'prelive')
+  );
   const [currentMode, setCurrentMode] = useState<StudioModeLabel>(() =>
-    mapInitialScreenToMode(initialScreen, watchingRoom)
+    mapInitialMode(initialScreen, watchingRoom)
   );
-  const [isLiveRunning, setIsLiveRunning] = useState<boolean>(Boolean(watchingRoom));
-  const [activeRoom, setActiveRoom] = useState<LiveRoomRecord | null>(watchingRoom);
-  const [roomTopic, setRoomTopic] = useState<string>(
-    watchingRoom?.title || 'MEEi Live Session'
-  );
-  const [roomPasscode, setRoomPasscode] = useState<string>('88812');
-  const [liveStartedAt, setLiveStartedAt] = useState<number>(Date.now());
-  const [startingLive, setStartingLive] = useState(false);
 
-  // 18+ Age Quick Gate input
-  const [ageGateInput, setAgeGateInput] = useState('21');
-
-  // Hardware Camera, Steady Lock & Canvas Engine
-  const preVideoRef = useRef<HTMLVideoElement | null>(null);
-  const soloVideoRef = useRef<HTMLVideoElement | null>(null);
-  const pkHostVideoRef = useRef<HTMLVideoElement | null>(null);
-  const preCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const soloCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-  const cameraReqSeqRef = useRef(0);
-  const isMountedRef = useRef(true);
-  const videoDevicesRef = useRef<MediaDeviceInfo[]>([]);
-  const activeDeviceIdRef = useRef<string | null>(null);
-
-  const [usingHardwareCamera, setUsingHardwareCamera] = useState(false);
-  const [cameraStarting, setCameraStarting] = useState(false);
-  const [cameraPermissionDenied, setCameraPermissionDenied] = useState(false);
-  const [detectedLensCount, setDetectedLensCount] = useState<number>(0);
-  const [cameraStatusMsg, setCameraStatusMsg] = useState('Starting Front camera...');
-  const [micActive, setMicActive] = useState(true);
-  const [hostCameraOn, setHostCameraOn] = useState(true);
-  const [hasMicTrack, setHasMicTrack] = useState(false);
-  const [micLevel, setMicLevel] = useState(0);
-  const micMonitorStopRef = useRef<(() => void) | null>(null);
-  const [networkTelemetry, setNetworkTelemetry] = useState<DeviceNetworkTelemetry>(() =>
-    readDeviceNetworkTelemetry()
-  );
-  const rtcDiagnostics = useMemo(() => getRtcConfigDiagnostics(), []);
-  const [facingModePref, setFacingModePref] = useState<'user' | 'environment'>('user');
-  const [stabilizerLocked, setStabilizerLocked] = useState(true);
-  const [hdProfile, setHdProfile] = useState<'1080p' | '720p'>('1080p');
-
-  // 18 Default Face Filters
-  const [activePresetId, setActivePresetId] = useState<string>('original');
-  const [filterKit, setFilterKit] = useState<FilterKitPreset>(STUDIO_FILTER_PRESETS[0]);
-
-  // Multi-PK State
-  const [pkHostCount, setPkHostCount] = useState<MultiPkHostCount>(6);
-  const [pkMinutes, setPkMinutes] = useState<PkDurationOption>(5);
-  const [pkSecondsLeft, setPkSecondsLeft] = useState<number>(5 * 60);
-  const [pkRunning, setPkRunning] = useState<boolean>(false);
-  const [pkStartedAtMs, setPkStartedAtMs] = useState<number>(0);
-  const [pkTargetSide, setPkTargetSide] = useState<'left' | 'right'>('left');
-  const [pkResultBanner, setPkResultBanner] = useState<{
-    outcome: 'left_win' | 'right_win' | 'draw';
-    winnerName: string | null;
-    leftScore: number;
-    rightScore: number;
-    marginBeans: number;
-    punishmentRule?: string;
-  } | null>(null);
-  const [pkParticipants, setPkParticipants] = useState<PkParticipant[]>(() => [
-    {
-      id: 'pk-l1',
-      uid: user?.uid || 'pk_left_cap',
-      side: 'left',
-      isCaptain: true,
-      slotLabel: 'Host',
-      name: effectiveName,
-      userId: effectiveMeeiId,
-      idLevel: 'Host',
-      score: 0,
-      muted: false,
-      joined: true,
-      photo: effectiveAvatar,
-      avatar: effectiveAvatar,
-    },
-    {
-      id: 'pk-r1',
-      uid: '',
-      side: 'right',
-      isCaptain: true,
-      slotLabel: 'Challenger',
-      name: 'Waiting Challenger',
-      userId: '—',
-      idLevel: 'PK',
-      score: 0,
-      muted: false,
-      joined: false,
-      photo: '',
-      avatar: '',
-    },
-    {
-      id: 'pk-l2',
-      uid: '',
-      side: 'left',
-      slotLabel: 'L-Sub 1',
-      name: 'Invite Host',
-      userId: '—',
-      idLevel: 'PK',
-      score: 0,
-      muted: false,
-      joined: false,
-      photo: '',
-      avatar: '',
-    },
-    {
-      id: 'pk-l3',
-      uid: '',
-      side: 'left',
-      slotLabel: 'L-Sub 2',
-      name: 'Invite Host',
-      userId: '—',
-      idLevel: 'PK',
-      score: 0,
-      muted: false,
-      joined: false,
-      photo: '',
-      avatar: '',
-    },
-    {
-      id: 'pk-r2',
-      uid: '',
-      side: 'right',
-      slotLabel: 'R-Sub 1',
-      name: 'Invite Host',
-      userId: '—',
-      idLevel: 'PK',
-      score: 0,
-      muted: false,
-      joined: false,
-      photo: '',
-      avatar: '',
-    },
-    {
-      id: 'pk-r3',
-      uid: '',
-      side: 'right',
-      slotLabel: 'R-Sub 2',
-      name: 'Invite Host',
-      userId: '—',
-      idLevel: 'PK',
-      score: 0,
-      muted: false,
-      joined: false,
-      photo: '',
-      avatar: '',
-    },
-  ]);
-
-  // Audio & Private Room Seats (6 / 9 / 12)
-  const [seatTotal, setSeatTotal] = useState<SeatCountOption>(6);
-  const [localSeatsFallback, setLocalSeatsFallback] = useState<RoomSeatSlot[]>(() =>
-    makeEmptySeats()
-  );
-  const [remoteSeats, setRemoteSeats] = useState<LiveRoomSeatRecord[] | null>(null);
-  const [selectedSeatIdx, setSelectedSeatIdx] = useState<number | null>(null);
-
-  // Solo Guest Overlay
-  const [soloGuestProfile, setSoloGuestProfile] = useState<StudioPersonProfile | null>(null);
-
-  // Presence, Join Requests, Access Grants & Moderation
-  const [livePresence, setLivePresence] = useState<LiveRoomPresenceRecord[]>([]);
-  const [joinRequests, setJoinRequests] = useState<LiveRoomJoinRequestRecord[]>([]);
-  const [accessGrants, setAccessGrants] = useState<LiveRoomAccessGrantRecord[]>([]);
-  const [hasPrivateAccess, setHasPrivateAccess] = useState<boolean>(
-    () => !watchingRoom?.isPrivate || watchingRoom.hostUid === user?.uid
-  );
-  const [privatePassInput, setPrivatePassInput] = useState('');
-  const [requestingPrivateJoin, setRequestingPrivateJoin] = useState(false);
-  const [requestsDrawerOpen, setRequestsDrawerOpen] = useState(false);
-  const [moderatedUsers, setModeratedUsers] = useState<
-    Record<string, { muted?: boolean; blocked?: boolean; admin?: boolean; kicked?: boolean }>
-  >({});
-
-  const [chatItems, setChatItems] = useState<
-    Array<{
-      id: string;
-      user: StudioPersonProfile;
-      text: string;
-      kind?: 'chat' | 'join' | 'gift' | 'notice';
-      level?: number;
-    }>
-  >([
-    {
-      id: 'notice_1',
-      user: hostProfile,
-      text: 'Welcome to MEEi Live Studio. Keep conversations respectful and community safe.',
-      kind: 'notice',
-      level: 34,
-    },
-  ]);
-  const [chatFilterTab, setChatFilterTab] = useState<'all' | 'room' | 'chat'>('all');
-  const [liveMessages, setLiveMessages] = useState<LiveRoomMessageRecord[]>([]);
-  const [chatInput, setChatInput] = useState('');
-  const [bigBursts, setBigBursts] = useState<Array<{ id: number; glyph: string }>>([]);
-
-  // Drawers & Sheets
-  const [threeLinesOpen, setThreeLinesOpen] = useState(false);
-  const [viewersModalOpen, setViewersModalOpen] = useState(false);
-  const [hourRankModalOpen, setHourRankModalOpen] = useState(false);
-  const [giftLedgerTab, setGiftLedgerTab] = useState<'room' | 'sent' | 'received'>('room');
-  const [chestSecondsLeft, setChestSecondsLeft] = useState(59 * 60 + 23);
-  const [shareSheetOpen, setShareSheetOpen] = useState(false);
-  const [invitedUids, setInvitedUids] = useState<string[]>([]);
-  const [inspectedUser, setInspectedUser] = useState<StudioPersonProfile | null>(null);
-  const [manageModOpen, setManageModOpen] = useState(false);
-  const [directMsgInput, setDirectMsgInput] = useState('');
-  const [summaryModalOpen, setSummaryModalOpen] = useState(false);
-
-  // PK Connect State
-  const [pkConnectOpen, setPkConnectOpen] = useState(false);
-  const [pkConnectTab, setPkConnectTab] = useState<'1v1' | 'multi'>(() =>
-    initialScreen === 'pk_1v1' || initialScreen === 'punishment_pk' ? '1v1' : 'multi'
-  );
-  const [pk1v1Variant, setPk1v1Variant] = useState<'normal_1v1' | 'official_1v1' | 'punishment_pk'>(
-    initialScreen === 'punishment_pk' ? 'punishment_pk' : 'normal_1v1'
-  );
-  const [pkTargetInput, setPkTargetInput] = useState('');
-  const [pkTargetNameInput, setPkTargetNameInput] = useState('');
-  const [pkInvites, setPkInvites] = useState<PkInviteRecord[]>([]);
-  const [sendingPkInvite, setSendingPkInvite] = useState(false);
-  const [activePkInviteId, setActivePkInviteId] = useState<string | null>(null);
-  const [outgoingWaitingPk, setOutgoingWaitingPk] = useState<OutgoingWaitingPk | null>(null);
-  const [targetMultiSlotId, setTargetMultiSlotId] = useState<string | undefined>(undefined);
-  const [waitingTickNow, setWaitingTickNow] = useState<number>(Date.now());
-  const handledPkInviteStatusRef = useRef<Record<string, string>>({});
-
-  // Gift Box, Combo Banner & Verified Starter Wallet
-  const [giftBoxOpen, setGiftBoxOpen] = useState(false);
-  const [diamondShopOpen, setDiamondShopOpen] = useState(false);
-  const [sendingGift, setSendingGift] = useState(false);
-  const [ensuredWallet, setEnsuredWallet] = useState<UserWalletRecord | null>(null);
-  const [studioGiftEvents, setStudioGiftEvents] = useState<CreatorStudioRoomGiftEventRecord[]>([]);
-  const [pkGiftEvents, setPkGiftEvents] = useState<CreatorStudioRoomGiftEventRecord[]>([]);
-  const [sentGiftHistory, setSentGiftHistory] = useState<CreatorStudioGiftTransactionRecord[]>([]);
-  const [receivedGiftHistory, setReceivedGiftHistory] = useState<CreatorStudioGiftTransactionRecord[]>([]);
-  const [giftComboBanner, setGiftComboBanner] = useState<{
-    key: number;
-    senderName: string;
-    giftName: string;
-    thumbnailUrl: string;
-    qty: number;
-    comboCount: number;
-    beansEarned: number;
-  } | null>(null);
-  const comboClearTimerRef = useRef<number | null>(null);
-
-  // Follow State
-  const [localFollowedUids, setLocalFollowedUids] = useState<string[]>([]);
-  const isUidFollowed = (uid: string) =>
-    followedUids.includes(uid) || localFollowedUids.includes(uid);
-
-  const handleFollowToggle = (targetUid: string, targetName: string) => {
-    const next = !isUidFollowed(targetUid);
-    setLocalFollowedUids((prev) =>
-      next ? Array.from(new Set([...prev, targetUid])) : prev.filter((id) => id !== targetUid)
-    );
-    onToggleFollow?.(targetUid, next);
-    onShowToast(next ? `Following ${targetName}` : `Unfollowed ${targetName}`);
-  };
-
-  // SA Moderation check
-  const activeSaBlock = useMemo(
-    () =>
+  // Check active moderation lock
+  const activeModeration = useMemo(() => {
+    return (
       saModerations.find(
         (m) =>
-          m.banStatus !== 'ACTIVE' &&
-          (m.targetId === effectiveMeeiId || (user?.uid && m.targetId === user.uid))
-      ) || null,
-    [saModerations, effectiveMeeiId, user?.uid]
+          (m.targetId === user?.uid || m.targetId === effectivePublicId) &&
+          (m.banStatus === 'A_CLASS_BAN' ||
+            m.banStatus === 'B_CLASS_BAN' ||
+            m.banStatus === 'GLOBAL_BAN')
+      ) || null
+    );
+  }, [saModerations, user?.uid, effectivePublicId]);
+
+  const [privateUnlocked, setPrivateUnlocked] = useState(
+    () =>
+      !watchingRoom ||
+      watchingRoom.mode !== 'private_room' ||
+      watchingRoom.hostUid === user?.uid
+  );
+  const [passcodePromptInput, setPasscodePromptInput] = useState('');
+  const [joiningPrivateReq, setJoiningPrivateReq] = useState(false);
+
+  /* =========================================================================
+     SHARED HIGH-QUALITY FRONT & BACK HARDWARE CAMERA (PRE-LIVE + CREATOR)
+     ========================================================================= */
+  const [cameraEnabled, setCameraEnabled] = useState(true);
+  const [cameraFacing, setCameraFacing] = useState<'user' | 'environment'>('user');
+  const [realCamReady, setRealCamReady] = useState(false);
+  const [cameraBlockedHint, setCameraBlockedHint] = useState(false);
+  const [grid3x3Enabled, setGrid3x3Enabled] = useState(false);
+  const [activePreLiveDrawer, setActivePreLiveDrawer] = useState<
+    null | 'optics' | 'beauty' | 'audio'
+  >(null);
+  const [focusReticle, setFocusReticle] = useState<{ x: number; y: number; key: number } | null>(
+    null
   );
 
-  // Studio Room Roles
-  const currentRoomId = activeRoom?.roomId || watchingRoom?.roomId || '';
-  const isHostOwner = Boolean(
-    !watchingRoom || (user?.uid && activeRoom?.hostUid === user.uid)
+  // Clear Bright Default Face Filter & Optics
+  const [beautyPresetId, setBeautyPresetId] = useState<string>(STUDIO_BEAUTY_PRESETS[0].id);
+  const [evVal, setEvVal] = useState<number>(0.6);
+  const [faceBrightness, setFaceBrightness] = useState<number>(
+    STUDIO_BEAUTY_PRESETS[0].brightness
   );
-  const isPrivateRoomMode = Boolean(
-    activeRoom?.isPrivate || watchingRoom?.isPrivate || currentMode === 'Private Room'
+  const [contrastPop, setContrastPop] = useState<number>(STUDIO_BEAUTY_PRESETS[0].contrast);
+  const [vibrance, setVibrance] = useState<number>(STUDIO_BEAUTY_PRESETS[0].vibrance);
+  const [selectedFaceFilterId, setSelectedFaceFilterId] = useState<string>(
+    STUDIO_FACE_FILTERS[0].id
   );
-  const roomHostUid = activeRoom?.hostUid || watchingRoom?.hostUid || hostProfile.uid;
 
-  // Ensure one-time 2,500 Starter Diamonds wallet
-  useEffect(() => {
-    if (!user?.uid) {
-      setEnsuredWallet(null);
-      return;
+  const [micMuted, setMicMuted] = useState(false);
+  const [micGain, setMicGain] = useState(88);
+
+  const sharedVideoRef = useRef<HTMLVideoElement | null>(null);
+  const activeStreamRef = useRef<MediaStream | null>(null);
+  const cameraSeqRef = useRef<number>(0);
+  const stageContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const frontBackdropUrl = useMemo(() => createStudioBackdropDataUrl('user'), []);
+  const backBackdropUrl = useMemo(() => createStudioBackdropDataUrl('environment'), []);
+
+  const stopHardwareCamera = useCallback(() => {
+    if (activeStreamRef.current) {
+      activeStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      activeStreamRef.current = null;
     }
-    ensureStarterWalletOnce(user.uid)
-      .then((w) => {
-        if (isMountedRef.current) setEnsuredWallet(w);
-      })
-      .catch(() => {});
-  }, [user?.uid]);
-
-  // Network telemetry watcher
-  useEffect(() => {
-    const refresh = () => setNetworkTelemetry(readDeviceNetworkTelemetry());
-    refresh();
-    const timer = window.setInterval(refresh, 5000);
-    window.addEventListener('online', refresh);
-    window.addEventListener('offline', refresh);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('online', refresh);
-      window.removeEventListener('offline', refresh);
-    };
+    setRealCamReady(false);
+    if (sharedVideoRef.current) {
+      sharedVideoRef.current.srcObject = null;
+    }
   }, []);
 
-  // Live room document sync
-  useEffect(() => {
-    if (!currentRoomId) return;
-    const unsub = subscribeToLiveRoom(
-      currentRoomId,
-      (room) => {
-        if (!room) return;
-        setActiveRoom(room);
-        if (watchingRoom && room.status === 'ended') {
-          onShowToast('Host ended this live stream');
-          onClose();
+  const attachStreamToSharedVideo = useCallback(async (stream: MediaStream) => {
+    const v = sharedVideoRef.current;
+    if (!v) return;
+    if (v.srcObject !== stream) {
+      v.srcObject = stream;
+    }
+    try {
+      await v.play();
+    } catch {
+      // Autoplay retry on next user gesture
+    }
+  }, []);
+
+  const requestHardwareCamera = useCallback(
+    async (facing: 'user' | 'environment', userInitiated = false) => {
+      const seq = ++cameraSeqRef.current;
+      setCameraEnabled(true);
+      setCameraBlockedHint(false);
+
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setCameraBlockedHint(true);
+        return false;
+      }
+
+      stopHardwareCamera();
+      const isBack = facing === 'environment';
+
+      // Inspect enumerated cameras for crisp Front vs Back switching on multi-lens phones/laptops
+      let preferredDeviceId: string | undefined;
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoDevices = devices.filter((d) => d.kind === 'videoinput');
+        if (videoDevices.length > 1) {
+          const backMatch = videoDevices.find((d) =>
+            /back|rear|environment|world/i.test(d.label)
+          );
+          const frontMatch = videoDevices.find((d) =>
+            /front|user|face|facetime|integrated/i.test(d.label)
+          );
+          if (isBack) {
+            preferredDeviceId = backMatch?.deviceId || videoDevices[videoDevices.length - 1]?.deviceId;
+          } else {
+            preferredDeviceId = frontMatch?.deviceId || videoDevices[0]?.deviceId;
+          }
         }
-      },
-      () => {}
-    );
-    return () => unsub();
-  }, [currentRoomId, watchingRoom, onClose, onShowToast]);
+      } catch {
+        // enumerateDevices label access optional before permission
+      }
 
-  // Private Room access check for viewers
+      const attempts: MediaStreamConstraints[] = [
+        ...(preferredDeviceId
+          ? [
+              {
+                video: {
+                  deviceId: { exact: preferredDeviceId },
+                  width: { ideal: 1920 },
+                  height: { ideal: 1080 },
+                  frameRate: { ideal: 30 },
+                },
+                audio: false,
+              },
+            ]
+          : []),
+        {
+          video: {
+            facingMode: isBack ? { ideal: 'environment' } : { ideal: 'user' },
+            width: { ideal: 1920 },
+            height: { ideal: 1080 },
+            frameRate: { ideal: 30 },
+          },
+          audio: false,
+        },
+        {
+          video: {
+            facingMode: isBack ? { ideal: 'environment' } : { ideal: 'user' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        },
+        { video: { facingMode: isBack ? 'environment' : 'user' }, audio: false },
+        { video: true, audio: false },
+      ];
+
+      for (const constraints of attempts) {
+        if (seq !== cameraSeqRef.current) return false;
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (seq !== cameraSeqRef.current) {
+            stream.getTracks().forEach((t) => {
+              try {
+                t.stop();
+              } catch {
+                // ignore
+              }
+            });
+            return false;
+          }
+          if (stream && stream.getVideoTracks().length > 0) {
+            activeStreamRef.current = stream;
+            setRealCamReady(true);
+            setCameraBlockedHint(false);
+            await attachStreamToSharedVideo(stream);
+            if (userInitiated) {
+              onShowToast(isBack ? 'Back HD camera ON' : 'Front HD camera ON');
+            }
+            return true;
+          }
+        } catch {
+          // try next fallback constraint
+        }
+      }
+
+      setCameraBlockedHint(true);
+      if (userInitiated) {
+        onShowToast('Allow camera permission in browser settings');
+      }
+      return false;
+    },
+    [attachStreamToSharedVideo, onShowToast, stopHardwareCamera]
+  );
+
+  // Auto-start high-quality camera on mount
   useEffect(() => {
-    if (!watchingRoom?.isPrivate || !watchingRoom.roomId || !user?.uid) {
-      setHasPrivateAccess(true);
-      return;
+    if (activeModeration || isPermanentlyUnder18 || !canAccessLive18Plus) return;
+    if (flowScreen !== 'viewer') {
+      void requestHardwareCamera('user', false);
     }
-    if (watchingRoom.hostUid === user.uid) {
-      setHasPrivateAccess(true);
-      return;
-    }
-    const unsub = subscribeToMyPrivateRoomAccess(watchingRoom.roomId, user.uid, (granted) => {
-      setHasPrivateAccess(granted);
-    });
-    return () => unsub();
-  }, [watchingRoom?.isPrivate, watchingRoom?.roomId, watchingRoom?.hostUid, user?.uid]);
+    return () => {
+      cameraSeqRef.current += 1;
+      stopHardwareCamera();
+    };
+    // Run on mount & safety gate unlock
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(activeModeration), isPermanentlyUnder18, canAccessLive18Plus]);
 
-  // Live chat subscription
+  // Re-attach active stream whenever video mounts or screen toggles between prelive/creator
   useEffect(() => {
-    if (!currentRoomId || (watchingRoom?.isPrivate && !hasPrivateAccess)) {
-      setLiveMessages([]);
-      return;
+    if (flowScreen !== 'viewer' && activeStreamRef.current && sharedVideoRef.current) {
+      void attachStreamToSharedVideo(activeStreamRef.current);
     }
-    const unsub = subscribeToLiveRoomMessages(
-      currentRoomId,
-      (msgs) => setLiveMessages(msgs),
-      () => {}
-    );
-    return () => unsub();
-  }, [currentRoomId, watchingRoom?.isPrivate, hasPrivateAccess]);
+  }, [flowScreen, attachStreamToSharedVideo]);
 
-  // Creator Studio Gift Events subscription
-  useEffect(() => {
-    if (!currentRoomId || !user?.uid || (watchingRoom?.isPrivate && !hasPrivateAccess)) {
-      setStudioGiftEvents([]);
-      return;
+  const handleFlipCamera = () => {
+    const next: 'user' | 'environment' = cameraFacing === 'user' ? 'environment' : 'user';
+    setCameraFacing(next);
+    void requestHardwareCamera(next, true);
+  };
+
+  const handleToggleCameraPower = () => {
+    if (!cameraEnabled) {
+      void requestHardwareCamera(cameraFacing, true);
+    } else {
+      cameraSeqRef.current += 1;
+      stopHardwareCamera();
+      setCameraEnabled(false);
+      onShowToast('Live Camera OFF');
     }
-    const unsub = subscribeToCreatorStudioRoomGiftEvents({
-      roomId: currentRoomId,
-      isPrivateRoom: isPrivateRoomMode,
-      viewerUid: user.uid,
-      hostUid: roomHostUid,
-      onEvents: (events) => setStudioGiftEvents(events),
-      onError: () => {},
-    });
-    return () => unsub();
-  }, [currentRoomId, user?.uid, isPrivateRoomMode, roomHostUid, watchingRoom?.isPrivate, hasPrivateAccess]);
+  };
 
-  // PK battle cross-room verified gift subscription
-  useEffect(() => {
-    if (!activePkInviteId) {
-      setPkGiftEvents([]);
-      return;
+  const combinedCameraFilterCss = useMemo(() => {
+    const evFactor = Math.max(0.88, 1 + evVal * 0.08);
+    const b = ((faceBrightness / 100) * evFactor).toFixed(3);
+    const c = (contrastPop / 100).toFixed(3);
+    const s = (vibrance / 100).toFixed(3);
+    const base = `brightness(${b}) contrast(${c}) saturate(${s})`;
+    const facePreset = STUDIO_FACE_FILTERS.find((p) => p.id === selectedFaceFilterId);
+    return facePreset ? `${base} ${facePreset.css}` : base;
+  }, [evVal, faceBrightness, contrastPop, vibrance, selectedFaceFilterId]);
+
+  /* =========================================================================
+     PRE-LIVE SETUP & GO-LIVE COUNTDOWN + FIRESTORE LIVE ROOM SESSION
+     ========================================================================= */
+  const [roomTitle, setRoomTitle] = useState(() => watchingRoom?.title || '');
+  const [activeCategory, setActiveCategory] = useState<string>(STUDIO_CATEGORIES[0]);
+  const [customCoverUrl, setCustomCoverUrl] = useState<string>('');
+  const [countdownDigit, setCountdownDigit] = useState<number | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [activeRoom, setActiveRoom] = useState<LiveRoomRecord | null>(() => watchingRoom);
+  const currentRoomId = activeRoom?.roomId || watchingRoom?.roomId || '';
+
+  const handleCoverUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (customCoverUrl.startsWith('blob:')) URL.revokeObjectURL(customCoverUrl);
+    setCustomCoverUrl(URL.createObjectURL(file));
+    onShowToast('Custom cover uploaded');
+  };
+
+  const handleGoLive = () => {
+    setActivePreLiveDrawer(null);
+    let n = 3;
+    setCountdownDigit(3);
+
+    const timer = window.setInterval(() => {
+      n -= 1;
+      if (n > 0) {
+        setCountdownDigit(n);
+      } else {
+        window.clearInterval(timer);
+        setCountdownDigit(null);
+        void finalizeStartLive();
+      }
+    }, 600);
+  };
+
+  const finalizeStartLive = async () => {
+    const finalTitle = roomTitle.trim() || `${effectiveName} Live Studio`;
+    const fbMode = mapModeToFirebase(currentMode);
+    const isPrivate = fbMode === 'private_room';
+
+    if (user?.uid) {
+      try {
+        const privateCodeHash = isPrivate
+          ? await hashPrivateRoomCode(roomPasscode)
+          : undefined;
+        const room = await startLiveRoomSession({
+          hostUid: user.uid,
+          hostName: effectiveName,
+          hostAvatar: effectiveAvatar,
+          title: finalTitle,
+          category: activeCategory,
+          mode: fbMode,
+          isPrivate,
+          privateCodeHash,
+          cameraOn: cameraEnabled,
+          micOn: !micMuted,
+          filterId: selectedFaceFilterId,
+        });
+        setActiveRoom(room);
+        onLiveStarted?.(room);
+      } catch {
+        // Fallback smoothly to studio screen even if Firestore quota or rules delay
+      }
     }
-    const unsub = subscribeToCreatorStudioPkGiftEvents(
-      activePkInviteId,
-      (events) => setPkGiftEvents(events),
-      () => {}
-    );
-    return () => unsub();
-  }, [activePkInviteId]);
 
-  // Sent / Received Gift Ledger subscriptions
+    pushChatEntry('System', `${effectiveName} went live: "${finalTitle}" (${activeCategory})`, true);
+    pushMarqueeText(`✦ LIVE STARTED · "${finalTitle}" in ${activeCategory} ✦`);
+    setFlowScreen('creator');
+    onShowToast('You are LIVE now!');
+  };
+
+  /* =========================================================================
+     FIREBASE REAL-TIME SUBSCRIPTIONS (ROOM, MESSAGES, GIFTS, PRESENCE, PK)
+     ========================================================================= */
+  const [roomMessages, setRoomMessages] = useState<LiveRoomMessageRecord[]>([]);
+  const [roomPresence, setRoomPresence] = useState<LiveRoomPresenceRecord[]>([]);
+  const [joinRequests, setJoinRequests] = useState<LiveRoomJoinRequestRecord[]>([]);
+  const [accessGrants, setAccessGrants] = useState<LiveRoomAccessGrantRecord[]>([]);
+  const [pkInvites, setPkInvites] = useState<PkInviteRecord[]>([]);
+  const [roomGiftEvents, setRoomGiftEvents] = useState<CreatorStudioRoomGiftEventRecord[]>([]);
+  const [pkGiftEvents, setPkGiftEvents] = useState<CreatorStudioRoomGiftEventRecord[]>([]);
+  const [localBeansEarned, setLocalBeansEarned] = useState(0);
+
+  // Starter Diamond 2,500 one-time ensure
   useEffect(() => {
     if (!user?.uid) return;
-    const unsubSent = subscribeToCreatorStudioGiftHistory(
-      user.uid,
-      'sender',
-      (list) => setSentGiftHistory(list),
-      () => {}
-    );
-    const unsubRec = subscribeToCreatorStudioGiftHistory(
-      user.uid,
-      'host',
-      (list) => setReceivedGiftHistory(list),
-      () => {}
-    );
-    return () => {
-      unsubSent();
-      unsubRec();
-    };
+    void ensureStarterWalletOnce(user.uid).catch(() => {});
   }, [user?.uid]);
 
-  // Real Room Presence + 20s Heartbeat
   useEffect(() => {
-    if (!isLiveRunning || !currentRoomId || !user?.uid) {
-      setLivePresence([]);
-      return;
-    }
-    if (watchingRoom?.isPrivate && !hasPrivateAccess) {
-      setLivePresence([]);
-      return;
+    if (!currentRoomId) return;
+    const unsubRoom = subscribeToLiveRoom(currentRoomId, (r) => {
+      if (r) setActiveRoom(r);
+    });
+    const unsubMsgs = subscribeToLiveRoomMessages(currentRoomId, setRoomMessages);
+    const unsubPresence = subscribeToRoomPresence(currentRoomId, setRoomPresence);
+    const isPrivateRoom = Boolean(
+      activeRoom?.isPrivate || watchingRoom?.isPrivate || currentMode === 'Private Room'
+    );
+    const unsubGifts = subscribeToCreatorStudioRoomGiftEvents({
+      roomId: currentRoomId,
+      isPrivateRoom,
+      viewerUid: activeUid,
+      hostUid: activeRoom?.hostUid || watchingRoom?.hostUid || activeUid,
+      onEvents: setRoomGiftEvents,
+    });
+    const unsubReqs =
+      activeRoom?.hostUid === user?.uid || !watchingRoom
+        ? subscribeToLiveRoomJoinRequests(currentRoomId, setJoinRequests)
+        : () => {};
+    const unsubGrants =
+      activeRoom?.hostUid === user?.uid
+        ? subscribeToRoomAccessGrants(currentRoomId, setAccessGrants)
+        : () => {};
+
+    let unsubPrivateAccess = () => {};
+    if (watchingRoom && watchingRoom.mode === 'private_room' && user?.uid) {
+      unsubPrivateAccess = subscribeToMyPrivateRoomAccess(currentRoomId, user.uid, (granted) => {
+        if (granted) setPrivateUnlocked(true);
+      });
     }
 
-    const role: 'host' | 'viewer' | 'guest' = isHostOwner ? 'host' : 'viewer';
-    const pushPresence = () => {
-      joinOrPulseRoomPresence({
+    return () => {
+      unsubRoom();
+      unsubMsgs();
+      unsubPresence();
+      unsubGifts();
+      unsubReqs();
+      unsubGrants();
+      unsubPrivateAccess();
+    };
+  }, [
+    currentRoomId,
+    activeRoom?.hostUid,
+    activeRoom?.isPrivate,
+    watchingRoom,
+    currentMode,
+    activeUid,
+    user?.uid,
+  ]);
+
+  // Room Presence heartbeat
+  useEffect(() => {
+    if (!currentRoomId || !user?.uid) return;
+    const role: 'host' | 'viewer' | 'guest' =
+      activeRoom?.hostUid === user.uid || (!watchingRoom && flowScreen === 'creator')
+        ? 'host'
+        : 'viewer';
+    const pulse = () => {
+      void joinOrPulseRoomPresence({
         roomId: currentRoomId,
         uid: user.uid,
         displayName: effectiveName,
@@ -691,3821 +695,3269 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         role,
       }).catch(() => {});
     };
-
-    pushPresence();
-    const unsub = subscribeToRoomPresence(
-      currentRoomId,
-      (list) => setLivePresence(list),
-      () => {}
-    );
-    const heartbeat = window.setInterval(pushPresence, 20000);
-    const onUnload = () => {
-      leaveRoomPresence(currentRoomId, user.uid).catch(() => {});
-    };
-    window.addEventListener('beforeunload', onUnload);
-
+    pulse();
+    const id = window.setInterval(pulse, 25000);
     return () => {
-      window.clearInterval(heartbeat);
-      window.removeEventListener('beforeunload', onUnload);
-      unsub();
-      leaveRoomPresence(currentRoomId, user.uid).catch(() => {});
+      window.clearInterval(id);
+      void leaveRoomPresence(currentRoomId, user.uid).catch(() => {});
     };
   }, [
-    isLiveRunning,
     currentRoomId,
     user?.uid,
     effectiveName,
     effectiveAvatar,
-    isHostOwner,
-    watchingRoom?.isPrivate,
-    hasPrivateAccess,
+    activeRoom?.hostUid,
+    watchingRoom,
+    flowScreen,
   ]);
 
-  // Audio/Private Room Seats subscription
-  useEffect(() => {
-    if (!isLiveRunning || !currentRoomId) {
-      setRemoteSeats(null);
-      return;
-    }
-    if (watchingRoom?.isPrivate && !hasPrivateAccess) {
-      setRemoteSeats(null);
-      return;
-    }
-    const unsub = subscribeToRoomSeats(
-      currentRoomId,
-      (seats) => setRemoteSeats(seats),
-      () => {}
-    );
-    return () => unsub();
-  }, [isLiveRunning, currentRoomId, watchingRoom?.isPrivate, hasPrivateAccess]);
-
-  // Host moderation subscriptions: Join Requests & Access Grants
-  useEffect(() => {
-    if (!isLiveRunning || !currentRoomId || !isHostOwner) {
-      setJoinRequests([]);
-      setAccessGrants([]);
-      return;
-    }
-    const unsubReqs = subscribeToLiveRoomJoinRequests(
-      currentRoomId,
-      (reqs) => setJoinRequests(reqs),
-      () => {}
-    );
-    const unsubGrants = subscribeToRoomAccessGrants(
-      currentRoomId,
-      (grants) => setAccessGrants(grants),
-      () => {}
-    );
-    return () => {
-      unsubReqs();
-      unsubGrants();
-    };
-  }, [isLiveRunning, currentRoomId, isHostOwner]);
-
-  // PK invites subscription
+  // PK Invites listener
   useEffect(() => {
     if (!user?.uid) return;
-    const unsub = subscribeToUserPkInvites(
-      user.uid,
-      (invites) => setPkInvites(invites),
-      () => {}
-    );
-    return () => unsub();
+    return subscribeToUserPkInvites(user.uid, setPkInvites);
   }, [user?.uid]);
 
-  const seatSlots: RoomSeatSlot[] = useMemo(() => {
-    if (!remoteSeats) {
-      return localSeatsFallback.map((s) =>
-        s.isHost
-          ? {
-              ...s,
-              guest: {
-                id: 'host-main',
-                uid: roomHostUid,
-                name: activeRoom?.hostName || effectiveName,
-                userId: activeRoom?.hostPublicId || effectiveMeeiId,
-                idLevel: 'Host',
-                avatar: activeRoom?.hostAvatar || effectiveAvatar,
-              },
-            }
-          : s
-      );
+  /* =========================================================================
+     VIEWERS, FOLLOW & PERMANENT CHAT ENGINE
+     ========================================================================= */
+  const hostUidForScreen =
+    flowScreen === 'viewer' && watchingRoom ? watchingRoom.hostUid : activeUid;
+  const hostNameForScreen =
+    flowScreen === 'viewer' && watchingRoom ? watchingRoom.hostName : effectiveName;
+  const hostAvatarForScreen =
+    flowScreen === 'viewer' && watchingRoom
+      ? watchingRoom.hostAvatar || frontBackdropUrl
+      : effectiveAvatar || frontBackdropUrl;
+
+  const [localFollowed, setLocalFollowed] = useState(false);
+  const isHostFollowed =
+    followedUids.includes(hostUidForScreen) || localFollowed;
+
+  const handleToggleHostFollow = () => {
+    const next = !isHostFollowed;
+    setLocalFollowed(next);
+    if (onToggleFollow && hostUidForScreen && hostUidForScreen !== activeUid) {
+      onToggleFollow(hostUidForScreen, next);
     }
-    return remoteSeats.map((rs) => ({
-      index: rs.seatIndex,
-      isHost: rs.isHost,
-      locked: rs.locked,
-      micOn: rs.micOn,
-      guest: rs.occupantUid
-        ? {
-            id: `seat-${rs.seatIndex}-${rs.occupantUid}`,
-            uid: rs.occupantUid,
-            name: rs.occupantName || (rs.isHost ? effectiveName : 'Guest'),
-            userId: rs.occupantPublicId || getMeeiPublicId(rs.occupantUid),
-            idLevel: rs.isHost ? 'Host' : 'Seat',
-            avatar: rs.occupantAvatar || '',
-            muted: !rs.micOn || Boolean(moderatedUsers[rs.occupantUid]?.muted),
-          }
-        : null,
-    }));
-  }, [
-    remoteSeats,
-    localSeatsFallback,
-    roomHostUid,
-    activeRoom?.hostName,
-    activeRoom?.hostPublicId,
-    activeRoom?.hostAvatar,
-    effectiveName,
-    effectiveMeeiId,
-    effectiveAvatar,
-    moderatedUsers,
-  ]);
+    onShowToast(next ? `Following ${hostNameForScreen}` : `Unfollowed ${hostNameForScreen}`);
+  };
 
   const allViewers: StudioPersonProfile[] = useMemo(() => {
-    return livePresence.map((p) => {
-      const mod = moderatedUsers[p.uid] || {};
-      return {
-        id: p.uid,
-        uid: p.uid,
-        name: p.displayName,
-        userId: p.publicId,
-        idLevel: p.role === 'host' ? 'Host' : 'Live',
-        avatar: p.avatar || '',
-        muted: Boolean(mod.muted),
-        blocked: Boolean(mod.blocked),
-        admin: p.role === 'host' || Boolean(mod.admin),
-      };
-    });
-  }, [livePresence, moderatedUsers]);
+    return roomPresence.map((p) => ({
+      id: p.uid,
+      uid: p.uid,
+      name: p.displayName,
+      userId: p.publicId,
+      idLevel: p.role === 'host' ? 'HOST' : p.role === 'guest' ? 'GUEST' : 'LV.10',
+      avatar: p.avatar || '',
+    }));
+  }, [roomPresence]);
 
-  const viewersTotal = useMemo(() => {
-    if (livePresence.length > 0) return livePresence.length;
-    if (activeRoom?.viewerCount) return activeRoom.viewerCount;
-    return isLiveRunning ? 1 : 0;
-  }, [livePresence.length, activeRoom?.viewerCount, isLiveRunning]);
-
-  const liveSessionBeans = useMemo(
-    () => studioGiftEvents.reduce((sum, ev) => sum + Math.max(0, ev.beansEarned || 0), 0),
-    [studioGiftEvents]
+  const topSupporters = useMemo(
+    () => computeTopSupportersFromEvents(roomGiftEvents, 5),
+    [roomGiftEvents]
   );
 
-  // Sync viewer count & gift pool periodically while broadcasting
-  useEffect(() => {
-    if (!isLiveRunning || !activeRoom?.roomId || !isHostOwner) return;
-    const syncTimer = window.setInterval(() => {
-      updateLiveRoomSession(activeRoom.roomId, {
-        viewerCount: Math.max(1, livePresence.length),
-        giftPool: liveSessionBeans,
-      }).catch(() => {});
-    }, 25000);
-    return () => window.clearInterval(syncTimer);
-  }, [isLiveRunning, activeRoom?.roomId, isHostOwner, livePresence.length, liveSessionBeans]);
+  const top3Circles = useMemo(() => {
+    if (topSupporters.length > 0) {
+      return topSupporters.slice(0, 3).map((s) => {
+        const matched = allViewers.find((v) => v.uid === s.uid);
+        return {
+          uid: s.uid,
+          name: s.name,
+          avatar: matched?.avatar || '',
+        };
+      });
+    }
+    return allViewers.slice(0, 3).map((v) => ({
+      uid: v.uid,
+      name: v.name,
+      avatar: v.avatar,
+    }));
+  }, [topSupporters, allViewers]);
 
-  const combinedGiftEvents: RoomGiftEventRecord[] = useMemo(
-    () => studioGiftEvents.map(toRoomGiftOverlayEvent),
-    [studioGiftEvents]
+  const viewersTotalCount = Math.max(
+    activeRoom?.viewerCount || 0,
+    allViewers.length,
+    flowScreen === 'creator' || flowScreen === 'viewer' ? 1 : 0
   );
 
-  const effectiveDiamonds = userWallet
-    ? userWallet.diamondBalance
-    : ensuredWallet
-    ? ensuredWallet.diamondBalance
-    : user
-    ? STARTER_DIAMOND_ALLOCATION
-    : 0;
-  const activeStreamTicker = streamPopupMarquee || saMarquee;
-
-  const pendingIncomingPk = useMemo(
-    () =>
-      pkInvites.find((inv) => {
-        if (!user?.uid) return false;
-        if (inv.toUid !== user.uid || inv.status !== 'pending') return false;
-        if (
-          userPrivacy?.doNotAcceptStrangerPkInvites &&
-          !followedUids.includes(inv.fromUid)
-        ) {
-          return false;
-        }
-        return true;
-      }) || null,
-    [pkInvites, user?.uid, userPrivacy?.doNotAcceptStrangerPkInvites, followedUids]
-  );
-
-  // Strict real live hosts only
-  const pkCandidates = useMemo(() => {
-    const liveOnes = publicLiveRooms
-      .filter((r) => r.status === 'live' && !r.isPrivate && r.hostUid !== user?.uid)
-      .map((r) => ({
-        uid: r.hostUid,
-        name: r.hostName,
-        publicId: r.hostPublicId || getMeeiPublicId(r.hostUid),
-        avatar: r.hostAvatar || '',
-        isLiveNow: true,
-        isRealRoom: true,
-        roomId: r.roomId,
-        roomTitle: r.title,
-      }));
-    const seen = new Set<string>();
-    return liveOnes.filter((c) => {
-      if (seen.has(c.uid)) return false;
-      seen.add(c.uid);
-      return true;
-    });
-  }, [publicLiveRooms, user?.uid]);
-
-  const normalizePkDuration = (mins?: number): PkDurationOption => {
-    if (mins === 3 || mins === 5 || mins === 10 || mins === 15) return mins;
-    return 5;
-  };
-
-  const startPkBattleWithHost = (
-    host: {
-      uid: string;
-      name: string;
-      publicId: string;
-      avatar: string;
+  // Permanent Scrollable Chat State
+  const [localMessages, setLocalMessages] = useState<ChatFeedItem[]>([
+    {
+      id: 'init_1',
+      sender: 'MEEi Studio',
+      text: 'Welcome! HD live studio, permanent chat, Gift Box & PK ready ✨',
+      highlight: false,
     },
-    targetMode: '1v1' | 'multi',
-    durationMin: PkDurationOption,
-    targetSlotId?: string
-  ) => {
-    const isAlreadyInMulti = targetMode === 'multi' && currentMode === 'Multi PK';
-    setPkResultBanner(null);
-    if (!isAlreadyInMulti) {
-      setPkStartedAtMs(Date.now());
-    }
-    setPkParticipants((prev) => {
-      if (targetMode === '1v1') {
-        return prev.map((p) => {
-          if (p.id === 'pk-l1') {
-            return { ...p, uid: roomHostUid, name: activeRoom?.hostName || effectiveName, score: 0, joined: true };
-          }
-          if (p.id === 'pk-r1') {
-            return {
-              ...p,
-              uid: host.uid,
-              name: host.name,
-              userId: host.publicId,
-              photo: host.avatar,
-              avatar: host.avatar,
-              score: 0,
-              joined: true,
-              muted: false,
-            };
-          }
-          return { ...p, score: 0 };
-        });
-      }
+  ]);
 
-      const slotId =
-        targetSlotId ||
-        prev.find((p) => p.id !== 'pk-l1' && !p.joined)?.id ||
-        'pk-r1';
+  const combinedMessages: ChatFeedItem[] = useMemo(() => {
+    if (roomMessages.length === 0) return localMessages;
+    return [
+      ...localMessages.slice(0, 1),
+      ...roomMessages.map((m) => ({
+        id: m.id,
+        sender: m.senderName,
+        text: m.text,
+        highlight: m.msgType === 'gift' || m.msgType === 'system',
+      })),
+    ];
+  }, [localMessages, roomMessages]);
 
-      return prev.map((p) => {
-        if (p.id === 'pk-l1') {
-          return { ...p, uid: roomHostUid, name: activeRoom?.hostName || effectiveName, score: isAlreadyInMulti ? p.score : 0, joined: true };
-        }
-        if (p.id === slotId) {
-          return {
-            ...p,
-            uid: host.uid,
-            name: host.name,
-            userId: host.publicId,
-            photo: host.avatar,
-            avatar: host.avatar,
-            score: 0,
-            joined: true,
-            muted: false,
-          };
-        }
-        return isAlreadyInMulti ? p : { ...p, joined: false, score: 0 };
-      });
-    });
+  const [creatorCommentInput, setCreatorCommentInput] = useState('');
+  const [viewerCommentInput, setViewerCommentInput] = useState('');
+  const [creatorEmojiOpen, setCreatorEmojiOpen] = useState(false);
+  const [viewerEmojiOpen, setViewerEmojiOpen] = useState(false);
+  const [creatorShowJumpBtn, setCreatorShowJumpBtn] = useState(false);
+  const [viewerShowJumpBtn, setViewerShowJumpBtn] = useState(false);
+  const creatorChatRef = useRef<HTMLDivElement | null>(null);
+  const viewerChatRef = useRef<HTMLDivElement | null>(null);
+  const creatorPinnedRef = useRef(true);
+  const viewerPinnedRef = useRef(true);
 
-    const nextModeLabel: StudioModeLabel = targetMode === '1v1' ? '1V1 PK' : 'Multi PK';
-    setCurrentMode(nextModeLabel);
-    setPkMinutes(durationMin);
-    if (!isAlreadyInMulti) {
-      setPkSecondsLeft(durationMin * 60);
-    }
-    setPkRunning(true);
-    setTargetMultiSlotId(undefined);
-    setPkConnectOpen(false);
-
-    if (activeRoom?.roomId && isHostOwner && user) {
-      updateLiveRoomSession(activeRoom.roomId, {
-        mode: targetMode === 'multi' ? 'multi_pk' : 'pk_1v1',
-      }).catch(() => {});
-    }
-  };
-
-  const handleCancelOutgoingPk = async (silent = false) => {
-    const pending = outgoingWaitingPk;
-    setOutgoingWaitingPk(null);
-    if (pending?.inviteId) {
-      try {
-        await respondPkInvite({ inviteId: pending.inviteId, status: 'declined' });
-      } catch {
-        // ignore cleanup error
-      }
-    }
-    if (!silent && pending) {
-      onShowToast(`PK request to ${pending.hostName} cancelled`);
-    }
-  };
-
-  const handleSendPkRequest = async (
-    candidate: {
-      uid: string;
-      name: string;
-      publicId: string;
-      avatar: string;
-      isRealRoom?: boolean;
-    },
-    targetMode: '1v1' | 'multi',
-    slotOverride?: string
-  ) => {
-    if (!isLiveRunning || !activeRoom?.roomId) {
-      onShowToast('Start a live room first before sending PK requests');
-      return;
-    }
-    if (!user) {
-      onShowToast('Sign in required to challenge live hosts');
-      return;
-    }
-    if (outgoingWaitingPk) {
-      onShowToast(`Waiting for ${outgoingWaitingPk.hostName} to accept — cancel first`);
-      return;
-    }
-    if (candidate.uid === user.uid) {
-      onShowToast('Cannot send PK request to yourself');
-      return;
-    }
-
-    const effectiveSlotId = slotOverride ?? targetMultiSlotId;
-    setSendingPkInvite(true);
-
-    try {
-      const sent = await sendPkInvite({
-        fromUid: user.uid,
-        fromName: effectiveName,
-        fromAvatar: effectiveAvatar,
-        toUid: candidate.uid,
-        toName: candidate.name,
-        toPublicId: candidate.publicId,
-        pkMode: (targetMode === 'multi' ? 'multi_pk' : pk1v1Variant) as PkInviteMode,
-        durationMin: pkMinutes,
-        expirySec: Math.max(60, pkMinutes * 60),
-        countryCode: OWN_COUNTRY_CODE,
-        punishmentRule:
-          targetMode === '1v1' && pk1v1Variant === 'punishment_pk'
-            ? 'Winner selects fun on-stream challenge'
-            : undefined,
-      });
-      handledPkInviteStatusRef.current[sent.inviteId] = 'pending';
-
-      const now = Date.now();
-      const waitingState: OutgoingWaitingPk = {
-        inviteId: sent.inviteId,
-        hostUid: candidate.uid,
-        hostName: candidate.name,
-        hostPublicId: candidate.publicId,
-        hostAvatar: candidate.avatar,
-        pkMode: targetMode,
-        durationMin: pkMinutes,
-        targetSlotId: effectiveSlotId,
-        isRealRoom: Boolean(candidate.isRealRoom),
-        createdAtMs: now,
-        expiresAtMs: now + 35000,
-      };
-      setOutgoingWaitingPk(waitingState);
-      setWaitingTickNow(now);
-      setPkConnectOpen(false);
-      onShowToast(
-        `PK invite sent to ${candidate.name} (${pkMinutes}m) • Waiting for host accept...`
-      );
-    } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Unable to send PK invite');
-    } finally {
-      setSendingPkInvite(false);
-    }
-  };
-
-  const handleSendCustomPkInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const rawTarget = pkTargetInput.trim();
-    if (!rawTarget) {
-      onShowToast('Enter live Creator MEEi ID or Firebase UID');
-      return;
-    }
-    const matchedLive = pkCandidates.find(
-      (c) => c.uid === rawTarget || c.publicId.toLowerCase() === rawTarget.toLowerCase()
-    );
-    if (!matchedLive && /^MEEI-/i.test(rawTarget)) {
-      onShowToast('Select an active live host below or enter their exact Firebase UID');
-      return;
-    }
-    const cleanName = pkTargetNameInput.trim() || matchedLive?.name || `Creator ${rawTarget.slice(-6)}`;
-    await handleSendPkRequest(
-      {
-        uid: matchedLive?.uid || rawTarget,
-        name: cleanName,
-        publicId: matchedLive?.publicId || getMeeiPublicId(rawTarget),
-        avatar: matchedLive?.avatar || '',
-        isRealRoom: Boolean(matchedLive),
-      },
-      pkConnectTab
-    );
-    setPkTargetInput('');
-    setPkTargetNameInput('');
-  };
-
-  const handleAcceptPkInvite = async (inv: PkInviteRecord) => {
-    const dur = normalizePkDuration(inv.durationMin);
-    const isMulti = inv.pkMode === 'multi_pk';
-    handledPkInviteStatusRef.current[inv.inviteId] = 'accepted';
-    try {
-      await respondPkInvite({
-        inviteId: inv.inviteId,
-        status: 'accepted',
-        durationMin: dur,
-      });
-    } catch {
-      onShowToast('Unable to accept PK invite');
-      return;
-    }
-    setActivePkInviteId(inv.inviteId);
-    setOutgoingWaitingPk(null);
-    startPkBattleWithHost(
-      {
-        uid: inv.fromUid,
-        name: inv.fromName,
-        publicId: inv.fromPublicId || getMeeiPublicId(inv.fromUid),
-        avatar: inv.fromAvatar || '',
-      },
-      isMulti ? 'multi' : '1v1',
-      dur
-    );
-    onShowToast(`Accepted ${isMulti ? 'Multi PK' : '1V1 PK'} with ${inv.fromName}!`);
-  };
-
-  const handleDeclinePkInvite = async (inv: PkInviteRecord) => {
-    handledPkInviteStatusRef.current[inv.inviteId] = 'declined';
-    try {
-      await respondPkInvite({ inviteId: inv.inviteId, status: 'declined' });
-      onShowToast(`Declined PK from ${inv.fromName}`);
-    } catch {
-      onShowToast('Unable to decline invite');
-    }
-  };
-
-  const handleEndPkBattle = async () => {
-    setOutgoingWaitingPk(null);
-    if (activePkInviteId) {
-      handledPkInviteStatusRef.current[activePkInviteId] = 'ended';
-      try {
-        await respondPkInvite({ inviteId: activePkInviteId, status: 'ended' });
-      } catch {
-        // ignore network error
-      }
-      setActivePkInviteId(null);
-    }
-    setPkRunning(false);
-    setPkResultBanner(null);
-    setCurrentMode('Live');
-    if (activeRoom?.roomId && isHostOwner && user) {
-      updateLiveRoomSession(activeRoom.roomId, { mode: 'live' }).catch(() => {});
-    }
-    onShowToast('PK ended • Back to Solo Live');
-  };
-
-  // Sync outgoing PK invite acceptance, decline, and remote end
-  useEffect(() => {
-    if (!user?.uid) return;
-    for (const inv of pkInvites) {
-      const prevSeen = handledPkInviteStatusRef.current[inv.inviteId];
-      if (prevSeen === inv.status) continue;
-      handledPkInviteStatusRef.current[inv.inviteId] = inv.status;
-
-      if (inv.fromUid === user.uid && inv.status === 'accepted') {
-        const isMulti = inv.pkMode === 'multi_pk';
-        const dur = normalizePkDuration(inv.durationMin);
-        const matchingSlot =
-          outgoingWaitingPk?.inviteId === inv.inviteId
-            ? outgoingWaitingPk.targetSlotId
-            : undefined;
-        setOutgoingWaitingPk(null);
-        setActivePkInviteId(inv.inviteId);
-        startPkBattleWithHost(
-          {
-            uid: inv.toUid,
-            name: inv.toName,
-            publicId: inv.toPublicId || getMeeiPublicId(inv.toUid),
-            avatar: '',
-          },
-          isMulti ? 'multi' : '1v1',
-          dur,
-          matchingSlot
-        );
-        onShowToast(`${inv.toName} accepted your PK request! Battle started!`);
-      } else if (inv.fromUid === user.uid && inv.status === 'declined') {
-        if (outgoingWaitingPk?.inviteId === inv.inviteId) {
-          setOutgoingWaitingPk(null);
-        }
-        onShowToast(`${inv.toName} declined your PK request`);
-      } else if (inv.inviteId === activePkInviteId && inv.status === 'ended') {
-        setActivePkInviteId(null);
-        setPkRunning(false);
-        setCurrentMode('Live');
-        if (activeRoom?.roomId && isHostOwner && user) {
-          updateLiveRoomSession(activeRoom.roomId, { mode: 'live' }).catch(() => {});
-        }
-        onShowToast('Opponent ended PK • Back to Solo Live');
-      }
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pkInvites, user?.uid, activePkInviteId]);
-
-  // Waiting-for-accept countdown & 35s timeout
-  useEffect(() => {
-    if (!outgoingWaitingPk) return;
-    const interval = window.setInterval(() => {
-      const now = Date.now();
-      setWaitingTickNow(now);
-      if (now >= outgoingWaitingPk.expiresAtMs) {
-        handleCancelOutgoingPk(true);
-        onShowToast(`No response from ${outgoingWaitingPk.hostName} • Request expired`);
-      }
-    }, 500);
-    return () => window.clearInterval(interval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [outgoingWaitingPk]);
-
-  const visibleLeftHosts = useMemo(
-    () =>
-      pkParticipants
-        .filter((p) => p.side === 'left')
-        .slice(0, currentMode === '1V1 PK' ? 1 : pkHostCount === 4 ? 2 : 3),
-    [pkParticipants, pkHostCount, currentMode]
-  );
-  const visibleRightHosts = useMemo(
-    () =>
-      pkParticipants
-        .filter((p) => p.side === 'right')
-        .slice(0, currentMode === '1V1 PK' ? 1 : pkHostCount === 4 ? 2 : 3),
-    [pkParticipants, pkHostCount, currentMode]
-  );
-
-  const mergedPkEventsForScore = useMemo(() => {
-    const byId = new Map<string, CreatorStudioRoomGiftEventRecord>();
-    studioGiftEvents.forEach((e) => byId.set(e.eventId, e));
-    pkGiftEvents.forEach((e) => byId.set(e.eventId, e));
-    return Array.from(byId.values());
-  }, [studioGiftEvents, pkGiftEvents]);
-
-  const { leftScore, rightScore } = useMemo(
-    () =>
-      computePkScoresFromGiftEvents({
-        events: mergedPkEventsForScore,
-        pkInviteId: activePkInviteId,
-        pkStartedAtMs,
-        leftHostUids: visibleLeftHosts.map((h) => h.uid).filter(Boolean),
-        rightHostUids: visibleRightHosts.map((h) => h.uid).filter(Boolean),
-      }),
-    [mergedPkEventsForScore, activePkInviteId, pkStartedAtMs, visibleLeftHosts, visibleRightHosts]
-  );
-
-  const leftSplitPct = useMemo(() => {
-    const total = leftScore + rightScore;
-    if (total <= 0) return 50;
-    return Math.min(88, Math.max(12, Math.round((leftScore / total) * 100)));
-  }, [leftScore, rightScore]);
-
-  // Camera & Canvas Helpers
-  const configureVideoElement = (
-    el: HTMLVideoElement | null,
-    stream: MediaStream | null
-  ) => {
-    if (!el) return;
-    el.autoplay = true;
-    el.muted = true;
-    el.defaultMuted = true;
-    el.playsInline = true;
-    el.setAttribute('autoplay', '');
-    el.setAttribute('muted', '');
-    el.setAttribute('playsinline', 'true');
-    el.setAttribute('webkit-playsinline', 'true');
-    if (el.srcObject !== stream) {
-      el.srcObject = stream;
-    }
-    if (stream) {
-      const playSafe = () => {
-        el.play().catch(() => {});
-      };
-      playSafe();
-      if (el.readyState < 2) {
-        el.addEventListener('loadedmetadata', playSafe, { once: true });
-        el.addEventListener('canplay', playSafe, { once: true });
-      }
-    }
-  };
-
-  const attachStreamToAllVideos = (stream: MediaStream | null) => {
-    configureVideoElement(preVideoRef.current, stream);
-    configureVideoElement(soloVideoRef.current, stream);
-    configureVideoElement(pkHostVideoRef.current, stream);
-  };
-
-  const stopHardwareCamera = (resetState = true) => {
-    if (micMonitorStopRef.current) {
-      try {
-        micMonitorStopRef.current();
-      } catch {
-        // ignore audio monitor cleanup failure
-      }
-      micMonitorStopRef.current = null;
-    }
-    setMicLevel(0);
-    setHasMicTrack(false);
-
-    if (mediaStreamRef.current) {
-      try {
-        mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-      } catch {
-        // ignore track stop failure
-      }
-      mediaStreamRef.current = null;
-    }
-    activeDeviceIdRef.current = null;
-    if (resetState) {
-      setUsingHardwareCamera(false);
-    }
-    attachStreamToAllVideos(null);
-  };
-
-  const pickCandidateDeviceId = (
-    cams: MediaDeviceInfo[],
-    targetFacing: 'user' | 'environment',
-    excludeDeviceId: string | null
-  ): string | undefined => {
-    if (cams.length < 2) return undefined;
-    const rearRegex = /back|rear|environment|world|trás|trasera|external/i;
-    const frontRegex = /front|user|selfie|facetime|integrated/i;
-    const byLabel = cams.find((c) =>
-      targetFacing === 'environment'
-        ? rearRegex.test(c.label) && c.deviceId !== excludeDeviceId
-        : frontRegex.test(c.label) && c.deviceId !== excludeDeviceId
-    );
-    if (byLabel?.deviceId) return byLabel.deviceId;
-    const anyLabel = cams.find((c) =>
-      targetFacing === 'environment' ? rearRegex.test(c.label) : frontRegex.test(c.label)
-    );
-    if (anyLabel?.deviceId) return anyLabel.deviceId;
-    const curIdx = cams.findIndex((c) => c.deviceId === excludeDeviceId);
-    const nextCam = cams[(curIdx + 1) % cams.length];
-    if (nextCam?.deviceId && nextCam.deviceId !== excludeDeviceId) {
-      return nextCam.deviceId;
-    }
-    return undefined;
-  };
-
-  const startOrRetryHardwareCamera = async (
-    userInitiated = false,
-    overrideFacing?: 'user' | 'environment',
-    explicitDeviceId?: string,
-    overrideHd?: '1080p' | '720p',
-    isSwitchRequest = false
-  ) => {
-    if (watchingRoom || currentMode === 'Audio Room' || !canAccessLive18Plus) {
-      return;
-    }
-    const reqId = ++cameraReqSeqRef.current;
-    const targetFacing = overrideFacing ?? facingModePref;
-    const targetHd = overrideHd ?? hdProfile;
-    const previousDeviceId = activeDeviceIdRef.current;
-
-    setCameraStarting(true);
-    setCameraPermissionDenied(false);
-    setCameraStatusMsg(
-      `Starting ${targetFacing === 'user' ? 'Front' : 'Back'} camera...`
-    );
-
-    const wIdeal = targetHd === '1080p' ? 1920 : 1280;
-    const hIdeal = targetHd === '1080p' ? 1080 : 720;
-
-    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      if (!isMountedRef.current || reqId !== cameraReqSeqRef.current) return;
-      setCameraStarting(false);
-      setUsingHardwareCamera(false);
-      setCameraStatusMsg('Camera API unavailable • Tap Start Cam or check HTTPS');
-      if (userInitiated) onShowToast('Camera unavailable • Studio Canvas active');
-      return;
-    }
-
-    stopHardwareCamera(false);
-
-    let knownCams = videoDevicesRef.current;
-    if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
-      try {
-        const allDevs = await navigator.mediaDevices.enumerateDevices();
-        knownCams = allDevs.filter((d) => d.kind === 'videoinput');
-        videoDevicesRef.current = knownCams;
-        if (isMountedRef.current) {
-          setDetectedLensCount(knownCams.length);
-        }
-      } catch {
-        // ignore enumerate failure
-      }
-    }
-
-    const candidateDeviceId =
-      explicitDeviceId ||
-      pickCandidateDeviceId(knownCams, targetFacing, previousDeviceId);
-
-    const audioConstraint: MediaTrackConstraints | boolean = {
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
-    };
-
-    // High-quality 1080p/30fps constraints with ideal-first ordering so desktop webcams & mobile WebViews start reliably
-    const configs: MediaStreamConstraints[] = [];
-    if (explicitDeviceId) {
-      configs.push(
-        {
-          video: {
-            deviceId: { exact: explicitDeviceId },
-            width: { ideal: wIdeal },
-            height: { ideal: hIdeal },
-            frameRate: { ideal: 30, max: 60 },
-          },
-          audio: audioConstraint,
-        },
-        {
-          video: {
-            deviceId: { exact: explicitDeviceId },
-            width: { ideal: wIdeal },
-            height: { ideal: hIdeal },
-          },
-          audio: false,
-        },
-        {
-          video: { deviceId: { exact: explicitDeviceId } },
-          audio: false,
-        }
-      );
-    } else if (isSwitchRequest && candidateDeviceId) {
-      configs.push(
-        {
-          video: {
-            deviceId: { exact: candidateDeviceId },
-            width: { ideal: wIdeal },
-            height: { ideal: hIdeal },
-            frameRate: { ideal: 30, max: 60 },
-          },
-          audio: audioConstraint,
-        },
-        {
-          video: {
-            deviceId: { exact: candidateDeviceId },
-            width: { ideal: wIdeal },
-            height: { ideal: hIdeal },
-          },
-          audio: false,
-        }
-      );
-    }
-
-    configs.push(
-      {
-        video: {
-          facingMode: { ideal: targetFacing },
-          width: { ideal: wIdeal },
-          height: { ideal: hIdeal },
-          frameRate: { ideal: 30, max: 60 },
-        },
-        audio: audioConstraint,
-      },
-      {
-        video: {
-          facingMode: { ideal: targetFacing },
-          width: { ideal: wIdeal },
-          height: { ideal: hIdeal },
-          frameRate: { ideal: 30 },
-        },
-        audio: false,
-      },
-      {
-        video: {
-          facingMode: { ideal: targetFacing },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: audioConstraint,
-      },
-      {
-        video: {
-          facingMode: { ideal: targetFacing },
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-        },
-        audio: false,
-      },
-      {
-        video: { facingMode: targetFacing },
-        audio: false,
-      },
-      {
-        video: { width: { ideal: wIdeal }, height: { ideal: hIdeal } },
-        audio: audioConstraint,
-      },
-      {
-        video: { width: { ideal: wIdeal }, height: { ideal: hIdeal } },
-        audio: false,
-      },
-      {
-        video: true,
-        audio: false,
-      }
-    );
-
-    let lastErrName = '';
-    for (const cfg of configs) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia(cfg);
-        if (!isMountedRef.current || reqId !== cameraReqSeqRef.current) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        mediaStreamRef.current = stream;
-        const vTrack = stream.getVideoTracks()[0];
-        const audioTracks = stream.getAudioTracks();
-        audioTracks.forEach((a) => {
-          a.enabled = micActive;
-        });
-        setHasMicTrack(audioTracks.length > 0);
-        if (audioTracks.length > 0) {
-          micMonitorStopRef.current = startMicLevelMonitor(stream, (lvl) => {
-            if (isMountedRef.current) setMicLevel(lvl);
-          });
-        } else {
-          setMicLevel(0);
-        }
-
-        if (vTrack) {
-          vTrack.enabled = hostCameraOn;
-          vTrack.onended = () => {
-            if (!isMountedRef.current || mediaStreamRef.current !== stream) return;
-            setUsingHardwareCamera(false);
-            setCameraStatusMsg('Camera disconnected • Tap Start Cam to reconnect');
-          };
-
-          // Boost to highest quality supported by hardware camera (1080p/30fps + continuous focus/exposure)
-          if (typeof vTrack.applyConstraints === 'function') {
-            const caps = (
-              typeof vTrack.getCapabilities === 'function' ? vTrack.getCapabilities() : {}
-            ) as Record<string, unknown>;
-            const advancedOpts: Record<string, unknown> = {};
-            if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
-              advancedOpts.focusMode = 'continuous';
-            }
-            if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
-              advancedOpts.exposureMode = 'continuous';
-            }
-            if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
-              advancedOpts.whiteBalanceMode = 'continuous';
-            }
-            vTrack
-              .applyConstraints({
-                width: { ideal: wIdeal },
-                height: { ideal: hIdeal },
-                frameRate: { ideal: 30 },
-                ...(Object.keys(advancedOpts).length > 0
-                  ? { advanced: [advancedOpts as MediaTrackConstraintSet] }
-                  : {}),
-              })
-              .catch(() => {});
-          }
-        }
-
-        const settings = vTrack?.getSettings?.();
-        activeDeviceIdRef.current = settings?.deviceId || candidateDeviceId || null;
-
-        let camsAfter = videoDevicesRef.current;
-        if (typeof navigator.mediaDevices.enumerateDevices === 'function') {
-          try {
-            const devs = await navigator.mediaDevices.enumerateDevices();
-            camsAfter = devs.filter((d) => d.kind === 'videoinput');
-            videoDevicesRef.current = camsAfter;
-            setDetectedLensCount(camsAfter.length);
-          } catch {
-            // ignore enumerate error
-          }
-        }
-
-        let resolvedFacing: 'user' | 'environment' = targetFacing;
-        if (settings?.facingMode === 'user' || settings?.facingMode === 'environment') {
-          resolvedFacing = settings.facingMode;
-        } else if (vTrack?.label) {
-          if (/back|rear|environment|world|trás|trasera/i.test(vTrack.label)) {
-            resolvedFacing = 'environment';
-          } else if (/front|user|selfie|facetime/i.test(vTrack.label)) {
-            resolvedFacing = 'user';
-          }
-        }
-
-        setFacingModePref(resolvedFacing);
-        setCameraPermissionDenied(false);
-        setUsingHardwareCamera(true);
-        setCameraStarting(false);
-        attachStreamToAllVideos(stream);
-        window.requestAnimationFrame(() => {
-          if (isMountedRef.current && mediaStreamRef.current === stream) {
-            attachStreamToAllVideos(stream);
-          }
-        });
-        window.setTimeout(() => {
-          if (isMountedRef.current && mediaStreamRef.current === stream) {
-            attachStreamToAllVideos(stream);
-          }
-        }, 180);
-
-        const actualRes =
-          settings?.width && settings?.height
-            ? `${settings.width}×${settings.height}`
-            : targetHd.toUpperCase();
-        const lensLabel = resolvedFacing === 'user' ? 'Front' : 'Back';
-        const camCountTag = camsAfter.length >= 2 ? ` · ${camsAfter.length} Lenses` : '';
-        const micTag = audioTracks.length > 0 ? ' · Mic Live' : ' · No Mic';
-        setCameraStatusMsg(
-          `${lensLabel} Camera Live (${actualRes}${camCountTag}${micTag})`
-        );
-
-        if (userInitiated) {
-          if (
-            isSwitchRequest &&
-            camsAfter.length <= 1 &&
-            previousDeviceId &&
-            activeDeviceIdRef.current === previousDeviceId &&
-            resolvedFacing !== targetFacing
-          ) {
-            onShowToast('Only 1 camera found on this device');
-          } else {
-            onShowToast(`${lensLabel} HD Camera Active (${actualRes})`);
-          }
-        }
-        return;
-      } catch (err) {
-        lastErrName = (err as { name?: string })?.name || '';
-        if (lastErrName === 'NotAllowedError' || lastErrName === 'PermissionDeniedError') {
-          break;
-        }
-      }
-    }
-
-    if (!isMountedRef.current || reqId !== cameraReqSeqRef.current) return;
-    setCameraStarting(false);
-    setUsingHardwareCamera(false);
-    const denied = lastErrName === 'NotAllowedError' || lastErrName === 'PermissionDeniedError';
-    setCameraPermissionDenied(denied);
-    setCameraStatusMsg(
-      denied
-        ? 'Camera permission needed • Tap Enable HD Camera'
-        : 'Camera not ready • Tap Enable HD Camera to retry'
-    );
-    if (userInitiated) {
-      onShowToast(
-        denied
-          ? 'Please allow Camera permission in App / Browser settings'
-          : 'No hardware camera detected • Studio Canvas active'
-      );
-    }
-  };
-
-  const handleSelectCameraFacing = async (targetFacing: 'user' | 'environment') => {
-    setFacingModePref(targetFacing);
-    const cams = videoDevicesRef.current;
-    const explicitId = pickCandidateDeviceId(cams, targetFacing, activeDeviceIdRef.current);
-    await startOrRetryHardwareCamera(true, targetFacing, explicitId, undefined, true);
-  };
-
-  const handleFlipCamera = async () => {
-    const nextFacing: 'user' | 'environment' =
-      facingModePref === 'user' ? 'environment' : 'user';
-    await handleSelectCameraFacing(nextFacing);
-  };
-
-  const handleToggleHostCamera = () => {
-    const nextCam = !hostCameraOn;
-    setHostCameraOn(nextCam);
-    mediaStreamRef.current?.getVideoTracks?.().forEach((t) => {
-      t.enabled = nextCam;
-    });
-    if (activeRoom?.roomId && isHostOwner && user) {
-      updateLiveRoomSession(activeRoom.roomId, { cameraOn: nextCam }).catch(() => {});
-    }
-    onShowToast(nextCam ? 'Camera Resumed' : 'Camera Paused (Audio continues)');
-  };
-
-  // Sync live audio track mute state
-  useEffect(() => {
-    mediaStreamRef.current?.getAudioTracks?.().forEach((t) => {
-      t.enabled = micActive;
-    });
-    if (isLiveRunning && activeRoom?.roomId && isHostOwner && user) {
-      updateLiveRoomSession(activeRoom.roomId, { micOn: micActive }).catch(() => {});
-    }
-  }, [micActive, isLiveRunning, activeRoom?.roomId, isHostOwner, user]);
-
-  // Lifecycle mount flag + cleanup
-  useEffect(() => {
-    isMountedRef.current = true;
-    return () => {
-      isMountedRef.current = false;
-      cameraReqSeqRef.current += 1;
-      if (comboClearTimerRef.current !== null) {
-        window.clearTimeout(comboClearTimerRef.current);
-      }
-      stopHardwareCamera();
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+  const pushChatEntry = useCallback((sender: string, text: string, highlight = false) => {
+    setLocalMessages((prev) => [
+      ...prev,
+      { id: `loc_${Date.now()}_${Math.random()}`, sender, text, highlight },
+    ]);
   }, []);
 
-  // Auto-start camera before Go Live
   useEffect(() => {
-    if (!canAccessLive18Plus || watchingRoom) {
-      if (watchingRoom && mediaStreamRef.current) {
-        stopHardwareCamera(true);
-      }
-      return;
-    }
-    if (currentMode === 'Audio Room') {
-      if (mediaStreamRef.current) {
-        stopHardwareCamera(true);
-      }
-      setCameraStatusMsg('Audio Room mode • Voice seats active');
-      return;
-    }
-    const existingTrack = mediaStreamRef.current?.getVideoTracks?.()[0];
-    if (!existingTrack || existingTrack.readyState === 'ended') {
-      startOrRetryHardwareCamera(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAccessLive18Plus, watchingRoom, currentMode]);
-
-  // Auto-start camera when permission becomes granted or window regains focus
-  useEffect(() => {
-    if (watchingRoom || !canAccessLive18Plus) return;
-    let permStatus: PermissionStatus | null = null;
-
-    const retryIfNeeded = () => {
-      if (!isMountedRef.current || watchingRoom || !canAccessLive18Plus || currentMode === 'Audio Room') {
-        return;
-      }
-      const track = mediaStreamRef.current?.getVideoTracks?.()[0];
-      if (!track || track.readyState === 'ended') {
-        startOrRetryHardwareCamera(false);
+    if (flowScreen === 'creator' && creatorChatRef.current) {
+      if (creatorPinnedRef.current) {
+        creatorChatRef.current.scrollTop = creatorChatRef.current.scrollHeight;
+        setCreatorShowJumpBtn(false);
       } else {
-        attachStreamToAllVideos(mediaStreamRef.current);
+        setCreatorShowJumpBtn(true);
       }
-    };
-
-    if (navigator.permissions && typeof navigator.permissions.query === 'function') {
-      navigator.permissions
-        .query({ name: 'camera' as PermissionName })
-        .then((status) => {
-          if (!isMountedRef.current) return;
-          permStatus = status;
-          status.onchange = () => {
-            if (status.state === 'granted') {
-              retryIfNeeded();
-            }
-          };
-        })
-        .catch(() => {});
     }
-
-    const onFocusOrVisible = () => {
-      if (document.visibilityState === 'visible') {
-        retryIfNeeded();
-      }
-    };
-    window.addEventListener('focus', onFocusOrVisible);
-    document.addEventListener('visibilitychange', onFocusOrVisible);
-
-    return () => {
-      if (permStatus) permStatus.onchange = null;
-      window.removeEventListener('focus', onFocusOrVisible);
-      document.removeEventListener('visibilitychange', onFocusOrVisible);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAccessLive18Plus, watchingRoom, currentMode]);
-
-  // Re-attach video stream when switching screens or camera states
-  useEffect(() => {
-    if (usingHardwareCamera && mediaStreamRef.current) {
-      attachStreamToAllVideos(mediaStreamRef.current);
-      const t = window.setTimeout(() => {
-        if (isMountedRef.current && mediaStreamRef.current) {
-          attachStreamToAllVideos(mediaStreamRef.current);
-        }
-      }, 120);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canAccessLive18Plus, isLiveRunning, currentMode, usingHardwareCamera, facingModePref, hostCameraOn]);
-
-  // Continuous 0deg center-locked Canvas renderer (Pure White / Ice Blue Studio backdrop when hardware cam isn't connected)
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const activeCanvas = isLiveRunning ? soloCanvasRef.current : preCanvasRef.current;
-      if (!activeCanvas) return;
-
-      const outW = hdProfile === '1080p' ? 720 : 540;
-      const outH = hdProfile === '1080p' ? 1280 : 960;
-      if (activeCanvas.width !== outW) activeCanvas.width = outW;
-      if (activeCanvas.height !== outH) activeCanvas.height = outH;
-
-      const ctx = activeCanvas.getContext('2d');
-      if (!ctx) return;
-
-      const sourceVideo = isLiveRunning ? soloVideoRef.current : preVideoRef.current;
-      ctx.save();
-      ctx.clearRect(0, 0, outW, outH);
-
-      if (
-        usingHardwareCamera &&
-        sourceVideo &&
-        sourceVideo.readyState >= 2 &&
-        sourceVideo.videoWidth > 0
-      ) {
-        const vw = sourceVideo.videoWidth;
-        const vh = sourceVideo.videoHeight;
-        const targetRatio = outW / outH;
-        const srcRatio = vw / vh;
-        let sx = 0;
-        let sy = 0;
-        let sw = vw;
-        let sh = vh;
-        if (srcRatio > targetRatio) {
-          sw = vh * targetRatio;
-          sx = (vw - sw) * 0.5;
-        } else {
-          sh = vw / targetRatio;
-          sy = (vh - sh) * 0.5;
-        }
-        const inset = stabilizerLocked ? 0.03 : 0;
-        ctx.drawImage(
-          sourceVideo,
-          sx + sw * inset,
-          sy + sh * inset,
-          sw * (1 - inset * 2),
-          sh * (1 - inset * 2),
-          0,
-          0,
-          outW,
-          outH
-        );
+    if (flowScreen === 'viewer' && viewerChatRef.current) {
+      if (viewerPinnedRef.current) {
+        viewerChatRef.current.scrollTop = viewerChatRef.current.scrollHeight;
+        setViewerShowJumpBtn(false);
       } else {
-        const bgGrad = ctx.createLinearGradient(0, 0, outW, outH);
-        bgGrad.addColorStop(0, '#121218');
-        bgGrad.addColorStop(0.5, '#1B1915');
-        bgGrad.addColorStop(1, '#0B0B0E');
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, outW, outH);
-
-        ctx.strokeStyle = 'rgba(246, 226, 122, 0.14)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(outW * 0.5, outH * 0.16);
-        ctx.lineTo(outW * 0.5, outH * 0.84);
-        ctx.moveTo(outW * 0.14, outH * 0.5);
-        ctx.lineTo(outW * 0.86, outH * 0.5);
-        ctx.stroke();
-
-        ctx.fillStyle = 'rgba(246, 226, 122, 0.72)';
-        ctx.font = '700 18px "JetBrains Mono", monospace';
-        ctx.textAlign = 'center';
-        ctx.fillText(
-          `MEEi STUDIO • ${hdProfile.toUpperCase()} • 0° CENTER LOCK`,
-          outW * 0.5,
-          outH * 0.56
-        );
+        setViewerShowJumpBtn(true);
       }
-
-      if (filterKit.vignette > 0) {
-        const alpha = Math.min(0.55, (filterKit.vignette / 100) * 0.55);
-        const rad = ctx.createRadialGradient(
-          outW * 0.5,
-          outH * 0.5,
-          outW * 0.2,
-          outW * 0.5,
-          outH * 0.5,
-          outH * 0.68
-        );
-        rad.addColorStop(0, 'rgba(0,0,0,0)');
-        rad.addColorStop(1, `rgba(6,6,6,${alpha.toFixed(2)})`);
-        ctx.fillStyle = rad;
-        ctx.fillRect(0, 0, outW, outH);
-      }
-      ctx.restore();
-    }, 66);
-
-    return () => window.clearInterval(timer);
-  }, [isLiveRunning, hdProfile, usingHardwareCamera, stabilizerLocked, filterKit.vignette]);
-
-  // PK Countdown + Treasure Timer
-  useEffect(() => {
-    if (!isLiveRunning) return;
-    const timer = window.setInterval(() => {
-      setChestSecondsLeft((sec) => (sec > 0 ? sec - 1 : 59 * 60 + 59));
-      if ((currentMode === 'Multi PK' || currentMode === '1V1 PK') && pkRunning) {
-        setPkSecondsLeft((sec) => (sec > 0 ? sec - 1 : 0));
-      }
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [isLiveRunning, currentMode, pkRunning]);
-
-  // Deterministic PK winner resolution when timer hits 00:00
-  useEffect(() => {
-    if (
-      !isLiveRunning ||
-      !pkRunning ||
-      (currentMode !== '1V1 PK' && currentMode !== 'Multi PK') ||
-      pkSecondsLeft > 0
-    ) {
-      return;
     }
-    setPkRunning(false);
-    const leftName = visibleLeftHosts[0]?.name || activeRoom?.hostName || effectiveName;
-    const rightName = visibleRightHosts[0]?.name || 'Challenger';
-    const result = determinePkWinner({ leftScore, rightScore, leftName, rightName });
-    setPkResultBanner({
-      outcome: result.outcome,
-      winnerName: result.winnerName,
-      leftScore,
-      rightScore,
-      marginBeans: result.marginBeans,
-      punishmentRule:
-        currentMode === '1V1 PK' && pk1v1Variant === 'punishment_pk'
-          ? 'Winner chooses on-stream fun challenge!'
-          : undefined,
-    });
-    onShowToast(
-      result.outcome === 'draw'
-        ? 'PK finished in a Draw!'
-        : `PK Finished • ${result.winnerName} wins by ${result.marginBeans.toLocaleString()} Beans!`
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pkSecondsLeft, pkRunning, isLiveRunning, currentMode]);
+  }, [combinedMessages.length, flowScreen]);
 
-  const computeFilterCss = () => {
-    const b = (filterKit.bright / 100).toFixed(2);
-    const c = (filterKit.contrast / 100).toFixed(2);
-    const sat = Math.max(0.45, Math.min(1.65, 1 + filterKit.warm * 0.008)).toFixed(2);
-    const sepia = filterKit.warm > 0 ? Math.min(0.42, filterKit.warm * 0.0065).toFixed(3) : '0';
-    const hue = filterKit.warm < 0 ? `${filterKit.warm * 0.35}deg` : '0deg';
-    const gray = filterKit.mono ? 'grayscale(0.88)' : 'grayscale(0)';
-    return `${gray} brightness(${b}) contrast(${c}) saturate(${sat}) sepia(${sepia}) hue-rotate(${hue})`;
-  };
-
-  const lockedTransformCss = useMemo(() => {
-    const mirrorX = !usingHardwareCamera && facingModePref === 'user' ? 1 : facingModePref === 'user' ? -1 : 1;
-    const lockScale = stabilizerLocked ? 1.04 : 1.0;
-    return `translate3d(0px, 0px, 0px) rotate(0deg) scale(${mirrorX * lockScale}, ${lockScale})`;
-  }, [usingHardwareCamera, facingModePref, stabilizerLocked]);
-
-  const applyFilterPreset = (presetId: string) => {
-    const found = STUDIO_FILTER_PRESETS.find((p) => p.id === presetId) || STUDIO_FILTER_PRESETS[0];
-    setActivePresetId(found.id);
-    setFilterKit({ ...found });
-    onShowToast(`Filter: ${found.name}`);
-  };
-
-  const handleGoLive = async () => {
-    if (activeSaBlock) {
-      onShowToast('Live broadcast suspended by SA Moderation.');
-      return;
-    }
-    if (!user) {
-      onShowToast('Sign in required to start live broadcast');
-      return;
-    }
-    if (currentMode !== 'Audio Room' && !usingHardwareCamera && !cameraStarting) {
-      void startOrRetryHardwareCamera(false);
-    }
-    setStartingLive(true);
-    try {
-      const privHash =
-        currentMode === 'Private Room'
-          ? await hashPrivateRoomCode(roomPasscode || '88812')
-          : undefined;
-      const created = await startLiveRoomSession({
-        hostUid: user.uid,
-        hostName: effectiveName,
-        hostAvatar: effectiveAvatar,
-        title: roomTopic.trim() || 'MEEi Live Session',
-        category: currentMode,
-        mode: mapModeToFirebaseMode(currentMode),
-        isPrivate: currentMode === 'Private Room',
-        privateCodeHash: privHash,
-        cameraOn: currentMode !== 'Audio Room' && hostCameraOn,
-        micOn: micActive,
-        filterId: activePresetId,
-        countryCode: OWN_COUNTRY_CODE,
-      });
-
-      if (currentMode === 'Audio Room' || currentMode === 'Private Room') {
-        await initializeHostRoomSeats({
-          roomId: created.roomId,
-          hostUid: user.uid,
-          hostName: effectiveName,
-          hostAvatar: effectiveAvatar,
-        }).catch(() => {});
-      }
-
-      setActiveRoom(created);
-      onLiveStarted?.(created);
-      setLiveStartedAt(Date.now());
-      setOutgoingWaitingPk(null);
-      setActivePkInviteId(null);
-      setPkRunning(false);
-      setPkResultBanner(null);
-      setHasPrivateAccess(true);
-      setThreeLinesOpen(false);
-      setIsLiveRunning(true);
-      onShowToast(`Live started · ${currentMode} • Tap PK anytime to challenge live hosts`);
-    } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Unable to start live room');
-    } finally {
-      setStartingLive(false);
+  const handleChatScroll = (role: 'creator' | 'viewer') => {
+    const el = role === 'creator' ? creatorChatRef.current : viewerChatRef.current;
+    if (!el) return;
+    const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 28;
+    if (role === 'creator') {
+      creatorPinnedRef.current = nearBottom;
+      if (nearBottom) setCreatorShowJumpBtn(false);
+    } else {
+      viewerPinnedRef.current = nearBottom;
+      if (nearBottom) setViewerShowJumpBtn(false);
     }
   };
 
-  const handleEndLive = async () => {
-    setSummaryModalOpen(false);
-    setThreeLinesOpen(false);
-    setGiftBoxOpen(false);
-    setPkConnectOpen(false);
-    setRequestsDrawerOpen(false);
-    setOutgoingWaitingPk(null);
-    setInspectedUser(null);
-    setViewersModalOpen(false);
-    setShareSheetOpen(false);
-    setSelectedSeatIdx(null);
-    setPkResultBanner(null);
-    setGiftComboBanner(null);
-    setSoloGuestProfile(null);
-    setModeratedUsers({});
-
-    if (activePkInviteId) {
-      try {
-        await respondPkInvite({ inviteId: activePkInviteId, status: 'ended' });
-      } catch {
-        // ignore cleanup error
-      }
-      setActivePkInviteId(null);
+  const jumpChatToBottom = (role: 'creator' | 'viewer') => {
+    const el = role === 'creator' ? creatorChatRef.current : viewerChatRef.current;
+    if (!el) return;
+    if (role === 'creator') {
+      creatorPinnedRef.current = true;
+      setCreatorShowJumpBtn(false);
+    } else {
+      viewerPinnedRef.current = true;
+      setViewerShowJumpBtn(false);
     }
-
-    const rid = activeRoom?.roomId || watchingRoom?.roomId;
-    if (rid && user?.uid) {
-      await leaveRoomPresence(rid, user.uid).catch(() => {});
-    }
-    if (rid && user && activeRoom?.hostUid === user.uid) {
-      try {
-        await updateLiveRoomSession(rid, { status: 'ended' });
-        onLiveEnded?.(rid);
-      } catch {
-        // non-blocking cleanup
-      }
-    }
-
-    if (watchingRoom) {
-      stopHardwareCamera(true);
-      onClose();
-      return;
-    }
-    setActiveRoom(null);
-    setPkRunning(false);
-    setCurrentMode('Live');
-    setIsLiveRunning(false);
-    onShowToast('Live stream ended');
+    el.scrollTop = el.scrollHeight;
   };
 
-  const handlePostComment = async (e: React.FormEvent) => {
+  const submitLiveComment = async (role: 'creator' | 'viewer', e: React.FormEvent) => {
     e.preventDefault();
-    const txt = chatInput.trim();
-    if (!txt) return;
-    if (watchingRoom?.isPrivate && !hasPrivateAccess) {
-      onShowToast('Unlock Private Room access before chatting');
-      return;
-    }
-    setChatInput('');
+    const raw = role === 'creator' ? creatorCommentInput : viewerCommentInput;
+    const text = raw.trim();
+    if (!text) return;
 
-    if (currentRoomId && user) {
+    if (role === 'creator') {
+      setCreatorCommentInput('');
+      setCreatorEmojiOpen(false);
+      creatorPinnedRef.current = true;
+    } else {
+      setViewerCommentInput('');
+      setViewerEmojiOpen(false);
+      viewerPinnedRef.current = true;
+    }
+
+    if (currentRoomId && user?.uid) {
       try {
         await sendLiveRoomMessage({
           roomId: currentRoomId,
           senderUid: user.uid,
-          senderName: effectiveName,
-          text: txt,
+          senderName: role === 'creator' ? `${effectiveName} (Host)` : effectiveName,
+          text,
+          msgType: 'chat',
         });
+        return;
       } catch {
-        setChatItems((prev) => [
-          ...prev.slice(-28),
-          { id: `cm_${Date.now()}`, user: hostProfile, text: txt, kind: 'chat', level: 34 },
-        ]);
+        // Fallback to local feed
       }
-    } else {
-      setChatItems((prev) => [
-        ...prev.slice(-28),
-        { id: `cm_${Date.now()}`, user: hostProfile, text: txt, kind: 'chat', level: 34 },
-      ]);
+    }
+    pushChatEntry(role === 'creator' ? `${effectiveName} (Host)` : effectiveName, text, false);
+  };
+
+  /* =========================================================================
+     CREATOR SHEETS, INBOX, SHARE, MUSIC, GUEST LIVE, PK & POPUP
+     ========================================================================= */
+  const [creatorSheet, setCreatorSheet] = useState<
+    null | 'menu' | 'msg' | 'share' | 'music' | 'guest' | 'pk' | 'gift'
+  >(null);
+  const [viewerSheet, setViewerSheet] = useState<ViewerSheetKind>(null);
+  const [viewersModalOpen, setViewersModalOpen] = useState(false);
+  const [endLiveModalState, setEndLiveModalState] = useState<{ open: boolean; ended: boolean }>({
+    open: false,
+    ended: false,
+  });
+  const [diamondShopOpen, setDiamondShopOpen] = useState(false);
+
+  // Inbox State
+  const [inboxThreads, setInboxThreads] = useState<InboxThreadItem[]>(() => [
+    {
+      id: 'th_welcome',
+      uid: 'meei_concierge',
+      name: 'MEEi Live Support',
+      handle: '@meei.live',
+      avatar: effectiveAvatar,
+      unread: 1,
+      messages: [
+        {
+          id: 'm1',
+          from: 'peer',
+          type: 'text',
+          text: 'Your live room is ready! Send voice notes, files, or 1x view-once messages.',
+          time: 'Live',
+          viewOnce: false,
+          opened: true,
+        },
+      ],
+    },
+  ]);
+  const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const unreadInboxCount = useMemo(
+    () => inboxThreads.reduce((sum, th) => sum + th.unread, 0),
+    [inboxThreads]
+  );
+
+  const openInboxThread = (id: string | null) => {
+    setSelectedThreadId(id);
+    if (id) {
+      setInboxThreads((prev) => prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t)));
     }
   };
 
-  const triggerBigEmoji = (item: { id: string; emoji: string; label: string }) => {
-    const id = Date.now() + Math.random();
-    setBigBursts((prev) => [...prev.slice(-4), { id, glyph: item.emoji }]);
-    window.setTimeout(() => {
-      setBigBursts((prev) => prev.filter((b) => b.id !== id));
-    }, 1700);
-    if (currentRoomId && user && !(watchingRoom?.isPrivate && !hasPrivateAccess)) {
-      sendLiveRoomMessage({
-        roomId: currentRoomId,
-        senderUid: user.uid,
-        senderName: effectiveName,
-        text: `${item.emoji} ${item.label}`,
+  const handleSendInboxMessage = (
+    threadId: string,
+    payload: {
+      text: string;
+      fileAttachment: { name: string; url: string; isImage: boolean } | null;
+      voiceNote: { durationSec: number; url: string } | null;
+      viewOnce: boolean;
+    }
+  ) => {
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const targetThread = inboxThreads.find((t) => t.id === threadId);
+    setInboxThreads((prev) =>
+      prev.map((th) => {
+        if (th.id !== threadId) return th;
+        return {
+          ...th,
+          messages: [
+            ...th.messages,
+            {
+              id: `msg_${Date.now()}`,
+              from: 'me',
+              type: payload.voiceNote ? 'voice' : payload.fileAttachment ? 'file' : 'text',
+              text: payload.text || undefined,
+              fileName: payload.fileAttachment?.name,
+              url: payload.voiceNote?.url || payload.fileAttachment?.url,
+              isImage: payload.fileAttachment?.isImage,
+              durationSec: payload.voiceNote?.durationSec,
+              time: nowStr,
+              viewOnce: payload.viewOnce,
+              opened: false,
+            },
+          ],
+        };
+      })
+    );
+
+    if (targetThread && payload.text && targetThread.uid !== 'meei_concierge') {
+      onSendDirectMessage?.(targetThread.name, targetThread.uid, payload.text);
+    }
+    if (targetThread) onShowToast(`Sent to ${targetThread.name}`);
+  };
+
+  // Share State
+  const [roomPasscode, setRoomPasscode] = useState(() => String(Math.floor(1000 + Math.random() * 9000)));
+  const [invitedUids, setInvitedUids] = useState<string[]>([]);
+  const toggleInviteUid = (uid: string) => {
+    setInvitedUids((prev) => (prev.includes(uid) ? prev.filter((id) => id !== uid) : [...prev, uid]));
+  };
+
+  // MP3 Music Playlist State
+  const [musicTracks, setMusicTracks] = useState<StudioMusicTrack[]>(DEFAULT_MUSIC_TRACKS);
+  const [currentTrackIdx, setCurrentTrackIdx] = useState(0);
+  const [musicPlaying, setMusicPlaying] = useState(false);
+  const trackAudioElRef = useRef<HTMLAudioElement | null>(null);
+  const webAudioCtxRef = useRef<AudioContext | null>(null);
+  const toneLoopRef = useRef<number | null>(null);
+
+  const stopAllMusic = useCallback(() => {
+    if (trackAudioElRef.current) {
+      trackAudioElRef.current.pause();
+    }
+    if (toneLoopRef.current) {
+      window.clearInterval(toneLoopRef.current);
+      toneLoopRef.current = null;
+    }
+  }, []);
+
+  const startTrackPlayback = useCallback(
+    (idx: number, trackList: StudioMusicTrack[] = musicTracks) => {
+      const trk = trackList[idx];
+      if (!trk) return;
+      stopAllMusic();
+      setCurrentTrackIdx(idx);
+      setMusicPlaying(true);
+
+      if (trk.url) {
+        if (!trackAudioElRef.current) trackAudioElRef.current = new Audio();
+        trackAudioElRef.current.src = trk.url;
+        trackAudioElRef.current.loop = true;
+        trackAudioElRef.current.play().catch(() => {});
+      } else {
+        try {
+          const Ctx =
+            window.AudioContext ||
+            (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+          if (!webAudioCtxRef.current && Ctx) webAudioCtxRef.current = new Ctx();
+          const playTone = () => {
+            const ctx = webAudioCtxRef.current;
+            if (!ctx) return;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.value = trk.freq;
+            gain.gain.setValueAtTime(0.02, ctx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.7);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            osc.stop(ctx.currentTime + 0.75);
+          };
+          playTone();
+          toneLoopRef.current = window.setInterval(playTone, 1200);
+        } catch {
+          // ignore browser audio restriction
+        }
+      }
+    },
+    [musicTracks, stopAllMusic]
+  );
+
+  useEffect(() => {
+    return () => {
+      stopAllMusic();
+      if (webAudioCtxRef.current) {
+        webAudioCtxRef.current.close().catch(() => {});
+      }
+    };
+  }, [stopAllMusic]);
+
+  const handleAddMp3Files = (files: FileList) => {
+    const added: StudioMusicTrack[] = Array.from(files).map((file, i) => ({
+      id: `mp3_${Date.now()}_${i}`,
+      title: file.name,
+      tag: 'Uploaded MP3',
+      url: URL.createObjectURL(file),
+      freq: 293.66,
+    }));
+    const nextTracks = [...musicTracks, ...added];
+    setMusicTracks(nextTracks);
+    startTrackPlayback(nextTracks.length - added.length, nextTracks);
+    onShowToast(`Added ${added.length} MP3 song(s)`);
+  };
+
+  /* =========================================================================
+     GUEST LIVE STATE (CREATOR + VIEWER AUTO-CAMERA ON JOIN)
+     ========================================================================= */
+  const [creatorActiveGuest, setCreatorActiveGuest] = useState<StudioPersonProfile | null>(null);
+  const [viewerJoinedLive, setViewerJoinedLive] = useState(false);
+  const [viewerGuestCamOn, setViewerGuestCamOn] = useState(true);
+  const [guestCamReady, setGuestCamReady] = useState(false);
+  const viewerGuestVideoRef = useRef<HTMLVideoElement | null>(null);
+  const viewerGuestStreamRef = useRef<MediaStream | null>(null);
+
+  const stopViewerGuestCamera = useCallback(() => {
+    if (viewerGuestStreamRef.current) {
+      viewerGuestStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
+        }
+      });
+      viewerGuestStreamRef.current = null;
+    }
+    setGuestCamReady(false);
+    if (viewerGuestVideoRef.current) {
+      viewerGuestVideoRef.current.srcObject = null;
+    }
+  }, []);
+
+  const startGuestLiveCameraStream = useCallback(async () => {
+    stopViewerGuestCamera();
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return false;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 854 } },
+        audio: false,
+      });
+      if (stream && stream.getVideoTracks().length > 0) {
+        viewerGuestStreamRef.current = stream;
+        setGuestCamReady(true);
+        if (viewerGuestVideoRef.current) {
+          viewerGuestVideoRef.current.srcObject = stream;
+          await viewerGuestVideoRef.current.play().catch(() => {});
+        }
+        return true;
+      }
+    } catch {
+      // Permission denied or camera unavailable; PIP falls back cleanly to avatar
+    }
+    return false;
+  }, [stopViewerGuestCamera]);
+
+  useEffect(() => {
+    return () => stopViewerGuestCamera();
+  }, [stopViewerGuestCamera]);
+
+  const handleToggleViewerJoinGuest = async () => {
+    if (!viewerJoinedLive) {
+      setViewerJoinedLive(true);
+      setViewerGuestCamOn(true);
+      if (currentRoomId && user?.uid) {
+        void sendLiveRoomJoinRequest({
+          roomId: currentRoomId,
+          requesterUid: user.uid,
+          requesterName: effectiveName,
+          requestKind: 'guest_live',
+        }).catch(() => {});
+      }
+      await startGuestLiveCameraStream();
+      pushChatEntry('Join Live', `${effectiveName} joined the guest seat (Camera ON)!`, true);
+      onShowToast('Joined Guest Live · Camera ON');
+    } else {
+      setViewerGuestCamOn(true);
+      if (!viewerGuestStreamRef.current) {
+        await startGuestLiveCameraStream();
+      }
+      onShowToast('Guest Camera ON');
+    }
+  };
+
+  const handleTapGuestPipToggleCam = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!viewerJoinedLive) return;
+    if (viewerGuestCamOn) {
+      setViewerGuestCamOn(false);
+      stopViewerGuestCamera();
+      onShowToast('Guest Camera OFF');
+    } else {
+      setViewerGuestCamOn(true);
+      await startGuestLiveCameraStream();
+      onShowToast('Guest Camera ON');
+    }
+  };
+
+  const handleLeaveViewerGuest = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setViewerJoinedLive(false);
+    setViewerGuestCamOn(false);
+    stopViewerGuestCamera();
+    onShowToast('Guest call ended');
+  };
+
+  /* =========================================================================
+     PK BATTLE & OFFICIAL PK REQUEST POP-UP WORKFLOW
+     ========================================================================= */
+  const pkCandidates: PkCandidateHost[] = useMemo(() => {
+    return publicLiveRooms
+      .filter((r) => r.status === 'live' && r.hostUid !== user?.uid)
+      .map((r) => ({
+        uid: r.hostUid,
+        name: r.hostName,
+        publicId: r.hostPublicId || getMeeiPublicId(r.hostUid),
+        avatar: r.hostAvatar || frontBackdropUrl,
+        isLiveNow: true,
+        isRealRoom: true,
+        roomId: r.roomId,
+        roomTitle: r.title,
+        viewerCount: r.viewerCount,
+      }));
+  }, [publicLiveRooms, user?.uid, frontBackdropUrl]);
+
+  const [pkTab, setPkTab] = useState<'1v1' | 'official'>('1v1');
+  const [pk1v1Mins, setPk1v1Mins] = useState<PkDurationOption>(5);
+  const [pkOfficialMins, setPkOfficialMins] = useState<15 | 30>(15);
+  const [sendingPkInvite, setSendingPkInvite] = useState(false);
+  const [outgoingWaitingPk, setOutgoingWaitingPk] = useState<OutgoingWaitingPk | null>(null);
+  const [pkPopup, setPkPopup] = useState<PkPopupData | null>(null);
+  const seenPopupInviteIdsRef = useRef<Set<string>>(new Set());
+
+  // Active PK Arena State
+  const [pkActive, setPkActive] = useState(false);
+  const [activePkInviteId, setActivePkInviteId] = useState<string | null>(null);
+  const [pkStartedAtMs, setPkStartedAtMs] = useState<number>(0);
+  const [pkModeLabel, setPkModeLabel] = useState('1V1 PK');
+  const [pkDurationMins, setPkDurationMins] = useState<number>(5);
+  const [pkSecRemaining, setPkSecRemaining] = useState<number>(300);
+  const [pkRunning, setPkRunning] = useState(false);
+  const [pkParticipants, setPkParticipants] = useState<PkParticipant[]>([]);
+  const [localPkHostBonus, setLocalPkHostBonus] = useState(0);
+  const [localPkOppBonus, setLocalPkOppBonus] = useState(0);
+
+  // Sync PK gift events when an active Firestore PK invite exists
+  useEffect(() => {
+    if (!activePkInviteId || !pkActive) return;
+    return subscribeToCreatorStudioPkGiftEvents(activePkInviteId, setPkGiftEvents);
+  }, [activePkInviteId, pkActive]);
+
+  const pkScores = useMemo(
+    () =>
+      computePkScoresFromGiftEvents({
+        events: pkGiftEvents,
+        pkInviteId: activePkInviteId,
+        pkStartedAtMs,
+        leftHostUids: pkParticipants.filter((p) => p.side === 'left').map((p) => p.uid),
+        rightHostUids: pkParticipants.filter((p) => p.side === 'right').map((p) => p.uid),
+      }),
+    [pkGiftEvents, activePkInviteId, pkStartedAtMs, pkParticipants]
+  );
+  const displayLeftPkScore = pkScores.leftScore + localPkHostBonus;
+  const displayRightPkScore = pkScores.rightScore + localPkOppBonus;
+
+  // PK countdown timer
+  useEffect(() => {
+    if (!pkActive || !pkRunning) return;
+    const id = window.setInterval(() => {
+      setPkSecRemaining((prev) => {
+        if (prev <= 1) {
+          setPkRunning(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [pkActive, pkRunning]);
+
+  // Listen for real incoming Firestore PK invites and show Recipient Pop-Up Window
+  useEffect(() => {
+    if (!user?.uid) return;
+    const incoming = pkInvites.find(
+      (i) => i.toUid === user.uid && i.status === 'pending' && !seenPopupInviteIdsRef.current.has(i.inviteId)
+    );
+    if (incoming) {
+      seenPopupInviteIdsRef.current.add(incoming.inviteId);
+      const isOff = incoming.pkMode === 'official_1v1';
+      setPkPopup({
+        inviteId: incoming.inviteId,
+        type: isOff ? 'official' : '1v1',
+        badgeLabel: isOff ? 'OFFICIAL PK INVITE' : '1V1 PK INVITE',
+        challengerName: incoming.fromName,
+        challengerAvatar: incoming.fromAvatar || frontBackdropUrl,
+        challengerUid: incoming.fromUid,
+        challengerPublicId: getMeeiPublicId(incoming.fromUid),
+        opponentName: effectiveName,
+        opponentUid: user.uid,
+        opponentPublicId: effectivePublicId,
+        opponentAvatar: effectiveAvatar || frontBackdropUrl,
+        opponentPhoto: incoming.fromAvatar || backBackdropUrl,
+        durationMin: incoming.durationMin,
+        scheduledLabel: incoming.scheduledLabel,
+      });
+    }
+  }, [pkInvites, user?.uid, effectiveName, effectivePublicId, effectiveAvatar, frontBackdropUrl, backBackdropUrl]);
+
+  const startPkBattleArena = useCallback(
+    (
+      opponentName: string,
+      opponentUid: string,
+      opponentPublicId: string,
+      opponentAvatar: string,
+      mins: number,
+      modeText: string,
+      inviteId?: string | null
+    ) => {
+      setCurrentMode('1V1 PK');
+      setPkActive(true);
+      setActivePkInviteId(inviteId || null);
+      setPkStartedAtMs(Date.now());
+      setPkModeLabel(modeText);
+      setPkDurationMins(mins);
+      setPkSecRemaining(mins * 60);
+      setPkRunning(true);
+      setLocalPkHostBonus(0);
+      setLocalPkOppBonus(0);
+      setPkParticipants([
+        {
+          id: activeUid,
+          uid: activeUid,
+          side: 'left',
+          isCaptain: true,
+          slotLabel: 'Host',
+          name: effectiveName,
+          userId: effectivePublicId,
+          idLevel: isAdmin ? 'ADMIN' : 'LV.12',
+          score: 0,
+          muted: micMuted,
+          joined: true,
+          photo: effectiveAvatar || frontBackdropUrl,
+          avatar: effectiveAvatar || frontBackdropUrl,
+        },
+        {
+          id: opponentUid,
+          uid: opponentUid,
+          side: 'right',
+          isCaptain: true,
+          slotLabel: 'Opponent',
+          name: opponentName,
+          userId: opponentPublicId,
+          idLevel: 'HOST',
+          score: 0,
+          muted: false,
+          joined: true,
+          photo: opponentAvatar || backBackdropUrl,
+          avatar: opponentAvatar || backBackdropUrl,
+        },
+      ]);
+
+      if (currentRoomId && activeRoom?.hostUid === user?.uid) {
+        void updateLiveRoomSession(currentRoomId, { mode: 'pk_1v1' }).catch(() => {});
+      }
+
+      pushChatEntry('PK Battle', `${modeText} started vs ${opponentName} (${mins} min)`, true);
+      pushMarqueeText(`✦ ${modeText} LIVE · ${effectiveName} vs ${opponentName} (${mins} min) ✦`);
+      onShowToast(`${modeText} Live`);
+    },
+    [
+      activeUid,
+      effectiveName,
+      effectivePublicId,
+      isAdmin,
+      micMuted,
+      effectiveAvatar,
+      frontBackdropUrl,
+      backBackdropUrl,
+      currentRoomId,
+      activeRoom?.hostUid,
+      user?.uid,
+      pushChatEntry,
+      onShowToast,
+    ]
+  );
+
+  const resolveOpponentTarget = (rawId: string, selectedHostUid?: string) => {
+    const clean = rawId.trim();
+    const matched =
+      pkCandidates.find(
+        (c) =>
+          c.uid === clean ||
+          c.publicId === clean ||
+          c.uid === selectedHostUid ||
+          c.publicId.replace(/\D/g, '') === clean.replace(/\D/g, '')
+      ) || null;
+    if (matched) {
+      return {
+        targetUid: matched.uid,
+        targetName: matched.name,
+        targetPublicId: matched.publicId,
+        targetAvatar: matched.avatar,
+        isRealUid: true,
+      };
+    }
+    const digits = clean.replace(/\D/g, '');
+    const isLikelyUid = clean.length >= 16 && !/^\d+$/.test(clean);
+    const displayId = digits.length >= 4 ? digits.slice(0, 6) : clean || '000001';
+    return {
+      targetUid: isLikelyUid ? clean : `opp_${displayId}`,
+      targetName: isLikelyUid ? `Host ${clean.slice(0, 6)}` : `ID-${displayId}`,
+      targetPublicId: displayId,
+      targetAvatar: backBackdropUrl,
+      isRealUid: isLikelyUid,
+    };
+  };
+
+  const handleSend1v1ByOpponentId = async (rawInput: string) => {
+    const clean = rawInput.trim();
+    if (!clean) {
+      onShowToast('Enter a valid Opponent Creator ID');
+      return;
+    }
+    const resolved = resolveOpponentTarget(clean);
+    setSendingPkInvite(true);
+    setCreatorSheet(null);
+
+    let createdInviteId: string | null = null;
+    if (user?.uid && resolved.isRealUid && resolved.targetUid !== user.uid) {
+      try {
+        const inv = await sendPkInvite({
+          fromUid: user.uid,
+          fromName: effectiveName,
+          fromAvatar: effectiveAvatar,
+          toUid: resolved.targetUid,
+          toName: resolved.targetName,
+          toPublicId: resolved.targetPublicId,
+          pkMode: 'normal_1v1',
+          durationMin: pk1v1Mins,
+          expirySec: 90,
+        });
+        createdInviteId = inv.inviteId;
+      } catch {
+        // fallback cleanly
+      }
+    }
+
+    setSendingPkInvite(false);
+    pushChatEntry(
+      '1V1 PK',
+      `${effectiveName} sent 1V1 PK request to ${resolved.targetName} (${pk1v1Mins} min)`,
+      true
+    );
+
+    if (createdInviteId) {
+      setOutgoingWaitingPk({
+        inviteId: createdInviteId,
+        hostUid: resolved.targetUid,
+        hostName: resolved.targetName,
+        hostPublicId: resolved.targetPublicId,
+        hostAvatar: resolved.targetAvatar,
+        pkMode: '1v1',
+        durationMin: pk1v1Mins,
+        isRealRoom: true,
+        createdAtMs: Date.now(),
+        expiresAtMs: Date.now() + 90000,
+      });
+      onShowToast(`1V1 PK request sent to ${resolved.targetName}`);
+    } else {
+      setPkPopup({
+        inviteId: null,
+        type: '1v1',
+        badgeLabel: `OPPONENT ${resolved.targetName}`,
+        challengerName: effectiveName,
+        challengerAvatar: effectiveAvatar || frontBackdropUrl,
+        challengerUid: activeUid,
+        challengerPublicId: effectivePublicId,
+        opponentName: resolved.targetName,
+        opponentUid: resolved.targetUid,
+        opponentPublicId: resolved.targetPublicId,
+        opponentAvatar: resolved.targetAvatar,
+        opponentPhoto: resolved.targetAvatar,
+        durationMin: pk1v1Mins,
+      });
+    }
+  };
+
+  const handleSend1v1ToCandidate = async (cand: PkCandidateHost) => {
+    setSendingPkInvite(true);
+    setCreatorSheet(null);
+    let createdInviteId: string | null = null;
+    if (user?.uid && cand.uid !== user.uid) {
+      try {
+        const inv = await sendPkInvite({
+          fromUid: user.uid,
+          fromName: effectiveName,
+          fromAvatar: effectiveAvatar,
+          toUid: cand.uid,
+          toName: cand.name,
+          toPublicId: cand.publicId,
+          pkMode: 'normal_1v1',
+          durationMin: pk1v1Mins,
+          expirySec: 90,
+        });
+        createdInviteId = inv.inviteId;
+      } catch {
+        // ignore
+      }
+    }
+    setSendingPkInvite(false);
+    if (createdInviteId) {
+      onShowToast(`PK invite sent to ${cand.name}`);
+    }
+    setPkPopup({
+      inviteId: createdInviteId,
+      type: '1v1',
+      badgeLabel: `${cand.name.toUpperCase()} LIVE SCREEN`,
+      challengerName: effectiveName,
+      challengerAvatar: effectiveAvatar || frontBackdropUrl,
+      challengerUid: activeUid,
+      challengerPublicId: effectivePublicId,
+      opponentName: cand.name,
+      opponentUid: cand.uid,
+      opponentPublicId: cand.publicId,
+      opponentAvatar: cand.avatar,
+      opponentPhoto: cand.avatar,
+      durationMin: pk1v1Mins,
+    });
+  };
+
+  const handleSendOfficialPk = async ({
+    opponentId,
+    pkDate,
+    pkTime,
+    selectedHostUid,
+  }: {
+    opponentId: string;
+    pkDate: string;
+    pkTime: string;
+    selectedHostUid: string;
+  }) => {
+    if (!opponentId.trim() && !selectedHostUid) {
+      onShowToast('Enter Opponent Creator ID');
+      return;
+    }
+    if (!pkDate || !pkTime) {
+      onShowToast('Select PK Date & Time');
+      return;
+    }
+
+    const resolved = resolveOpponentTarget(opponentId, selectedHostUid);
+    const scheduledLabel = `${pkDate} ${pkTime}`;
+    setSendingPkInvite(true);
+    setCreatorSheet(null);
+
+    let createdInviteId: string | null = null;
+    if (user?.uid && resolved.isRealUid && resolved.targetUid !== user.uid) {
+      try {
+        const inv = await sendPkInvite({
+          fromUid: user.uid,
+          fromName: effectiveName,
+          fromAvatar: effectiveAvatar,
+          toUid: resolved.targetUid,
+          toName: resolved.targetName,
+          toPublicId: resolved.targetPublicId,
+          pkMode: 'official_1v1',
+          durationMin: pkOfficialMins,
+          expirySec: 180,
+          scheduledLabel,
+        });
+        createdInviteId = inv.inviteId;
+      } catch {
+        // graceful fallback
+      }
+    }
+
+    setSendingPkInvite(false);
+    pushChatEntry(
+      'Official PK',
+      `${effectiveName} sent Official PK request to ${resolved.targetName} (${scheduledLabel} · ${pkOfficialMins} min)`,
+      true
+    );
+
+    if (createdInviteId) {
+      onShowToast(`Official PK Request sent to ${resolved.targetName}`);
+    }
+
+    setPkPopup({
+      inviteId: createdInviteId,
+      type: 'official',
+      badgeLabel: `${resolved.targetName.toUpperCase()} LIVE SCREEN`,
+      challengerName: effectiveName,
+      challengerAvatar: effectiveAvatar || frontBackdropUrl,
+      challengerUid: activeUid,
+      challengerPublicId: effectivePublicId,
+      opponentName: resolved.targetName,
+      opponentUid: resolved.targetUid,
+      opponentPublicId: resolved.targetPublicId,
+      opponentAvatar: resolved.targetAvatar,
+      opponentPhoto: resolved.targetAvatar,
+      durationMin: pkOfficialMins,
+      scheduledLabel,
+    });
+  };
+
+  const handleAcceptPkPopup = async (popup: PkPopupData) => {
+    setPkPopup(null);
+    if (popup.inviteId && user?.uid) {
+      await respondPkInvite({
+        inviteId: popup.inviteId,
+        status: 'accepted',
+        durationMin: popup.durationMin,
       }).catch(() => {});
-    } else {
-      setChatItems((prev) => [
-        ...prev.slice(-28),
-        { id: `be_${Date.now()}`, user: hostProfile, text: `${item.emoji} ${item.label}`, kind: 'chat', level: 34 },
-      ]);
     }
-    onShowToast(`Sent ${item.emoji} ${item.label}`);
+    setOutgoingWaitingPk(null);
+    const isRecipient = popup.opponentUid === activeUid && popup.challengerUid !== activeUid;
+    const otherName = isRecipient ? popup.challengerName : popup.opponentName;
+    const otherUid = isRecipient ? popup.challengerUid : popup.opponentUid;
+    const otherPublicId = isRecipient ? popup.challengerPublicId : popup.opponentPublicId;
+    const otherAvatar = isRecipient ? popup.challengerAvatar : popup.opponentPhoto;
+    startPkBattleArena(
+      otherName,
+      otherUid,
+      otherPublicId,
+      otherAvatar,
+      popup.durationMin,
+      popup.type === 'official' ? 'OFFICIAL PK' : '1V1 PK',
+      popup.inviteId
+    );
   };
 
-  const handleSendVirtualGift = async (gift: VirtualGiftRecord, qty: number) => {
-    if (!user?.uid) {
-      onShowToast('Sign in required to send virtual gifts');
-      return;
+  const handleRejectPkPopup = async (popup: PkPopupData) => {
+    setPkPopup(null);
+    if (popup.inviteId && user?.uid) {
+      await respondPkInvite({
+        inviteId: popup.inviteId,
+        status: 'declined',
+      }).catch(() => {});
     }
-    if (!currentRoomId) {
-      onShowToast('Start or join a live room before sending virtual gifts');
-      return;
-    }
-    if (watchingRoom?.isPrivate && !hasPrivateAccess) {
-      onShowToast('Host approval required before gifting in a Private Room');
-      return;
-    }
+    setOutgoingWaitingPk(null);
+    onShowToast(`${popup.opponentName} rejected PK request`);
+  };
 
-    const cleanQty = Math.max(1, Math.min(999, Math.round(qty || 1)));
-    const totalCost = gift.diamondPrice * cleanQty;
-    const hostName = activeRoom?.hostName || watchingRoom?.hostName || effectiveName;
-    const isPkActive = currentMode === 'Multi PK' || currentMode === '1V1 PK';
+  const handleSendMessageFromPkPopup = (popup: PkPopupData, text: string) => {
+    const peerUid =
+      popup.challengerUid === activeUid ? popup.opponentUid : popup.challengerUid;
+    const peerName =
+      popup.challengerUid === activeUid ? popup.opponentName : popup.challengerName;
+    const peerAvatar =
+      popup.challengerUid === activeUid ? popup.opponentAvatar : popup.challengerAvatar;
+    const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    if (effectiveDiamonds < totalCost) {
-      onShowToast('Not enough Diamonds for this gift.');
-      setGiftBoxOpen(false);
+    setInboxThreads((prev) => {
+      const existing = prev.find((t) => t.uid === peerUid);
+      if (existing) {
+        return prev.map((t) =>
+          t.uid === peerUid
+            ? {
+                ...t,
+                messages: [
+                  ...t.messages,
+                  {
+                    id: `pkmsg_${Date.now()}`,
+                    from: 'me',
+                    type: 'text',
+                    text,
+                    time: nowStr,
+                    viewOnce: false,
+                    opened: true,
+                  },
+                ],
+              }
+            : t
+        );
+      }
+      return [
+        {
+          id: `th_${peerUid}`,
+          uid: peerUid,
+          name: peerName,
+          handle: `@${peerName.toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+          avatar: peerAvatar,
+          unread: 0,
+          messages: [
+            {
+              id: `pkmsg_${Date.now()}`,
+              from: 'me',
+              type: 'text',
+              text,
+              time: nowStr,
+              viewOnce: false,
+              opened: true,
+            },
+          ],
+        },
+        ...prev,
+      ];
+    });
+
+    if (onOpenMessenger) {
+      onOpenMessenger({
+        boxTab: 'inbox',
+        returnFlow: flowScreen,
+        peer: {
+          uid: peerUid,
+          displayName: peerName,
+          photoURL: peerAvatar,
+          initialText: text,
+        },
+      });
+    } else if (onSendDirectMessage && peerUid !== activeUid) {
+      onSendDirectMessage(peerName, peerUid, text);
+    }
+    onShowToast(`Message sent to ${peerName}`);
+  };
+
+  /* =========================================================================
+     VIEWER BUBBLES, MINI-PLAYER, QUALITY & GIFTS
+     ========================================================================= */
+  const [bubbles, setBubbles] = useState<FloatingBubbleItem[]>([]);
+  const [ripples, setRipples] = useState<TapRippleItem[]>([]);
+  const [heartsLikesTotal, setHeartsLikesTotal] = useState(342);
+  const [selectedQualityId, setSelectedQualityId] = useState('1080p');
+  const [minimizedOpen, setMinimizedOpen] = useState(false);
+  const [miniPaused, setMiniPaused] = useState(false);
+  const [miniMuted, setMiniMuted] = useState(false);
+
+  const viewerStageRef = useRef<HTMLDivElement | null>(null);
+  const rootFrameRef = useRef<HTMLDivElement | null>(null);
+
+  const spawnBubble = useCallback((x: number, y: number, fast: boolean) => {
+    const id = `bub_${Date.now()}_${Math.random()}`;
+    const icon = BUBBLE_ICONS[Math.floor(Math.random() * BUBBLE_ICONS.length)];
+    const bg = BUBBLE_GRADIENTS[Math.floor(Math.random() * BUBBLE_GRADIENTS.length)];
+    const driftX = fast
+      ? `${(Math.random() * 64 - 32).toFixed(1)}px`
+      : `${(Math.random() * 28 - 22).toFixed(1)}px`;
+    const durMs = fast
+      ? Math.round((0.95 + Math.random() * 0.55) * 1000)
+      : Math.round((3.4 + Math.random() * 1.4) * 1000);
+    const size = fast ? Math.round(30 + Math.random() * 10) : Math.round(28 + Math.random() * 6);
+
+    setBubbles((prev) => [
+      ...prev.slice(-36),
+      { id, icon, bg, x, y, driftX, dur: `${(durMs / 1000).toFixed(2)}s`, size, fast },
+    ]);
+    window.setTimeout(() => {
+      setBubbles((prev) => prev.filter((b) => b.id !== id));
+    }, durMs + 80);
+  }, []);
+
+  const spawnRipple = useCallback((x: number, y: number) => {
+    const id = `rip_${Date.now()}_${Math.random()}`;
+    setRipples((prev) => [...prev.slice(-8), { id, x, y }]);
+    window.setTimeout(() => {
+      setRipples((prev) => prev.filter((r) => r.id !== id));
+    }, 620);
+  }, []);
+
+  const triggerFastBurst = useCallback(
+    (count = 14) => {
+      const w = viewerStageRef.current?.clientWidth || 390;
+      const h = viewerStageRef.current?.clientHeight || 760;
+      for (let i = 0; i < count; i += 1) {
+        window.setTimeout(() => {
+          spawnBubble(w * 0.45 + Math.random() * (w * 0.48), h - 84 - Math.random() * 45, true);
+        }, i * 55);
+      }
+      setHeartsLikesTotal((c) => c + count);
+    },
+    [spawnBubble]
+  );
+
+  // Ambient slow right-bottom bubbles while in Viewer screen
+  useEffect(() => {
+    if (flowScreen !== 'viewer') return;
+    const id = window.setInterval(() => {
+      const w = viewerStageRef.current?.clientWidth || 390;
+      const h = viewerStageRef.current?.clientHeight || 760;
+      spawnBubble(w - 30 - Math.random() * 34, h - 84 - Math.random() * 24, false);
+    }, 950);
+    return () => window.clearInterval(id);
+  }, [flowScreen, spawnBubble]);
+
+  /* =========================================================================
+     GIFT BOX, MARQUEE & STARTER TIER WALLET
+     ========================================================================= */
+  const effectiveDiamonds = userWallet?.diamondBalance ?? STARTER_DIAMOND_ALLOCATION;
+  const effectiveBeansBalance = (userWallet?.beansBalance ?? 0) + localBeansEarned;
+  const liveSessionBeans = useMemo(
+    () =>
+      roomGiftEvents.reduce((sum, ev) => sum + (ev.beansEarned || 0), 0) + localBeansEarned,
+    [roomGiftEvents, localBeansEarned]
+  );
+
+  const [sendingGift, setSendingGift] = useState(false);
+  const [localOverlayEvents, setLocalOverlayEvents] = useState<RoomGiftEventRecord[]>([]);
+  const [marqueeHighlights, setMarqueeHighlights] = useState<string[]>([
+    `✦ MEEi LIVE STUDIO · ${effectiveName} Live · Switch Pre-Live, Creator & Viewer anytime ✦`,
+    '✧ GIFT BOX & PK ARENA · Send gifts, boost PK scores & join guest live seats ✧',
+    '✦ HD STREAM & BUBBLES · Tap viewer stage for fast heart & like bubble bursts ✦',
+  ]);
+
+  const pushMarqueeText = useCallback((text: string) => {
+    setMarqueeHighlights((prev) => [text, ...prev].slice(0, 6));
+  }, []);
+
+  const activeAdminMarquee = streamPopupMarquee || saMarquee;
+  const combinedMarqueeString = useMemo(() => {
+    const adminBanner =
+      activeAdminMarquee?.active && activeAdminMarquee.text
+        ? `✦ ${activeAdminMarquee.text} ✦`
+        : null;
+    return (adminBanner ? [adminBanner, ...marqueeHighlights] : marqueeHighlights).join(
+      '    •    '
+    );
+  }, [activeAdminMarquee, marqueeHighlights]);
+
+  const combinedGiftOverlayEvents: RoomGiftEventRecord[] = useMemo(() => {
+    const remote = roomGiftEvents.map(toRoomGiftOverlayEvent);
+    return [...remote, ...localOverlayEvents];
+  }, [roomGiftEvents, localOverlayEvents]);
+
+  const handleSendStudioGift = async (gift: VirtualGiftRecord, qty: number) => {
+    const totalDiamonds = gift.diamondPrice * qty;
+    const totalBeans = gift.beansReward * qty;
+
+    if (effectiveDiamonds < totalDiamonds) {
       setDiamondShopOpen(true);
+      onShowToast('Insufficient Diamonds');
       return;
     }
 
     setSendingGift(true);
     try {
-      const result = await sendCreatorStudioGiftTransaction({
-        senderUid: user.uid,
-        senderName: effectiveName,
-        roomId: currentRoomId,
-        gift,
-        qty: cleanQty,
-        pkInviteId: activePkInviteId,
-        pkSide: isPkActive ? pkTargetSide : undefined,
-      });
-
-      setEnsuredWallet((prev) =>
-        prev
-          ? { ...prev, diamondBalance: result.nextDiamondBalance, updatedAtMs: Date.now() }
-          : {
-              uid: user.uid,
-              diamondBalance: result.nextDiamondBalance,
-              beansBalance: 0,
-              updatedAtMs: Date.now(),
-            }
-      );
-
-      if (comboClearTimerRef.current !== null) {
-        window.clearTimeout(comboClearTimerRef.current);
+      if (user?.uid && currentRoomId) {
+        try {
+          await sendCreatorStudioGiftTransaction({
+            senderUid: user.uid,
+            senderName: effectiveName,
+            roomId: currentRoomId,
+            gift,
+            qty,
+            pkInviteId: pkActive ? activePkInviteId : undefined,
+            pkSide: pkActive ? 'left' : undefined,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Unable to send gift';
+          onShowToast(msg);
+          if (msg.toLowerCase().includes('diamond')) {
+            setDiamondShopOpen(true);
+          }
+          return;
+        }
+      } else {
+        setLocalBeansEarned((b) => b + totalBeans);
+        setLocalOverlayEvents((prev) => [
+          ...prev,
+          {
+            eventId: `loc_gift_${Date.now()}`,
+            roomId: currentRoomId || 'studio_local',
+            roomType: 'live_house',
+            senderUid: activeUid,
+            senderName: flowScreen === 'viewer' ? `${effectiveName} (Viewer)` : effectiveName,
+            hostUid: hostUidForScreen,
+            hostName: hostNameForScreen,
+            giftId: gift.giftId,
+            giftName: gift.name,
+            thumbnailUrl: gift.thumbnailUrl,
+            animationUrl: gift.animationUrl,
+            animationType: gift.animationType,
+            durationSeconds: Math.max(3, gift.durationSeconds || 4),
+            qty,
+            diamondsSpent: totalDiamonds,
+            beansEarned: totalBeans,
+            createdAtMs: Date.now(),
+          },
+        ]);
       }
-      setGiftComboBanner((prev) => ({
-        key: Date.now(),
-        senderName: effectiveName,
-        giftName: result.event.giftName,
-        thumbnailUrl: result.event.thumbnailUrl,
-        qty: cleanQty,
-        comboCount: prev && prev.giftName === result.event.giftName ? prev.comboCount + 1 : 1,
-        beansEarned: result.event.beansEarned,
-      }));
-      comboClearTimerRef.current = window.setTimeout(() => {
-        if (isMountedRef.current) setGiftComboBanner(null);
-      }, 4500);
 
-      setGiftBoxOpen(false);
-      sendLiveRoomMessage({
-        roomId: currentRoomId,
-        senderUid: user.uid,
-        senderName: effectiveName,
-        text: `Sent 🎁 ${result.event.giftName} ×${cleanQty} (+${result.event.beansEarned.toLocaleString()} Beans)`,
-        msgType: 'gift',
-      }).catch(() => {});
+      if (pkActive && (!user?.uid || !currentRoomId)) {
+        setLocalPkHostBonus((p) => p + totalBeans);
+      }
 
-      onShowToast(
-        `Sent ${result.event.giftName} ×${cleanQty} → ${hostName}${
-          isPkActive ? ` (${pkTargetSide === 'left' ? 'Left Team' : 'Right Team'})` : ''
-        }`
-      );
-    } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Unable to send virtual gift');
+      const senderLabel = flowScreen === 'viewer' ? 'You (Viewer)' : effectiveName;
+      pushChatEntry(senderLabel, `sent ${gift.name} ×${qty} (💎 ${totalDiamonds.toLocaleString()})`, true);
+      pushMarqueeText(`✦ GIFT ALERT · ${senderLabel} sent ${gift.name} ×${qty} ✦`);
+      if (flowScreen === 'viewer') triggerFastBurst(14);
+      setCreatorSheet(null);
+      setViewerSheet(null);
+      onShowToast(`Sent ${gift.name} ×${qty}`);
     } finally {
       setSendingGift(false);
     }
   };
 
-  const applyModeration = async (action: 'Kickout' | 'Mute' | 'Block' | 'Make Admin') => {
-    if (!inspectedUser) return;
-    const targetUid = inspectedUser.uid;
-
-    if (action === 'Kickout') {
-      setModeratedUsers((prev) => ({
-        ...prev,
-        [targetUid]: { ...prev[targetUid], kicked: true },
-      }));
-      if (soloGuestProfile?.uid === targetUid) {
-        setSoloGuestProfile(null);
-      }
-      if (currentRoomId && isHostOwner && remoteSeats) {
-        const seatMatch = remoteSeats.find((rs) => rs.occupantUid === targetUid);
-        if (seatMatch) {
-          await vacateRoomSeatRemote({ roomId: currentRoomId, seat: seatMatch }).catch(() => {});
-        }
-      }
-      setLocalSeatsFallback((prev) =>
-        prev.map((s) => (s.guest?.uid === targetUid ? { ...s, guest: null } : s))
-      );
-      setInspectedUser(null);
-      onShowToast(`${inspectedUser.name} removed from stage`);
-      return;
+  /* =========================================================================
+     END LIVE & SCREEN SWITCHING
+     ========================================================================= */
+  const handleConfirmEndLive = async () => {
+    stopAllMusic();
+    setPkActive(false);
+    setActivePkInviteId(null);
+    setPkRunning(false);
+    if (currentRoomId && user?.uid && activeRoom?.hostUid === user.uid) {
+      await updateLiveRoomSession(currentRoomId, { status: 'ended' }).catch(() => {});
+      onLiveEnded?.(currentRoomId);
     }
-
-    const patchField =
-      action === 'Mute' ? 'muted' : action === 'Block' ? 'blocked' : 'admin';
-    const nextVal = !inspectedUser[patchField];
-
-    setModeratedUsers((prev) => ({
-      ...prev,
-      [targetUid]: { ...prev[targetUid], [patchField]: nextVal },
-    }));
-    setInspectedUser((prev) => (prev ? { ...prev, [patchField]: nextVal } : null));
-
-    if (action === 'Mute') {
-      if (currentRoomId && isHostOwner && remoteSeats) {
-        const seatMatch = remoteSeats.find((rs) => rs.occupantUid === targetUid);
-        if (seatMatch) {
-          await toggleRoomSeatMicRemote({
-            roomId: currentRoomId,
-            seat: seatMatch,
-            micOn: !nextVal,
-          }).catch(() => {});
-        }
-      }
-      setPkParticipants((prev) =>
-        prev.map((p) => (p.uid === targetUid ? { ...p, muted: nextVal } : p))
-      );
-    }
-    onShowToast(`${inspectedUser.name} ${action}: ${nextVal ? 'ON' : 'OFF'}`);
+    setEndLiveModalState({ open: true, ended: true });
+    onShowToast('Live Stream Ended');
   };
 
-  const mergedComments = useMemo(() => {
-    const remote = liveMessages.map((m) => ({
-      id: m.id,
-      user: {
-        id: m.senderUid,
-        uid: m.senderUid,
-        name: m.senderName,
-        userId: m.senderPublicId || getMeeiPublicId(m.senderUid),
-        idLevel: 'Live',
-        avatar: livePresence.find((p) => p.uid === m.senderUid)?.avatar || '',
-      } as StudioPersonProfile,
-      text: m.text,
-      kind: (m.msgType === 'gift' ? 'gift' : m.msgType === 'system' ? 'join' : 'chat') as
-        | 'chat'
-        | 'join'
-        | 'gift',
-      level: 18,
-    }));
-    return [...chatItems, ...remote]
-      .filter((c) => {
-        const mod = moderatedUsers[c.user.uid];
-        return !mod?.blocked && !mod?.kicked;
-      })
-      .filter((c) => {
-        const k = c.kind || 'chat';
-        if (chatFilterTab === 'chat') return k === 'chat';
-        if (chatFilterTab === 'room') return k === 'join' || k === 'gift' || k === 'notice';
-        return true;
-      })
-      .slice(-8);
-  }, [chatItems, liveMessages, livePresence, moderatedUsers, chatFilterTab]);
-
-  const topSupporters = useMemo(() => {
-    const ranks = computeTopSupportersFromEvents(studioGiftEvents, 2);
-    return ranks.map((r) => {
-      const matched = livePresence.find((p) => p.uid === r.uid);
-      const formatted =
-        r.totalBeans >= 1000
-          ? `${(r.totalBeans / 1000).toFixed(1)}K`
-          : r.totalBeans.toLocaleString();
-      return {
-        viewer: {
-          id: r.uid,
-          uid: r.uid,
-          name: r.name,
-          userId: matched?.publicId || getMeeiPublicId(r.uid),
-          idLevel: `${r.totalBeans.toLocaleString()} Beans`,
-          avatar: matched?.avatar || '',
-          muted: Boolean(moderatedUsers[r.uid]?.muted),
-          blocked: Boolean(moderatedUsers[r.uid]?.blocked),
-        } as StudioPersonProfile,
-        scoreLabel: formatted,
-      };
-    });
-  }, [studioGiftEvents, livePresence, moderatedUsers]);
-
-  const pendingJoinRequests = useMemo(
-    () => joinRequests.filter((r) => r.status === 'pending'),
-    [joinRequests]
-  );
-
-  const handleToggleAllSeatsLock = async () => {
-    const guestSlots = seatSlots.slice(0, seatTotal).filter((s) => !s.isHost);
-    const lockTarget = guestSlots.some((s) => !s.locked);
-    if (currentRoomId && isHostOwner && remoteSeats) {
-      await Promise.all(
-        remoteSeats
-          .filter((rs) => !rs.isHost && rs.seatIndex < seatTotal)
-          .map((rs) =>
-            toggleRoomSeatLockRemote({ roomId: currentRoomId, seat: rs, locked: lockTarget }).catch(
-              () => {}
-            )
-          )
-      );
-    } else {
-      setLocalSeatsFallback((prev) =>
-        prev.map((s) => (!s.isHost && s.index < seatTotal ? { ...s, locked: lockTarget } : s))
-      );
-    }
-    onShowToast(lockTarget ? 'Guest seats locked' : 'Guest seats unlocked');
-  };
-
-  const handleJoinNextAvailableSeat = async () => {
-    if (!user?.uid) {
-      onShowToast('Sign in required to join a voice seat');
-      return;
-    }
-    const freeIdx = seatSlots.findIndex(
-      (s, i) => i < seatTotal && !s.isHost && !s.guest && !s.locked
-    );
-    if (freeIdx === -1) {
-      onShowToast('No unlocked seats open');
-      return;
-    }
-    if (currentRoomId && remoteSeats) {
-      const targetRemote = remoteSeats.find((r) => r.seatIndex === freeIdx);
-      if (targetRemote) {
-        try {
-          await claimRoomSeatRemote({
-            roomId: currentRoomId,
-            seat: targetRemote,
-            uid: user.uid,
-            displayName: effectiveName,
-            avatar: effectiveAvatar,
-          });
-          onShowToast(`Joined Seat ${freeIdx + 1}`);
-        } catch (err) {
-          onShowToast(err instanceof Error ? err.message : 'Unable to join seat');
-        }
-        return;
-      }
-    }
-    setLocalSeatsFallback((prev) =>
-      prev.map((s) => (s.index === freeIdx ? { ...s, guest: hostProfile } : s))
-    );
-    onShowToast(`Joined Seat ${freeIdx + 1}`);
-  };
-
-  const handleRespondJoinRequest = async (
-    req: LiveRoomJoinRequestRecord,
-    decision: 'approved' | 'rejected'
-  ) => {
-    if (!currentRoomId || !user?.uid) return;
-    try {
-      await respondLiveRoomJoinRequest({
-        roomId: currentRoomId,
-        requestId: req.id,
-        status: decision,
-      });
-      if (decision === 'approved') {
-        if (req.requestKind === 'private_join') {
-          await grantPrivateRoomAccess({
-            roomId: currentRoomId,
-            grantUid: req.requesterUid,
-            grantedByHostUid: user.uid,
-            displayName: req.requesterName,
-          });
-        } else if (req.requestKind === 'audio_seat' && remoteSeats) {
-          const openSeat = remoteSeats.find(
-            (rs) => !rs.isHost && rs.seatIndex < seatTotal && !rs.occupantUid && !rs.locked
-          );
-          if (openSeat) {
-            await claimRoomSeatRemote({
-              roomId: currentRoomId,
-              seat: openSeat,
-              uid: req.requesterUid,
-              displayName: req.requesterName,
-            });
-          }
-        } else if (req.requestKind === 'guest_live') {
-          setSoloGuestProfile({
-            id: req.requesterUid,
-            uid: req.requesterUid,
-            name: req.requesterName,
-            userId: req.requesterPublicId || getMeeiPublicId(req.requesterUid),
-            idLevel: 'Guest',
-            avatar: livePresence.find((p) => p.uid === req.requesterUid)?.avatar || '',
-          });
-        }
-      }
-      onShowToast(
-        decision === 'approved'
-          ? `Approved ${req.requesterName}`
-          : `Declined ${req.requesterName}`
-      );
-    } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Unable to update request');
+  const switchFlowScreen = (target: UnifiedFlowScreen) => {
+    setFlowScreen(target);
+    setCreatorSheet(null);
+    setViewerSheet(null);
+    setCreatorEmojiOpen(false);
+    setViewerEmojiOpen(false);
+    setActivePreLiveDrawer(null);
+    if (target !== 'viewer' && cameraEnabled && !activeStreamRef.current) {
+      void requestHardwareCamera(cameraFacing, false);
     }
   };
 
-  // Strict 18+ Safety Age Gate (Minimalist White & Gold Editorial)
-  if (!canAccessLive18Plus) {
+  /* =========================================================================
+     EARLY SAFETY GATES: MODERATION / 18+ / PRIVATE ROOM LOCK
+     ========================================================================= */
+  if (activeModeration) {
     return (
-      <div className="cs-studio-root studio-outer-frame w-full h-full bg-[#FFFFFF] text-[#060606] flex flex-col items-center justify-center p-6 text-center space-y-5 sm:rounded-[38px]">
-        <div className="w-16 h-16 rounded-3xl bg-[#F8F7F4] border border-[#D4AF37] flex items-center justify-center text-[#9A7214] shadow-sm">
-          <Lock className="w-7 h-7" />
-        </div>
-        <div className="space-y-1.5 max-w-xs">
-          <span className="px-2.5 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9.5px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-            18+ STUDIO SAFETY GATE
-          </span>
-          <h2 className="text-lg font-extrabold text-[#060606] display-tight pt-1">
-            {isPermanentlyUnder18
-              ? 'Broadcasting Disabled (Under 18)'
-              : 'Verify Age 18+ for Creator Studio'}
-          </h2>
-          <p className="text-xs font-medium text-[#5A5852] leading-relaxed">
-            {isPermanentlyUnder18
-              ? `Your account age (${userPrivacy?.verifiedAge}) is under 18. Creator Studio is disabled.`
-              : 'MEEi Live, Multi PK, Audio & Private Rooms require confirmed age 18 or older.'}
+      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#12081F] text-[#FAF7F2]">
+        <div className="max-w-xs w-full rounded-[28px] sheet-surface p-6 space-y-4">
+          <Shield className="w-10 h-10 text-[#574170] mx-auto" />
+          <h2 className="text-base font-extrabold text-[#1B0F29]">Studio Access Restricted</h2>
+          <p className="text-xs font-bold text-[#574170]">
+            {activeModeration.warningText ||
+              `An active moderation hold (${activeModeration.banStatus.replace(/_/g, ' ')}) applies to this account.`}
           </p>
-        </div>
-
-        {!isPermanentlyUnder18 && onUpdatePrivacy && (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              const parsed = Math.floor(Number(ageGateInput) || 0);
-              if (parsed < 13 || parsed > 110) {
-                onShowToast('Enter valid age (13–110)');
-                return;
-              }
-              const base = userPrivacy || getDefaultUserPrivacySettings();
-              await onUpdatePrivacy({
-                ...base,
-                verifiedAge: parsed,
-                age18Confirmed: parsed >= 18,
-                updatedAtMs: Date.now(),
-              });
-              onShowToast(parsed >= 18 ? '18+ verified! Opening Studio' : 'Under 18 saved');
-            }}
-            className="flex items-center gap-2 w-full max-w-xs"
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2.5 rounded-full pill-gradient-active text-xs font-extrabold cursor-pointer"
           >
-            <input
-              type="number"
-              min={13}
-              max={110}
-              value={ageGateInput}
-              onChange={(e) => setAgeGateInput(e.target.value)}
-              className="flex-1 h-11 rounded-xl border border-[#D4AF37] bg-[#F8F7F4] px-3.5 text-sm font-bold text-[#060606] focus:outline-none font-mono-tabular"
-            />
-            <button
-              type="submit"
-              className="cs-tactile h-11 px-5 rounded-xl bg-[#060606] hover:bg-[#1B1B1B] text-[#F6E27A] border border-[#D4AF37] text-xs font-extrabold cursor-pointer shadow-sm"
-            >
-              Confirm
-            </button>
-          </form>
-        )}
-
-        <button
-          type="button"
-          onClick={onClose}
-          className="cs-tactile min-h-[44px] px-6 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] text-[#5A5852] text-xs font-extrabold cursor-pointer"
-        >
-          Back to App
-        </button>
+            Back to MEEi
+          </button>
+        </div>
       </div>
     );
   }
 
-  const mmStr = String(Math.floor(pkSecondsLeft / 60)).padStart(2, '0');
-  const ssStr = String(pkSecondsLeft % 60).padStart(2, '0');
-  const isSeatMode = currentMode === 'Audio Room' || currentMode === 'Private Room';
-  const elapsedSec = Math.max(1, Math.floor((Date.now() - liveStartedAt) / 1000));
-  const elapsedFormatted = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(
-    elapsedSec % 60
-  ).padStart(2, '0')}`;
-
-  const effectiveBeansBalance = userWallet
-    ? userWallet.beansBalance
-    : ensuredWallet
-    ? ensuredWallet.beansBalance
-    : 0;
-
-  const preModeTag =
-    currentMode === 'Live'
-      ? `SOLO LIVE · HD ${hdProfile.toUpperCase()} CENTER LOCK`
-      : currentMode === 'Multi PK'
-      ? `${pkHostCount}-HOST BATTLE · FIRE & BIJLI`
-      : currentMode === 'Audio Room'
-      ? 'VOICE STAGE · WHITE SEAT LINES'
-      : 'PRIVATE ROOM · PASSCODE & INVITE';
-
-  const preModeHeading =
-    currentMode === 'Live'
-      ? 'MEEi Creator Live Studio'
-      : currentMode === 'Multi PK'
-      ? 'Multi PK Battle Arena'
-      : currentMode === 'Audio Room'
-      ? 'MEEi Audio Room'
-      : 'MEEi Private Room';
-
-  const preModeDesc =
-    currentMode === 'Live'
-      ? 'Upright 0° center HD camera • 18 Face Filters, PK Arena, Guest Live & EXP gifts'
-      : currentMode === 'Multi PK'
-      ? `Compact ${pkHostCount}-host frame • Top-center countdown • Live scores & comments below`
-      : currentMode === 'Audio Room'
-      ? 'Seats above comments • Lock/unlock & seat count • Join seat & EXP gifts'
-      : 'Custom room passcode & invite link • Seat controls, mic/mute/kickout & EXP gifts';
-
-  const hostDisplayName = activeRoom?.hostName || effectiveName;
-  const hostDisplayAvatar = activeRoom?.hostAvatar || effectiveAvatar;
-  const hostDisplayPublicId = activeRoom?.hostPublicId || effectiveMeeiId;
-
-  const pairedMultiRows = Array.from(
-    { length: Math.max(visibleLeftHosts.length, visibleRightHosts.length) },
-    (_, idx) => ({ left: visibleLeftHosts[idx], right: visibleRightHosts[idx] })
-  ).flatMap(({ left, right }) => [left, right].filter(Boolean) as PkParticipant[]);
-
-  return (
-    <div className="cs-studio-root studio-outer-frame relative w-full h-full flex flex-col bg-[#FFFFFF] text-[#060606] overflow-hidden select-none sm:rounded-[38px]">
-      {/* Big-Screen Virtual Gift Playback Overlay */}
-      <CreatorStudioGiftOverlay events={combinedGiftEvents} />
-
-      {/* Big Animated Emoji Burst Overlay (visible across Pre-Live, Live & open sheets) */}
-      {bigBursts.length > 0 && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-24 flex flex-col items-center justify-end z-50">
-          {bigBursts.map((b) => (
-            <div key={b.id} className="big-emoji-burst text-5xl leading-none drop-shadow-lg">
-              {b.glyph}
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* ===================================================================
-           (1) PRE-LIVE STUDIO SCREEN (Minimalist White & Gold Editorial)
-           =================================================================== */}
-      {!isLiveRunning ? (
-        <section className="locked-stage-box flex-1 w-full h-full bg-[#0B0B0F] flex flex-col justify-between">
-          {/* Locked Upright 0deg Camera / Studio HD Canvas */}
-          {currentMode !== 'Audio Room' ? (
-            <>
-              <video
-                ref={preVideoRef}
-                autoPlay
-                playsInline
-                muted
-                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
-                className={`locked-camera-surface z-0 ${
-                  usingHardwareCamera ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                }`}
-              />
-              <canvas
-                ref={preCanvasRef}
-                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
-                className={`locked-camera-surface z-0 ${
-                  usingHardwareCamera ? 'opacity-0 pointer-events-none' : 'opacity-100'
-                }`}
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#060606]/92 via-black/15 to-[#060606]/72 pointer-events-none z-10" />
-            </>
-          ) : (
-            <div className="absolute inset-0 bg-gradient-to-b from-[#171511] via-[#0E0E12] to-[#060606] z-0 flex flex-col items-center justify-center p-4">
-              <div
-                className={`w-20 h-20 rounded-full avatar-gold-ring shadow-lg ${
-                  micActive && micLevel > 10 ? 'cs-speak-ring' : ''
-                }`}
-              >
-                <StudioAvatar
-                  src={effectiveAvatar}
-                  alt={effectiveName}
-                  fallbackLabel={effectiveName}
-                  className="w-full h-full rounded-full object-cover"
-                />
-              </div>
-              <p className="mt-2.5 text-sm font-extrabold text-white display-tight">{effectiveName}</p>
-              <p className="text-[11px] font-bold text-[#F6E27A]">
-                Audio Stage Ready · {seatTotal} Voice Seats
-              </p>
-            </div>
-          )}
-
-          {/* Locked Center Framing Guide & 1-Tap HD Camera Activation */}
-          {stabilizerLocked && currentMode !== 'Audio Room' && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-10">
-              <div className="w-40 h-52 rounded-3xl border border-[#F6E27A]/30 relative">
-                <span className="w-3 h-3 border-t-2 border-l-2 border-[#F6E27A]/80 absolute top-0 left-0 rounded-tl-sm" />
-                <span className="w-3 h-3 border-t-2 border-r-2 border-[#F6E27A]/80 absolute top-0 right-0 rounded-tr-sm" />
-                <span className="w-3 h-3 border-b-2 border-l-2 border-[#F6E27A]/80 absolute bottom-0 left-0 rounded-bl-sm" />
-                <span className="w-3 h-3 border-b-2 border-r-2 border-[#F6E27A]/80 absolute bottom-0 right-0 rounded-br-sm" />
-              </div>
-            </div>
-          )}
-
-          {currentMode !== 'Audio Room' && !usingHardwareCamera && !cameraStarting && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center z-20">
-              <button
-                type="button"
-                onClick={() => startOrRetryHardwareCamera(true)}
-                className="pointer-events-auto cs-tactile px-4 py-2.5 rounded-full bg-[#F6E27A] hover:bg-[#FBE98E] text-[#060606] border border-[#D4AF37] text-xs font-extrabold flex items-center gap-2 shadow-2xl cursor-pointer"
-              >
-                <Camera className="w-4 h-4" />
-                <span>{cameraPermissionDenied ? 'Allow HD Camera' : 'Enable HD Camera'}</span>
-              </button>
-            </div>
-          )}
-
-          {/* Top Bar: Back + HD Quality + Camera Controls + 4 Mode Switcher Tabs */}
-          <div className="relative z-20 px-3.5 pt-3.5 pt-safe space-y-2">
-            <div className="flex items-center justify-between gap-1.5 flex-wrap">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopHardwareCamera();
-                    onClose();
-                  }}
-                  aria-label="Back to App"
-                  className="cs-tactile w-8 h-8 rounded-full bg-[#0E0E12]/88 hover:bg-[#171720] backdrop-blur-md border border-[#F6E27A]/45 text-white flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = hdProfile === '1080p' ? '720p' : '1080p';
-                    setHdProfile(next);
-                    if (usingHardwareCamera) {
-                      startOrRetryHardwareCamera(
-                        false,
-                        facingModePref,
-                        activeDeviceIdRef.current || undefined,
-                        next
-                      );
-                    }
-                    onShowToast(`Quality: HD ${next.toUpperCase()}`);
-                  }}
-                  className="cs-tactile px-2.5 py-1 rounded-full bg-[#0E0E12]/88 hover:bg-[#171720] backdrop-blur-md border border-[#F6E27A]/55 text-[10px] font-mono-tabular font-extrabold text-[#F6E27A] flex items-center gap-1.5 transition cursor-pointer"
-                >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      usingHardwareCamera ? 'bg-emerald-400' : 'bg-[#F6E27A]'
-                    }`}
-                  />
-                  <span>HD {hdProfile.toUpperCase()}</span>
-                  <span className="text-white/40">•</span>
-                  <span>{stabilizerLocked ? '0° LOCKED' : '0° OPEN'}</span>
-                </button>
-              </div>
-
-              <div className="flex items-center gap-1 shrink-0">
-                {currentMode !== 'Audio Room' && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => startOrRetryHardwareCamera(true)}
-                      className="cs-tactile px-2.5 py-1 rounded-full bg-[#F6E27A] hover:bg-[#FBE98E] text-[#060606] text-[10px] font-extrabold flex items-center gap-1 transition shadow cursor-pointer"
-                    >
-                      <Video className="w-3 h-3" />
-                      <span>{cameraStarting ? 'Starting...' : 'Enable / Retry Camera'}</span>
-                    </button>
-
-                    <div className="flex items-center rounded-full bg-[#0E0E12]/88 border border-white/20 p-0.5">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectCameraFacing('user')}
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold transition cursor-pointer ${
-                          facingModePref === 'user'
-                            ? 'bg-[#F6E27A] text-[#060606]'
-                            : 'text-white/80 hover:text-white'
-                        }`}
-                      >
-                        Front
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSelectCameraFacing('environment')}
-                        className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold transition cursor-pointer ${
-                          facingModePref === 'environment'
-                            ? 'bg-[#F6E27A] text-[#060606]'
-                            : 'text-white/80 hover:text-white'
-                        }`}
-                      >
-                        Back
-                      </button>
-                    </div>
-                  </>
-                )}
-
-                {isAdmin && onOpenAdminPanel && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenAdminPanel('sa_hub')}
-                    className="cs-tactile px-2 py-1 rounded-full bg-[#0E0E12]/88 border border-[#D4AF37] text-[#F6E27A] text-[9.5px] font-extrabold flex items-center gap-1 cursor-pointer"
-                  >
-                    <Shield className="w-3 h-3" />
-                    <span>SA</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => setThreeLinesOpen(true)}
-                  aria-label="Open Face Filters & Studio Menu"
-                  className="cs-tactile w-7 h-7 rounded-full bg-[#0E0E12]/88 border border-[#F6E27A]/45 text-[#F6E27A] flex items-center justify-center cursor-pointer"
-                >
-                  <SlidersHorizontal className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-
-            {/* Camera, Network & Mic Telemetry Strip */}
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-[#0E0E12]/82 backdrop-blur-md border border-white/15 px-2.5 py-1">
-              <span className="text-[10px] font-semibold text-white/90 truncate">
-                {cameraStatusMsg}
-                {detectedLensCount >= 2 ? ' · Dual Lens' : ''}
-              </span>
-              <div className="flex items-center gap-2 shrink-0">
-                <span
-                  title={rtcDiagnostics.statusDetail}
-                  className="px-1.5 py-0.5 rounded-full bg-white/10 text-[8.5px] font-mono-tabular font-bold text-white/80 flex items-center gap-1"
-                >
-                  <Wifi
-                    className={`w-2.5 h-2.5 ${
-                      networkTelemetry.effectiveType !== 'offline' &&
-                      networkTelemetry.summary !== 'Offline'
-                        ? 'text-emerald-400'
-                        : 'text-rose-400'
-                    }`}
-                  />
-                  <span>{networkTelemetry.summary}</span>
-                </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setStabilizerLocked((v) => {
-                      onShowToast(!v ? 'Steady Lock ON (0° Upright)' : 'Steady Lock OFF');
-                      return !v;
-                    })
-                  }
-                  className="text-[9px] font-extrabold text-[#F6E27A] cursor-pointer"
-                >
-                  {stabilizerLocked ? 'Steady Lock: ON' : 'Steady Lock: OFF'}
-                </button>
-              </div>
-            </div>
-
-            {/* 4 Mode Selector Tabs (Live | Multi PK | Audio Room | Private Room) */}
-            <div className="grid grid-cols-4 gap-1 p-1 rounded-2xl bg-[#0E0E12]/84 backdrop-blur-md border border-white/15">
-              {(['Live', 'Multi PK', 'Audio Room', 'Private Room'] as StudioModeLabel[]).map(
-                (mode) => {
-                  const active = currentMode === mode || (mode === 'Multi PK' && currentMode === '1V1 PK');
-                  return (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setCurrentMode(mode)}
-                      className={`cs-tactile py-2 rounded-xl text-[11px] font-extrabold transition truncate cursor-pointer ${
-                        active
-                          ? 'bg-[#F6E27A] text-[#060606]'
-                          : 'text-[#FFFDF7] hover:bg-white/10'
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  );
-                }
-              )}
-            </div>
-
-            {/* Private Room Passcode & Seat Count Config */}
-            {currentMode === 'Private Room' && (
-              <div className="rounded-2xl bg-[#0E0E12]/86 backdrop-blur-md border border-[#F6E27A]/50 p-2.5 space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6E27A]">
-                    PRIVATE ROOM PASSCODE
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const prevSeat: SeatCountOption =
-                          seatTotal === 12 ? 9 : seatTotal === 9 ? 6 : 6;
-                        setSeatTotal(prevSeat);
-                        onShowToast(`${prevSeat} Seats active`);
-                      }}
-                      className="px-2 py-0.5 rounded bg-white/15 text-white text-[9px] font-extrabold cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <span className="text-[9px] font-mono-tabular font-bold text-[#F6E27A]">
-                      {seatTotal} Seats
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextSeat: SeatCountOption =
-                          seatTotal === 6 ? 9 : seatTotal === 9 ? 12 : 12;
-                        setSeatTotal(nextSeat);
-                        onShowToast(`${nextSeat} Seats active`);
-                      }}
-                      className="px-2 py-0.5 rounded bg-white/15 text-white text-[9px] font-extrabold cursor-pointer"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 rounded-xl bg-white/10 border border-white/15 px-2.5 py-1.5">
-                  <KeyRound className="w-3.5 h-3.5 text-[#F6E27A] shrink-0" />
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    maxLength={5}
-                    value={roomPasscode}
-                    onChange={(e) => setRoomPasscode(e.target.value.replace(/\D/g, '').slice(0, 5))}
-                    placeholder="Enter 5-digit passcode..."
-                    className="flex-1 bg-transparent text-xs font-mono-tabular font-bold text-white placeholder-white/50 focus:outline-none min-w-0"
-                  />
-                  <span className="text-[9px] font-mono-tabular text-white/75 truncate">
-                    meei.live/{roomPasscode || '88812'}
-                  </span>
-                </div>
-              </div>
-            )}
-
-            {/* Multi PK Timer & Host Count Selector */}
-            {currentMode === 'Multi PK' && (
-              <div className="rounded-2xl bg-[#0E0E12]/86 backdrop-blur-md border border-[#F6E27A]/50 px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6E27A]">
-                    PK TIMER
-                  </span>
-                  {([5, 10, 15] as PkDurationOption[]).map((mins) => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => {
-                        setPkMinutes(mins);
-                        setPkSecondsLeft(mins * 60);
-                        onShowToast(`PK Timer: ${String(mins).padStart(2, '0')}:00`);
-                      }}
-                      className={`px-2 py-0.5 rounded-lg text-[10px] font-mono-tabular font-extrabold transition cursor-pointer ${
-                        pkMinutes === mins
-                          ? 'bg-[#F6E27A] text-[#060606]'
-                          : 'bg-white/10 text-white'
-                      }`}
-                    >
-                      {String(mins).padStart(2, '0')}:00
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-1">
-                  {([4, 6] as MultiPkHostCount[]).map((c) => (
-                    <button
-                      key={c}
-                      type="button"
-                      onClick={() => setPkHostCount(c)}
-                      className={`px-2 py-0.5 rounded-lg text-[9.5px] font-extrabold transition cursor-pointer ${
-                        pkHostCount === c
-                          ? 'bg-[#F6E27A] text-[#060606]'
-                          : 'bg-white/10 text-white'
-                      }`}
-                    >
-                      {c} Hosts
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Audio Room Quick Seats Count Strip */}
-            {currentMode === 'Audio Room' && (
-              <div className="rounded-2xl bg-[#0E0E12]/86 backdrop-blur-md border border-[#F6E27A]/50 px-3 py-2 flex items-center justify-between gap-2">
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6E27A]">
-                  VOICE SEATS
-                </span>
-                <div className="flex items-center gap-1.5">
-                  {([6, 9, 12] as SeatCountOption[]).map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      onClick={() => {
-                        setSeatTotal(sz);
-                        onShowToast(`${sz} Seats selected`);
-                      }}
-                      className={`px-2.5 py-0.5 rounded-lg text-[10px] font-mono-tabular font-extrabold cursor-pointer ${
-                        seatTotal === sz
-                          ? 'bg-[#F6E27A] text-[#060606]'
-                          : 'bg-white/10 text-white'
-                      }`}
-                    >
-                      {sz} Seats
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Lower Studio Info + Editable Stream Title + 4x2 Translucent Icons Above Go Live */}
-          <div className="relative z-20 px-4 pb-5 pb-safe pt-3 space-y-2.5">
-            <div className="space-y-0.5">
-              <p className="text-[11px] font-extrabold uppercase tracking-[0.16em] text-[#F6E27A]">
-                {preModeTag}
-              </p>
-              <h1 className="text-xl font-extrabold text-white/95 display-tight leading-tight">
-                {preModeHeading}
-              </h1>
-              <p className="text-[11px] font-bold text-white/80 leading-snug">{preModeDesc}</p>
-            </div>
-
-            {/* Editable Room Title & Active Filter Badge */}
-            <div className="flex items-center gap-2 rounded-2xl bg-white/[0.14] backdrop-blur-md border border-white/20 px-3 py-2">
-              <Sparkles className="w-3.5 h-3.5 text-[#F6E27A] shrink-0" />
-              <input
-                type="text"
-                value={roomTopic}
-                onChange={(e) => setRoomTopic(e.target.value)}
-                placeholder="Enter live room title..."
-                className="flex-1 bg-transparent text-xs font-bold text-white placeholder-white/60 focus:outline-none min-w-0"
-              />
-              <button
-                type="button"
-                onClick={() => setThreeLinesOpen(true)}
-                className="px-2 py-0.5 rounded-full bg-white/15 text-[#F6E27A] text-[9px] font-extrabold shrink-0 cursor-pointer"
-              >
-                {filterKit.name}
-              </button>
-            </div>
-
-            {/* 4x2 Grid of 8 Lightly Translucent Icon Buttons Directly Above Go Live */}
-            <div className="grid grid-cols-4 gap-2">
-              <button
-                type="button"
-                onClick={() => startOrRetryHardwareCamera(true)}
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                <Video className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-bold truncate w-full text-center">
-                  {usingHardwareCamera ? 'Cam Live' : 'Cam Retry'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleFlipCamera}
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                <RotateCw className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-bold truncate w-full text-center">
-                  {facingModePref === 'user' ? 'Camera Flip' : 'Rear Flip'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setThreeLinesOpen(true)}
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                <Wand2 className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-bold truncate w-full text-center">
-                  Face Filters
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setStabilizerLocked((v) => {
-                    onShowToast(!v ? 'Steady Lock ON (0° Upright)' : 'Steady Lock OFF');
-                    return !v;
-                  })
-                }
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                <Crosshair className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-bold truncate w-full text-center">
-                  Steady Lock
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCurrentMode('Multi PK')}
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                <Timer className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-mono-tabular font-bold truncate w-full text-center">
-                  {String(pkMinutes).padStart(2, '0')}:00
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCurrentMode('Audio Room')}
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                <Users className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-bold truncate w-full text-center">
-                  Audio/Seats
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShareSheetOpen(true)}
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5 text-[#F6E27A]" />
-                <span className="text-[9px] font-bold truncate w-full text-center">
-                  Share/Invite
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setMicActive((m) => {
-                    onShowToast(!m ? 'Mic On' : 'Mic Muted');
-                    return !m;
-                  })
-                }
-                className="cs-tactile py-2 px-1.5 rounded-2xl bg-white/[0.14] hover:bg-white/[0.24] backdrop-blur-md border border-white/20 text-white flex flex-col items-center gap-1 transition cursor-pointer"
-              >
-                {micActive ? (
-                  <Mic className="w-3.5 h-3.5 text-[#F6E27A]" />
-                ) : (
-                  <MicOff className="w-3.5 h-3.5 text-rose-400" />
-                )}
-                <span className="text-[9px] font-bold truncate w-full text-center">
-                  {micActive ? 'Mic On' : 'Muted'}
-                </span>
-              </button>
-            </div>
-
-            {/* Prominent Gold Go Live CTA */}
-            <button
-              type="button"
-              disabled={startingLive}
-              onClick={handleGoLive}
-              className="cs-tactile w-full py-3.5 rounded-2xl bg-[#F6E27A] hover:bg-[#FBE98E] text-[#060606] text-sm font-extrabold tracking-wide shadow-xl flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
-            >
-              <Radio className="w-4 h-4" />
-              <span>
-                {startingLive
-                  ? 'Starting Live...'
-                  : currentMode === 'Live'
-                  ? 'Go Live'
-                  : `Go Live · ${currentMode}`}
-              </span>
-            </button>
-          </div>
-        </section>
-      ) : (
-        /* ===================================================================
-           (2) ACTIVE LIVE STUDIO SCREEN (Minimalist White & Gold Editorial)
-           =================================================================== */
-        <section className="locked-stage-box flex-1 w-full h-full bg-[#0A0A0E] flex flex-col justify-between">
-          {/* Full-Screen Solo Live Camera Layer With Thin Gold Rim (1.5px solid #D4AF37) */}
-          {currentMode === 'Live' && (
-            <div className="solo-thin-gold-rim locked-stage-box absolute inset-0 z-0 pointer-events-none">
-              <video
-                ref={soloVideoRef}
-                autoPlay
-                playsInline
-                muted
-                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
-                className={`locked-camera-surface ${
-                  usingHardwareCamera ? 'opacity-100' : 'opacity-0 pointer-events-none'
-                }`}
-              />
-              <canvas
-                ref={soloCanvasRef}
-                style={{ transform: lockedTransformCss, filter: computeFilterCss() }}
-                className={`locked-camera-surface ${
-                  usingHardwareCamera ? 'opacity-0 pointer-events-none' : 'opacity-100'
-                }`}
-              />
-              <div className="absolute inset-0 bg-gradient-to-b from-[#060606]/70 via-transparent to-[#060606]/85" />
-            </div>
-          )}
-
-          {/* Active Live Top Bar: Host Gold Ring + ID | Supporters + Viewers + Trophy + Requests + X */}
-          <header className="relative z-30 px-3 pt-3 pt-safe pb-1.5 flex items-center justify-between gap-1.5 bg-gradient-to-b from-[#060606]/90 via-[#060606]/55 to-transparent">
+  if (isPermanentlyUnder18 || !canAccessLive18Plus) {
+    return (
+      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#12081F] text-[#FAF7F2]">
+        <div className="max-w-xs w-full rounded-[28px] sheet-surface p-6 space-y-4">
+          <Shield className="w-10 h-10 text-[#574170] mx-auto" />
+          <h2 className="text-base font-extrabold text-[#1B0F29]">18+ Live Studio Safety Gate</h2>
+          <p className="text-xs font-bold text-[#574170]">
+            {isPermanentlyUnder18
+              ? 'Creator Live Studio is restricted for under-18 accounts.'
+              : 'Confirm you are 18+ to unlock MEEi Creator Live Studio.'}
+          </p>
+          {!isPermanentlyUnder18 && onUpdatePrivacy && (
             <button
               type="button"
               onClick={() => {
-                setManageModOpen(false);
-                setInspectedUser(hostProfile);
+                const base = userPrivacy || getDefaultUserPrivacySettings();
+                void onUpdatePrivacy({ ...base, age18Confirmed: true });
               }}
-              className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+              className="w-full py-2.5 rounded-full pill-gradient-active text-xs font-extrabold cursor-pointer"
             >
-              <div
-                className={`w-9 h-9 rounded-full avatar-gold-ring shrink-0 ${
-                  micActive && micLevel > 12 ? 'cs-speak-ring' : ''
-                }`}
-              >
-                <StudioAvatar
-                  src={hostDisplayAvatar}
-                  alt="Host Avatar"
-                  fallbackLabel={hostDisplayName}
-                  className="w-full h-full rounded-full object-cover bg-[#0E0E12]"
+              Confirm 18+ &amp; Enter Studio
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2.5 rounded-full option-card text-xs font-extrabold cursor-pointer"
+          >
+            Go Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!privateUnlocked && watchingRoom && watchingRoom.mode === 'private_room') {
+    return (
+      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#12081F] text-[#FAF7F2]">
+        <div className="max-w-xs w-full rounded-[28px] sheet-surface p-5 space-y-3.5">
+          <Lock className="w-9 h-9 text-[#574170] mx-auto" />
+          <h2 className="text-base font-extrabold text-[#1B0F29]">Private Live Room</h2>
+          <p className="text-xs font-bold text-[#574170]">
+            Enter {watchingRoom.hostName}&apos;s passcode or request private room entry.
+          </p>
+          <input
+            type="password"
+            value={passcodePromptInput}
+            onChange={(e) => setPasscodePromptInput(e.target.value)}
+            placeholder="Room passcode..."
+            className="w-full rounded-2xl option-card px-3 py-2 text-xs font-mono-tabular font-bold text-center text-[#1B0F29] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={async () => {
+              const hashed = await hashPrivateRoomCode(passcodePromptInput.trim());
+              if (hashed === watchingRoom.privateCodeHash) {
+                setPrivateUnlocked(true);
+                onShowToast('Private room unlocked');
+              } else {
+                onShowToast('Invalid room passcode');
+              }
+            }}
+            className="w-full py-2.5 rounded-full pill-gradient-active text-xs font-extrabold cursor-pointer"
+          >
+            Unlock Room
+          </button>
+          {user?.uid && (
+            <button
+              type="button"
+              disabled={joiningPrivateReq}
+              onClick={async () => {
+                setJoiningPrivateReq(true);
+                try {
+                  await sendLiveRoomJoinRequest({
+                    roomId: watchingRoom.roomId,
+                    requesterUid: user.uid,
+                    requesterName: effectiveName,
+                    requestKind: 'private_join',
+                  });
+                  onShowToast('Private access request sent to host');
+                } catch {
+                  onShowToast('Could not send request');
+                } finally {
+                  setJoiningPrivateReq(false);
+                }
+              }}
+              className="w-full py-2 rounded-full option-card text-xs font-extrabold cursor-pointer"
+            >
+              {joiningPrivateReq ? 'Sending...' : 'Request Host Approval'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-full py-2 rounded-full option-card text-xs font-bold text-[#574170] cursor-pointer"
+          >
+            Close
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  /* =========================================================================
+     RENDER UNIFIED LIVE STUDIO (PRE-LIVE | CREATOR LIVE | VIEWER LIVE)
+     ========================================================================= */
+  const displayRoomTitle = roomTitle.trim() || `${effectiveName} Live Studio`;
+  const activeTrack = musicTracks[currentTrackIdx] || musicTracks[0];
+  const activeQuality =
+    VIEWER_QUALITY_PRESETS.find((q) => q.id === selectedQualityId) || VIEWER_QUALITY_PRESETS[0];
+  const viewerStageImgSrc =
+    watchingRoom?.hostAvatar || customCoverUrl || effectiveAvatar || frontBackdropUrl;
+  const stageBackdropSrc =
+    !cameraEnabled && customCoverUrl
+      ? customCoverUrl
+      : cameraFacing === 'environment'
+      ? backBackdropUrl
+      : frontBackdropUrl;
+
+  const pkMinStr = String(Math.floor(pkSecRemaining / 60)).padStart(2, '0');
+  const pkSecStr = String(pkSecRemaining % 60).padStart(2, '0');
+
+  return (
+    <div
+      ref={rootFrameRef}
+      className="unified-studio-shell relative w-full h-full golden-rim-frame bg-[#12081F] text-[#FFFDF7] overflow-hidden flex flex-col select-none"
+    >
+      {/* =====================================================================
+          TOP UNIFIED FLOW BAR (1. Pre-Live | 2. Creator Live | 3. Viewer Live | Exit)
+          ===================================================================== */}
+      <nav
+        aria-label="Unified Studio Flow"
+        className="relative z-40 px-2.5 py-2 bg-[#170E1E]/95 backdrop-blur-md border-b border-white/10 flex items-center gap-1 shrink-0"
+      >
+        <button
+          type="button"
+          onClick={() => switchFlowScreen('prelive')}
+          className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
+            flowScreen === 'prelive'
+              ? 'pill-gradient-active'
+              : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
+          }`}
+        >
+          1. Pre-Live
+        </button>
+        <button
+          type="button"
+          onClick={() => switchFlowScreen('creator')}
+          className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
+            flowScreen === 'creator'
+              ? 'pill-gradient-active'
+              : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
+          }`}
+        >
+          2. Creator Live
+        </button>
+        <button
+          type="button"
+          onClick={() => switchFlowScreen('viewer')}
+          className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
+            flowScreen === 'viewer'
+              ? 'pill-gradient-active'
+              : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
+          }`}
+        >
+          3. Viewer Live
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Exit Studio"
+          title="Exit Creator Studio"
+          className="w-7 h-7 rounded-full frosted-hud hover:bg-white/15 flex items-center justify-center text-[#FAF7F2] shrink-0 cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </nav>
+
+      {/* Main Viewport Area Below Top Flow Switcher */}
+      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+        {/* ===================================================================
+            SHARED CAMERA STAGE (PRE-LIVE + CREATOR LIVE)
+            =================================================================== */}
+        {flowScreen !== 'viewer' && (
+          <div
+            ref={stageContainerRef}
+            onClick={(e) => {
+              const target = e.target as HTMLElement;
+              if (target.closest('button') || target.closest('input') || !stageContainerRef.current)
+                return;
+              const rect = stageContainerRef.current.getBoundingClientRect();
+              const x = Math.max(36, Math.min(rect.width - 36, e.clientX - rect.left));
+              const y = Math.max(70, Math.min(rect.height - 90, e.clientY - rect.top));
+              setFocusReticle({ x, y, key: Date.now() });
+            }}
+            className="absolute inset-0 z-0 overflow-hidden bg-[#170E1E]"
+          >
+            {/* Solo Full-Screen Camera Layer (Hidden only during Creator PK Split-Screen) */}
+            {!(flowScreen === 'creator' && pkActive) && (
+              <div className="relative w-full h-full">
+                {(!realCamReady || !cameraEnabled) && (
+                  <img
+                    src={stageBackdropSrc}
+                    alt="Studio Backdrop"
+                    className="camera-stage-feed transition-opacity duration-300"
+                    style={{
+                      transformOrigin: '50% 50%',
+                      transform: `scale(${cameraFacing === 'environment' ? 1 : -1}, 1)`,
+                      filter: combinedCameraFilterCss,
+                      opacity: cameraEnabled ? 1 : customCoverUrl ? 0.92 : 0.25,
+                    }}
+                  />
+                )}
+                <video
+                  ref={sharedVideoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  onLoadedMetadata={(e) => {
+                    void e.currentTarget.play().catch(() => {});
+                  }}
+                  className={`camera-stage-feed ${
+                    realCamReady && cameraEnabled ? '' : 'opacity-0 pointer-events-none'
+                  }`}
+                  style={{
+                    transformOrigin: '50% 50%',
+                    transform: `scale(${cameraFacing === 'environment' ? 1 : -1}, 1)`,
+                    filter: combinedCameraFilterCss,
+                  }}
                 />
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#F6E27A] live-pulse-dot shrink-0" />
-                  <p className="text-[11px] font-extrabold text-white truncate max-w-[92px]">
-                    {hostDisplayName}
-                  </p>
-                </div>
-                <p className="text-[9px] font-mono-tabular font-bold text-[#F6E27A] truncate">
-                  ID: {hostDisplayPublicId}
-                </p>
-              </div>
-            </button>
+            )}
 
-            <div className="flex items-center gap-1 shrink-0">
-              {/* Supporter / Active Viewer Gold Rings */}
-              {(topSupporters.length > 0 || allViewers.length > 0) && (
-                <div className="flex items-center -space-x-1.5">
-                  {(topSupporters.length > 0
-                    ? topSupporters.map((s) => s.viewer)
-                    : allViewers.slice(0, 3)
-                  )
-                    .slice(0, 3)
-                    .map((v) => (
-                      <button
-                        key={v.id}
-                        type="button"
-                        onClick={() => {
-                          setManageModOpen(false);
-                          setInspectedUser(v);
+            {/* 50/50 Split-Screen PK Battle Arena (Creator Live PK) */}
+            {flowScreen === 'creator' && pkActive && (
+              <div className="absolute inset-0 flex flex-col pt-24 pb-24 px-2.5 gap-2">
+                <div className="relative grid grid-cols-2 gap-1.5 h-[48%] rounded-3xl overflow-hidden border border-[#6C9BF2]/80 shadow-2xl bg-[#170E1E]">
+                  {/* Left: Host Live Camera */}
+                  <div className="relative h-full bg-[#1C1222] overflow-hidden">
+                    {realCamReady && cameraEnabled ? (
+                      <video
+                        ref={(el) => {
+                          if (el && activeStreamRef.current && el.srcObject !== activeStreamRef.current) {
+                            el.srcObject = activeStreamRef.current;
+                            void el.play().catch(() => {});
+                          }
                         }}
-                        title={v.name}
-                        className="w-6 h-6 rounded-full avatar-gold-ring shadow cursor-pointer"
-                      >
-                        <StudioAvatar
-                          src={v.avatar}
-                          alt={v.name}
-                          fallbackLabel={v.name}
-                          className="w-full h-full rounded-full object-cover bg-[#0E0E12]"
-                        />
-                      </button>
-                    ))}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="w-full h-full object-cover"
+                        style={{
+                          transform: `scale(${cameraFacing === 'environment' ? 1 : -1}, 1)`,
+                          filter: combinedCameraFilterCss,
+                        }}
+                      />
+                    ) : (
+                      <img
+                        src={effectiveAvatar || frontBackdropUrl}
+                        alt={effectiveName}
+                        className="w-full h-full object-cover"
+                      />
+                    )}
+                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full pill-gradient-active text-[8.5px] font-extrabold">
+                      {effectiveName} · {displayLeftPkScore.toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Right: Opponent Stream */}
+                  <div className="relative h-full bg-[#1C1222] overflow-hidden">
+                    <img
+                      src={pkParticipants[1]?.photo || backBackdropUrl}
+                      alt={pkParticipants[1]?.name || 'Opponent'}
+                      className="w-full h-full object-cover"
+                    />
+                    <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full btn-crisp-white text-[8.5px] font-extrabold">
+                      {pkParticipants[1]?.name || 'Opponent'} · {displayRightPkScore.toLocaleString()}
+                    </div>
+                  </div>
+
+                  {/* Center VS Banner & Timer */}
+                  <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none z-10">
+                    <div className="px-3.5 py-1 rounded-full pill-gradient-active border border-white/60 text-[10px] font-mono-tabular font-extrabold shadow-xl flex items-center gap-1.5">
+                      <Flame className="w-3 h-3" />
+                      <span>{pkModeLabel}</span>
+                      <span>·</span>
+                      <span>
+                        {pkMinStr}:{pkSecStr}
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Bottom PK Progress Tug-of-War Bar */}
+                  <div className="absolute inset-x-2 bottom-2 h-2.5 rounded-full bg-[#12081F]/85 overflow-hidden border border-white/25 flex">
+                    {(() => {
+                      const total = Math.max(1, displayLeftPkScore + displayRightPkScore);
+                      const leftPct = Math.round((displayLeftPkScore / total) * 100);
+                      return (
+                        <>
+                          <div
+                            className="h-full bg-gradient-to-r from-[#17E8FF] to-[#6BA5FF] transition-all duration-300"
+                            style={{ width: `${Math.max(15, Math.min(85, leftPct))}%` }}
+                          />
+                          <div className="flex-1 h-full bg-gradient-to-r from-[#A67CFF] to-[#EC4899]" />
+                        </>
+                      );
+                    })()}
+                  </div>
                 </div>
-              )}
+              </div>
+            )}
 
-              {isHostOwner && (
-                <button
-                  type="button"
-                  onClick={() => setRequestsDrawerOpen(true)}
-                  aria-label="Join Requests & Room Access"
-                  className="cs-tactile relative w-7 h-7 rounded-full bg-[#0E0E12]/90 border border-[#F6E27A]/55 text-[#F6E27A] flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <Bell className="w-3.5 h-3.5" />
-                  {pendingJoinRequests.length > 0 && (
-                    <span className="absolute -top-1 -right-1 px-1 min-w-[14px] h-3.5 rounded-full bg-rose-600 text-white text-[8px] font-black flex items-center justify-center font-mono-tabular">
-                      {pendingJoinRequests.length}
-                    </span>
-                  )}
-                </button>
-              )}
+            {/* 3x3 Rule-of-Thirds Grid */}
+            {grid3x3Enabled && (
+              <div className="pointer-events-none absolute inset-0">
+                <div className="absolute inset-y-0 left-1/3 w-px bg-white/25" />
+                <div className="absolute inset-y-0 left-2/3 w-px bg-white/25" />
+                <div className="absolute inset-x-0 top-1/3 h-px bg-white/25" />
+                <div className="absolute inset-x-0 top-2/3 h-px bg-white/25" />
+              </div>
+            )}
 
-              <button
-                type="button"
-                onClick={() => setHourRankModalOpen(true)}
-                aria-label="Open Host Rank & Gift Ledger"
-                className="cs-tactile w-7 h-7 rounded-full bg-[#0E0E12]/90 border border-[#F6E27A]/55 text-[#F6E27A] flex items-center justify-center shrink-0 cursor-pointer"
+            {/* Tap-to-Focus AF Reticle */}
+            {focusReticle && (
+              <div
+                key={focusReticle.key}
+                style={{ left: `${focusReticle.x}px`, top: `${focusReticle.y}px` }}
+                className="focus-reticle-anim pointer-events-none absolute w-16 h-16 rounded-2xl border-2 border-[#17E8FF] shadow-[0_0_16px_rgba(23,232,255,0.65)]"
               >
-                <Trophy className="w-3.5 h-3.5" />
-              </button>
+                <span className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#0A0A0D]/90 text-[8px] font-mono-tabular font-extrabold text-[#17E8FF]">
+                  AF
+                </span>
+              </div>
+            )}
 
-              {/* Total Viewers Button */}
+            {/* Edge Vignettes */}
+            <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-[#0A0A0D]/60 to-transparent pointer-events-none" />
+            <div className="absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#0A0A0D]/88 via-[#0A0A0D]/30 to-transparent pointer-events-none" />
+          </div>
+        )}
+
+        {/* ===================================================================
+            SCREEN 1: PRE-LIVE STUDIO
+            =================================================================== */}
+        {flowScreen === 'prelive' && (
+          <div className="relative z-20 flex-1 flex flex-col justify-between h-full">
+            {/* Top Bar */}
+            <header className="px-3.5 pt-3 pb-2 flex items-center justify-between gap-2 shrink-0">
+              <div className="flex items-center gap-2.5 px-2.5 py-1.5 rounded-2xl frosted-hud min-w-0">
+                <div className="w-10 h-10 rounded-full avatar-gold-ring shrink-0 overflow-hidden">
+                  <StudioAvatar
+                    src={effectiveAvatar}
+                    alt={effectiveName}
+                    fallbackLabel={effectiveName}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                </div>
+                <div className="flex-1 min-w-0 flex flex-col items-stretch">
+                  <span className="text-xs font-extrabold text-[#FFFDF7] leading-tight truncate max-w-[130px]">
+                    {effectiveName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleHostFollow}
+                    className={`mt-1 w-full px-3 py-0.5 rounded-full text-[9px] font-extrabold leading-tight tracking-wide text-center transition cursor-pointer ${
+                      isHostFollowed
+                        ? 'bg-[#F7F3FC] text-[#574170] border border-[#D8C9EE]'
+                        : 'pill-gradient-active hover:brightness-105'
+                    }`}
+                  >
+                    {isHostFollowed ? 'Following ✓' : 'Follow'}
+                  </button>
+                </div>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setViewersModalOpen(true)}
-                aria-label="Open Viewers List"
-                className="cs-tactile px-2 py-1 rounded-full bg-[#0E0E12]/90 hover:bg-[#1C1C24] border border-[#F6E27A]/55 text-white text-[10px] font-mono-tabular font-extrabold flex items-center gap-1 transition cursor-pointer"
-              >
-                <Eye className="w-3 h-3 text-[#F6E27A]" />
-                <span>{viewersTotal.toLocaleString()}</span>
-              </button>
-
-              {isAdmin && onOpenAdminPanel && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAdminPanel('sa_hub')}
-                  className="cs-tactile px-1.5 py-1 rounded-full bg-[#0E0E12]/90 border border-[#D4AF37] text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-0.5 cursor-pointer"
-                  title="SA Admin Hub"
-                >
-                  <Shield className="w-2.5 h-2.5" />
-                  <span>SA</span>
-                </button>
-              )}
-
-              {/* End Live Crisp White 'X' Button */}
-              <button
-                type="button"
-                onClick={() => setSummaryModalOpen(true)}
-                aria-label="End Live Stream"
-                className="cs-tactile w-7 h-7 rounded-full bg-[#FFFFFF] hover:bg-[#F8F7F4] text-[#060606] border border-[#D4AF37] flex items-center justify-center shadow transition cursor-pointer"
+                onClick={() => switchFlowScreen('creator')}
+                aria-label="Go to Creator Live"
+                className="w-9 h-9 rounded-full frosted-hud hover:border-[#17E8FF] flex items-center justify-center text-[#FFFDF7] transition shrink-0 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
-            </div>
-          </header>
+            </header>
 
-          {/* Compact Editorial Sub-Header: Beans, Hardware Cam, Diamonds Timer & PK Arena CTA */}
-          <div className="relative z-20 px-3 pt-0.5 pb-1 flex items-center justify-between gap-1.5 shrink-0">
-            <div className="flex items-center gap-1 min-w-0 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setHourRankModalOpen(true)}
-                className="cs-tactile px-2 py-0.5 rounded-full bg-[#0E0E12]/88 border border-[#D4AF37]/65 text-white text-[9.5px] font-extrabold flex items-center gap-1 font-mono-tabular cursor-pointer"
+            {/* Middle Stage: Live Camera Pill + Right Control Rail + Drawers */}
+            <div className="relative flex-1 px-3.5 py-1 flex items-start justify-between pointer-events-none">
+              <div className="pointer-events-auto pt-1 flex flex-col items-start gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleToggleCameraPower}
+                  className="px-3.5 py-1.5 rounded-full frosted-hud hover:border-[#17E8FF] text-[10px] font-extrabold text-[#FFFDF7] flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      cameraEnabled ? 'bg-[#17E8FF] live-pulse-dot' : 'bg-[#FF8A9B]'
+                    }`}
+                  />
+                  <span>{cameraEnabled ? 'Live Camera ON' : 'Live Camera OFF'}</span>
+                </button>
+
+                {cameraBlockedHint && (
+                  <button
+                    type="button"
+                    onClick={() => void requestHardwareCamera(cameraFacing, true)}
+                    className="px-3 py-1 rounded-full pill-gradient-active text-[9.5px] font-extrabold flex items-center gap-1 shadow-lg cursor-pointer"
+                  >
+                    <Camera className="w-3 h-3" />
+                    <span>Enable Camera</span>
+                  </button>
+                )}
+
+                {onOpenCreatorCenter && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenCreatorCenter(flowScreen)}
+                    className="px-3 py-1.5 rounded-full frosted-hud hover:border-[#17E8FF] text-[10px] font-extrabold text-[#FFFDF7] flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+                  >
+                    <Award className="w-3 h-3 text-[#17E8FF]" />
+                    <span>Creator Center</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Right Vertical Control Rail */}
+              <aside
+                aria-label="Pre-Live Camera Controls Rail"
+                className="pointer-events-auto flex flex-col items-center gap-2 px-2 py-2.5 rounded-full frosted-hud"
               >
-                <Flame className="w-3 h-3 text-[#F6E27A]" />
-                <span>{liveSessionBeans.toLocaleString()} Beans</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={handleFlipCamera}
+                  className="w-10 h-11 rounded-2xl hover:bg-white/10 flex flex-col items-center justify-center gap-1 transition cursor-pointer"
+                  title="Switch Front / Back camera"
+                >
+                  <span className="w-7 h-7 rounded-full bg-white/10 text-[#FFFDF7] flex items-center justify-center">
+                    <RotateCw className="w-3 h-3" />
+                  </span>
+                  <span className="text-[8.5px] font-extrabold text-[#FFFDF7]">Flip</span>
+                </button>
 
-              {!watchingRoom && currentMode !== 'Audio Room' && (
                 <button
                   type="button"
                   onClick={() =>
-                    usingHardwareCamera ? handleToggleHostCamera() : startOrRetryHardwareCamera(true)
+                    setActivePreLiveDrawer((d) => (d === 'optics' ? null : 'optics'))
                   }
-                  className="cs-tactile px-2 py-0.5 rounded-full bg-[#0E0E12]/88 border border-white/25 text-white text-[9.5px] font-extrabold flex items-center gap-1 cursor-pointer"
+                  className="w-10 h-11 rounded-2xl hover:bg-white/10 flex flex-col items-center justify-center gap-1 transition cursor-pointer"
                 >
-                  {hostCameraOn && usingHardwareCamera ? (
-                    <Video className="w-3 h-3 text-emerald-400" />
-                  ) : (
-                    <VideoOff className="w-3 h-3 text-[#F6E27A]" />
-                  )}
-                  <span>
-                    {!usingHardwareCamera ? 'Start Cam' : hostCameraOn ? 'Cam Live' : 'Cam Off'}
+                  <span
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
+                      activePreLiveDrawer === 'optics'
+                        ? 'pill-gradient-active'
+                        : 'bg-white/10 text-[#FFFDF7]'
+                    }`}
+                  >
+                    <SlidersHorizontal className="w-3 h-3" />
                   </span>
+                  <span className="text-[8.5px] font-extrabold text-[#FFFDF7]">Optics</span>
                 </button>
-              )}
 
-              <button
-                type="button"
-                onClick={() => setDiamondShopOpen(true)}
-                className="cs-tactile px-2 py-0.5 rounded-full bg-[#0E0E12]/88 border border-[#D4AF37]/50 text-[#F6E27A] text-[9.5px] font-mono-tabular font-extrabold flex items-center gap-1 cursor-pointer"
-                title="View Starter Diamond Balance"
-              >
-                <Gem className="w-3 h-3" />
-                <span>
-                  {String(Math.floor(chestSecondsLeft / 60)).padStart(2, '0')}:
-                  {String(chestSecondsLeft % 60).padStart(2, '0')}
-                </span>
-              </button>
-            </div>
-
-            {!isSeatMode && (
-              <button
-                type="button"
-                onClick={() => {
-                  setGiftBoxOpen(false);
-                  setThreeLinesOpen(false);
-                  setTargetMultiSlotId(undefined);
-                  setPkConnectTab(currentMode === 'Multi PK' ? 'multi' : '1v1');
-                  setPkConnectOpen(true);
-                }}
-                className="cs-tactile shrink-0 rounded-full bg-[#F6E27A] hover:bg-[#FBE98E] border border-[#D4AF37] px-2.5 py-1 text-[#060606] text-[9.5px] font-extrabold flex items-center gap-1 shadow cursor-pointer"
-              >
-                <Swords className="w-3 h-3" />
-                <span>PK Arena</span>
-              </button>
-            )}
-          </div>
-
-          {/* Gift Combo Slide Banner (White & Gold Editorial) */}
-          {giftComboBanner && (
-            <div
-              key={giftComboBanner.key}
-              className="cs-gift-slide pointer-events-none relative z-30 mx-3 mb-1 self-start rounded-full bg-[#FFFFFF] border border-[#D4AF37] px-3 py-1 flex items-center gap-2 shadow-xl"
-            >
-              {giftComboBanner.thumbnailUrl ? (
-                <img
-                  src={giftComboBanner.thumbnailUrl}
-                  alt={giftComboBanner.giftName}
-                  className="w-7 h-7 rounded-full object-cover border border-[#D4AF37]"
-                />
-              ) : (
-                <span className="w-7 h-7 rounded-full bg-[#060606] text-[#F6E27A] flex items-center justify-center text-xs font-black">
-                  🎁
-                </span>
-              )}
-              <div className="leading-tight pr-1">
-                <p className="text-[10px] font-extrabold text-[#060606] truncate max-w-[140px]">
-                  {giftComboBanner.senderName}
-                </p>
-                <p className="text-[9.5px] font-bold text-[#9A7214] truncate max-w-[150px]">
-                  Sent {giftComboBanner.giftName} ×{giftComboBanner.qty}
-                </p>
-              </div>
-              <span className="px-2 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-black italic font-mono-tabular">
-                x{giftComboBanner.comboCount}
-              </span>
-            </div>
-          )}
-
-          {/* SA Stream Announcement Ticker */}
-          {activeStreamTicker?.active && activeStreamTicker.text && (
-            <div className="relative z-20 mx-3 mb-1 rounded-full bg-[#060606]/90 border border-[#D4AF37]/70 px-3 py-1 overflow-hidden shrink-0">
-              <p className="meei-marquee-medium text-[10px] font-extrabold text-[#F6E27A]">
-                📢 {activeStreamTicker.text}
-              </p>
-            </div>
-          )}
-
-          {/* Incoming 1V1 / Multi PK Request Card (White + Gold Editorial) */}
-          {pendingIncomingPk && (
-            <div className="cs-pop-card relative z-30 mx-3 mb-1.5 rounded-2xl bg-[#FFFFFF] border-2 border-[#D4AF37] px-3 py-2.5 flex items-center justify-between gap-2 shadow-xl shrink-0">
-              <div className="min-w-0">
-                <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-                  {pendingIncomingPk.pkMode === 'multi_pk'
-                    ? 'MULTI PK INVITE'
-                    : '1V1 PK CHALLENGE'}
-                </p>
-                <p className="text-xs font-extrabold text-[#060606] truncate font-mono-tabular">
-                  {pendingIncomingPk.fromName} · {pendingIncomingPk.durationMin}m
-                </p>
-              </div>
-              <div className="flex items-center gap-1.5 shrink-0">
                 <button
                   type="button"
-                  onClick={() => handleDeclinePkInvite(pendingIncomingPk)}
-                  className="cs-tactile min-h-[34px] px-3 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] text-[#5A5852] text-[11px] font-bold cursor-pointer"
-                >
-                  Decline
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAcceptPkInvite(pendingIncomingPk)}
-                  className="cs-tactile min-h-[34px] px-3.5 rounded-xl bg-[#060606] text-[#F6E27A] border border-[#D4AF37] text-[11px] font-extrabold cursor-pointer"
-                >
-                  Accept PK
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Outgoing PK Request Waiting Card (White + Gold Editorial) */}
-          {outgoingWaitingPk && (
-            <div className="cs-pop-card relative z-30 mx-3 mb-1.5 rounded-2xl bg-[#FFFFFF] border border-[#D4AF37] px-3 py-2 flex items-center justify-between gap-2 shadow-lg shrink-0">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <StudioAvatar
-                  src={outgoingWaitingPk.hostAvatar}
-                  alt={outgoingWaitingPk.hostName}
-                  fallbackLabel={outgoingWaitingPk.hostName}
-                  className="w-9 h-9 rounded-full object-cover border-2 border-[#D4AF37] shrink-0"
-                />
-                <div className="min-w-0">
-                  <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#9A7214] flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-ping" />
-                    <span className="font-mono-tabular">
-                      WAITING · {outgoingWaitingPk.pkMode === 'multi' ? 'MULTI PK' : '1V1 PK'} (
-                      {outgoingWaitingPk.durationMin}m)
-                    </span>
-                  </p>
-                  <p className="text-xs font-extrabold text-[#060606] truncate font-mono-tabular">
-                    Invited {outgoingWaitingPk.hostName} ·{' '}
-                    {Math.max(
-                      0,
-                      Math.ceil((outgoingWaitingPk.expiresAtMs - waitingTickNow) / 1000)
-                    )}
-                    s
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleCancelOutgoingPk(false)}
-                className="cs-tactile min-h-[34px] px-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-[11px] font-extrabold shrink-0 cursor-pointer"
-              >
-                Cancel
-              </button>
-            </div>
-          )}
-
-          {/* Private Room Access Lock Overlay for unapproved viewers */}
-          {watchingRoom?.isPrivate && !hasPrivateAccess && (
-            <div className="cs-pop-card relative z-30 mx-3 my-auto rounded-3xl bg-[#FFFFFF] border border-[#D4AF37] p-5 text-center space-y-3.5 shadow-2xl">
-              <div className="w-12 h-12 rounded-2xl bg-[#F8F7F4] border border-[#D4AF37] text-[#9A7214] flex items-center justify-center mx-auto">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div className="space-y-1">
-                <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-                  PRIVATE ROOM ACCESS REQUIRED
-                </p>
-                <p className="text-xs font-semibold text-[#5A5852]">
-                  Request approval from {watchingRoom.hostName || 'the host'} to unlock chat,
-                  seats, and gifts.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={5}
-                  value={privatePassInput}
-                  onChange={(e) =>
-                    setPrivatePassInput(e.target.value.replace(/\D/g, '').slice(0, 5))
+                  onClick={() =>
+                    setActivePreLiveDrawer((d) => (d === 'beauty' ? null : 'beauty'))
                   }
-                  placeholder="Optional room passcode..."
-                  className="flex-1 h-11 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 text-xs font-bold text-[#060606] placeholder-[#5A5852]/60 focus:border-[#D4AF37] focus:outline-none min-w-0 font-mono-tabular"
-                />
+                  className="w-10 h-11 rounded-2xl hover:bg-white/10 flex flex-col items-center justify-center gap-1 transition cursor-pointer"
+                >
+                  <span className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center transition">
+                    <Wand2 className="w-3 h-3" />
+                  </span>
+                  <span className="text-[8.5px] font-extrabold text-[#17E8FF]">Beauty</span>
+                </button>
+
                 <button
                   type="button"
-                  disabled={requestingPrivateJoin}
-                  onClick={async () => {
-                    if (!user?.uid || !watchingRoom.roomId) return;
-                    setRequestingPrivateJoin(true);
-                    try {
-                      if (privatePassInput.trim() && watchingRoom.privateCodeHash) {
-                        const enteredHash = await hashPrivateRoomCode(privatePassInput.trim());
-                        if (enteredHash !== watchingRoom.privateCodeHash) {
-                          onShowToast('Passcode did not match • Sending access request to host...');
-                        }
-                      }
-                      await sendLiveRoomJoinRequest({
-                        roomId: watchingRoom.roomId,
-                        requesterUid: user.uid,
-                        requesterName: effectiveName,
-                        requestKind: 'private_join',
-                      });
-                      onShowToast('Private Room access request sent to Host!');
-                    } catch (err) {
-                      onShowToast(
-                        err instanceof Error ? err.message : 'Unable to send access request'
-                      );
-                    } finally {
-                      setRequestingPrivateJoin(false);
-                    }
-                  }}
-                  className="cs-tactile h-11 px-4 rounded-xl bg-[#060606] text-[#F6E27A] border border-[#D4AF37] text-xs font-extrabold shrink-0 cursor-pointer disabled:opacity-60"
+                  onClick={() =>
+                    setActivePreLiveDrawer((d) => (d === 'audio' ? null : 'audio'))
+                  }
+                  className="w-10 h-11 rounded-2xl hover:bg-white/10 flex flex-col items-center justify-center gap-1 transition cursor-pointer"
                 >
-                  {requestingPrivateJoin ? 'Sending...' : 'Request Access'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Stage Area (Compact so Live Comments Remain Clearly Visible Below) */}
-          <div className="relative z-10 flex-1 w-full flex flex-col justify-between overflow-hidden px-3 py-1">
-            {/* SOLO LIVE OVERLAY */}
-            {currentMode === 'Live' && (
-              <div className="relative flex-1 w-full flex flex-col justify-between pointer-events-none">
-                <div className="pointer-events-auto flex items-center justify-between gap-2 pt-0.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#060606]/78 text-[#F6E27A] border border-[#D4AF37]/50 text-[9px] font-mono-tabular font-extrabold uppercase flex items-center gap-1 shrink-0">
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          usingHardwareCamera ? 'bg-emerald-400' : 'bg-[#F6E27A]'
-                        }`}
-                      />
-                      <span>
-                        HD {hdProfile.toUpperCase()} · {stabilizerLocked ? 'LOCKED' : 'OPEN'}
-                      </span>
-                    </span>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#0E0E12]/72 text-white text-[9px] font-bold truncate">
-                      {roomTopic || 'MEEi Live Session'}
-                    </span>
-                  </div>
-                </div>
-
-                {!hostCameraOn ? (
-                  <div className="self-center my-auto px-4 py-2 rounded-full bg-[#0E0E12]/92 border border-[#D4AF37] text-[#F6E27A] text-xs font-extrabold flex items-center gap-2 shadow-lg">
-                    <VideoOff className="w-4 h-4" />
-                    <span>Camera Paused · Audio Live</span>
-                  </div>
-                ) : !usingHardwareCamera && !cameraStarting && !watchingRoom ? (
-                  <button
-                    type="button"
-                    onClick={() => startOrRetryHardwareCamera(true)}
-                    className="pointer-events-auto cs-tactile self-center my-auto px-4 py-2 rounded-full bg-[#F6E27A] hover:bg-[#FBE98E] border border-[#D4AF37] text-[#060606] text-xs font-extrabold flex items-center gap-2 shadow-xl cursor-pointer"
+                  <span
+                    className={`w-7 h-7 rounded-full flex items-center justify-center transition ${
+                      activePreLiveDrawer === 'audio'
+                        ? 'pill-gradient-active'
+                        : 'bg-white/10 text-[#FFFDF7]'
+                    }`}
                   >
-                    <Camera className="w-4 h-4" />
-                    <span>{cameraPermissionDenied ? 'Allow HD Camera' : 'Enable HD Camera'}</span>
-                  </button>
-                ) : null}
-
-                {soloGuestProfile && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setManageModOpen(false);
-                      setInspectedUser(soloGuestProfile);
-                    }}
-                    className="cs-tactile pointer-events-auto self-end my-auto w-24 rounded-2xl bg-[#0E0E12]/90 border border-[#F6E27A] p-1.5 shadow-xl text-left cursor-pointer"
-                  >
-                    <div className="locked-stage-box aspect-square rounded-xl bg-[#181822]">
-                      <StudioAvatar
-                        src={soloGuestProfile.avatar}
-                        alt={soloGuestProfile.name}
-                        fallbackLabel={soloGuestProfile.name}
-                        className="locked-camera-surface"
-                      />
-                      <span className="absolute bottom-1 left-1 px-1 py-0.5 rounded bg-black/75 text-[#F6E27A] text-[7px] font-extrabold z-10">
-                        GUEST
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[9px] font-extrabold text-white truncate">
-                      {soloGuestProfile.name}
-                    </p>
-                  </button>
-                )}
-              </div>
-            )}
-
-            {/* ===============================================================
-                 1V1 PK & MULTI PK STAGE (Compact Gold Frame + Top-Center Timer + Fire & Bijli + LEFT/RIGHT SCORE)
-                 =============================================================== */}
-            {(currentMode === '1V1 PK' || currentMode === 'Multi PK') && (
-              <div className="w-full flex flex-col gap-1.5 shrink-0">
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1">
-                    {currentMode === '1V1 PK' ? (
-                      <span className="px-2 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold uppercase">
-                        1V1{' '}
-                        {pk1v1Variant === 'punishment_pk'
-                          ? 'PUNISH'
-                          : pk1v1Variant === 'official_1v1'
-                          ? 'OFFICIAL'
-                          : 'PK'}
-                      </span>
+                    {micMuted ? (
+                      <MicOff className="w-3 h-3 text-[#FF8A9B]" />
                     ) : (
-                      ([4, 6] as MultiPkHostCount[]).map((c) => (
-                        <button
-                          key={c}
-                          type="button"
-                          onClick={() => {
-                            setPkHostCount(c);
-                            onShowToast(`Multi PK grid: ${c} Hosts`);
-                          }}
-                          className={`px-2 py-0.5 rounded-full text-[9px] font-extrabold border cursor-pointer ${
-                            pkHostCount === c
-                              ? 'bg-[#F6E27A] text-[#060606] border-[#D4AF37]'
-                              : 'bg-[#0E0E12]/88 text-white border-white/25'
-                          }`}
-                        >
-                          {c} Hosts
-                        </button>
-                      ))
+                      <Mic className="w-3 h-3 text-[#17E8FF]" />
                     )}
-                  </div>
+                  </span>
+                  <span className="text-[8.5px] font-extrabold text-[#FFFDF7]">Audio</span>
+                </button>
+              </aside>
 
-                  <div className="flex items-center gap-1">
+              {/* Optics Drawer */}
+              {activePreLiveDrawer === 'optics' && (
+                <div className="pointer-events-auto absolute left-3.5 right-16 top-11 rounded-3xl frosted-hud p-3 space-y-2.5 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                      Optics
+                    </span>
                     <button
                       type="button"
-                      onClick={handleFlipCamera}
-                      className="cs-tactile px-2 py-0.5 rounded-full bg-[#0E0E12]/88 border border-white/25 text-[#F6E27A] text-[9px] font-extrabold flex items-center gap-1 cursor-pointer"
+                      onClick={() => setActivePreLiveDrawer(null)}
+                      className="text-xs text-[#FFFDF7]/75 hover:text-[#FFFDF7] cursor-pointer"
                     >
-                      <RotateCw className="w-2.5 h-2.5" />
-                      <span>{facingModePref === 'user' ? 'Front' : 'Back'}</span>
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCameraFacing('user');
+                        void requestHardwareCamera('user', true);
+                      }}
+                      className={`py-1.5 px-2 rounded-full text-[9.5px] font-extrabold flex items-center justify-center gap-1 transition cursor-pointer ${
+                        cameraFacing === 'user'
+                          ? 'pill-gradient-active'
+                          : 'bg-white/10 hover:bg-white/15 text-[#FFFDF7] border border-white/15'
+                      }`}
+                    >
+                      <UserCheck className="w-3 h-3" />
+                      <span>Front</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => {
-                        setTargetMultiSlotId(undefined);
-                        setPkConnectTab(currentMode === 'Multi PK' ? 'multi' : '1v1');
-                        setPkConnectOpen(true);
+                        setCameraFacing('environment');
+                        void requestHardwareCamera('environment', true);
                       }}
-                      className="cs-tactile px-2 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold cursor-pointer"
+                      className={`py-1.5 px-2 rounded-full text-[9.5px] font-extrabold flex items-center justify-center gap-1 transition cursor-pointer ${
+                        cameraFacing === 'environment'
+                          ? 'pill-gradient-active'
+                          : 'bg-white/10 hover:bg-white/15 text-[#FFFDF7] border border-white/15'
+                      }`}
                     >
-                      + Invite
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleEndPkBattle}
-                      className="cs-tactile px-2 py-0.5 rounded-full bg-rose-950/90 border border-rose-400/50 text-rose-200 text-[9px] font-extrabold cursor-pointer"
-                    >
-                      End PK
+                      <Camera className="w-3 h-3" />
+                      <span>Back</span>
                     </button>
                   </div>
-                </div>
-
-                {/* PK Gold Rim Frame */}
-                <div
-                  className={`relative w-full rounded-2xl overflow-hidden border border-[#D4AF37] bg-[#0B0B10] grid grid-cols-2 gap-0.5 ${
-                    currentMode === '1V1 PK'
-                      ? 'h-[232px]'
-                      : pkHostCount === 4
-                      ? 'h-[242px] grid-rows-2'
-                      : 'h-[252px] grid-rows-3'
-                  }`}
-                >
-                  {/* Top-Center Running Countdown Timer & 05/10/15 Switch */}
-                  <div className="pointer-events-auto absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1">
-                    <div className="px-2.5 py-0.5 rounded-full bg-[#060606]/92 text-[#F6E27A] border border-[#D4AF37] flex items-center gap-1.5 shadow-lg">
-                      <Zap className="w-3 h-3 text-amber-400 fill-amber-400" />
-                      <span className="text-[11px] font-mono-tabular font-extrabold text-[#F6E27A]">
-                        {mmStr}:{ssStr}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold">
+                      <span className="text-[#FFFDF7]/80">Exposure EV</span>
+                      <span className="font-mono-tabular text-[#17E8FF]">
+                        {evVal >= 0 ? '+' : ''}
+                        {evVal.toFixed(1)} EV
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => setPkRunning((r) => !r)}
-                        aria-label="Play or Pause PK Timer"
-                        className="w-4 h-4 rounded-full bg-[#F6E27A] text-[#060606] flex items-center justify-center cursor-pointer"
+                    </div>
+                    <input
+                      type="range"
+                      min="-1.0"
+                      max="2.0"
+                      step="0.1"
+                      value={evVal}
+                      onChange={(e) => setEvVal(parseFloat(e.target.value))}
+                      className="w-full accent-[#17E8FF] cursor-pointer"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setGrid3x3Enabled((v) => !v)}
+                    className="w-full py-1.5 px-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-[9.5px] font-extrabold flex items-center justify-between cursor-pointer"
+                  >
+                    <span>3x3 Grid</span>
+                    <span className={grid3x3Enabled ? 'text-[#17E8FF]' : 'text-[#FFFDF7]/65'}>
+                      {grid3x3Enabled ? 'ON' : 'OFF'}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* Beauty Drawer (Default Clear Bright active) */}
+              {activePreLiveDrawer === 'beauty' && (
+                <div className="pointer-events-auto absolute left-3.5 right-16 top-11 rounded-3xl frosted-hud p-3 space-y-2.5 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                      Beauty
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActivePreLiveDrawer(null)}
+                      className="text-xs text-[#FFFDF7]/75 hover:text-[#FFFDF7] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                    {STUDIO_BEAUTY_PRESETS.map((preset) => {
+                      const selected = preset.id === beautyPresetId;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => {
+                            setBeautyPresetId(preset.id);
+                            setFaceBrightness(preset.brightness);
+                            setContrastPop(preset.contrast);
+                            setVibrance(preset.vibrance);
+                            onShowToast(`${preset.label} applied`);
+                          }}
+                          className={`px-2.5 py-1 rounded-full text-[9px] font-extrabold shrink-0 transition cursor-pointer ${
+                            selected
+                              ? 'pill-gradient-active'
+                              : 'bg-white/10 hover:bg-white/15 text-[#FFFDF7] border border-white/15'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold">
+                      <span className="text-[#FFFDF7]/80">Brightness</span>
+                      <span className="font-mono-tabular text-[#17E8FF]">{faceBrightness}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="95"
+                      max="132"
+                      step="1"
+                      value={faceBrightness}
+                      onChange={(e) => setFaceBrightness(parseInt(e.target.value, 10))}
+                      className="w-full accent-[#17E8FF] cursor-pointer"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold">
+                      <span className="text-[#FFFDF7]/80">Contrast</span>
+                      <span className="font-mono-tabular text-[#17E8FF]">{contrastPop}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="95"
+                      max="125"
+                      step="1"
+                      value={contrastPop}
+                      onChange={(e) => setContrastPop(parseInt(e.target.value, 10))}
+                      className="w-full accent-[#17E8FF] cursor-pointer"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold">
+                      <span className="text-[#FFFDF7]/80">Vibrance</span>
+                      <span className="font-mono-tabular text-[#17E8FF]">{vibrance}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="90"
+                      max="130"
+                      step="1"
+                      value={vibrance}
+                      onChange={(e) => setVibrance(parseInt(e.target.value, 10))}
+                      className="w-full accent-[#17E8FF] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Audio Drawer */}
+              {activePreLiveDrawer === 'audio' && (
+                <div className="pointer-events-auto absolute left-3.5 right-16 top-11 rounded-3xl frosted-hud p-3 space-y-2.5 shadow-2xl">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                      Audio
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActivePreLiveDrawer(null)}
+                      className="text-xs text-[#FFFDF7]/75 hover:text-[#FFFDF7] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between px-2.5 py-2 rounded-2xl bg-white/5 border border-white/10">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className="flex items-end gap-0.5 h-3.5"
+                        style={{ opacity: micMuted ? 0.2 : 1 }}
                       >
-                        {pkRunning ? <Pause className="w-2.5 h-2.5" /> : <Play className="w-2.5 h-2.5" />}
-                      </button>
+                        <span className="w-1 bg-[#17E8FF] rounded-full eq-bar-1" />
+                        <span className="w-1 bg-[#6BA5FF] rounded-full eq-bar-2" />
+                        <span className="w-1 bg-[#A67CFF] rounded-full eq-bar-3" />
+                      </span>
+                      <span className="text-[10px] font-extrabold">
+                        Mic:{' '}
+                        <span className={micMuted ? 'text-[#FF8A9B]' : 'text-[#17E8FF]'}>
+                          {micMuted ? 'MIC OFF' : 'MIC ON'}
+                        </span>
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setMicMuted((m) => !m)}
+                      className="px-3 py-1 rounded-full pill-gradient-active text-[9px] font-extrabold cursor-pointer"
+                    >
+                      Toggle
+                    </button>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold">
+                      <span className="text-[#FFFDF7]/80">Mic Gain</span>
+                      <span className="font-mono-tabular text-[#17E8FF]">{micGain}%</span>
+                    </div>
+                    <input
+                      type="range"
+                      min="0"
+                      max="100"
+                      value={micGain}
+                      onChange={(e) => setMicGain(parseInt(e.target.value, 10))}
+                      className="w-full accent-[#17E8FF] cursor-pointer"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Pre-Live Setup Card + Mic Toggle + Go LIVE */}
+            <div className="px-3 pb-3.5 pt-1 space-y-2.5 shrink-0">
+              <div className="rounded-3xl frosted-hud p-3 space-y-2.5 shadow-2xl">
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleCoverUpload}
+                  className="hidden"
+                />
+
+                <div className="flex items-start gap-2.5">
+                  <div className="flex flex-col items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => coverInputRef.current?.click()}
+                      className="relative w-16 h-20 rounded-2xl border border-dashed border-[#17E8FF]/80 bg-white/5 hover:bg-white/10 overflow-hidden flex flex-col items-center justify-center text-center p-1.5 transition cursor-pointer"
+                      title="Upload custom cover image"
+                    >
+                      {customCoverUrl ? (
+                        <>
+                          <img
+                            src={customCoverUrl}
+                            alt="Custom Cover"
+                            className="w-full h-full object-cover"
+                          />
+                          <span className="absolute inset-x-0 bottom-0 bg-[#140724]/90 text-[#17E8FF] text-[7px] font-extrabold py-0.5 text-center uppercase">
+                            CHANGE COVER
+                          </span>
+                        </>
+                      ) : (
+                        <div className="flex flex-col items-center justify-center gap-1">
+                          <Upload className="w-4 h-4 text-[#17E8FF]" />
+                          <span className="text-[7.5px] font-extrabold uppercase tracking-wider text-[#FFFDF7] leading-tight">
+                            UPLOAD COVER
+                          </span>
+                        </div>
+                      )}
+                    </button>
+                    {customCoverUrl && (
                       <button
                         type="button"
                         onClick={() => {
-                          const opts: PkDurationOption[] = [5, 10, 15];
-                          const next = opts[(opts.indexOf(pkMinutes) + 1) % opts.length];
-                          setPkMinutes(next);
-                          setPkSecondsLeft(next * 60);
-                          onShowToast(`PK Timer: ${String(next).padStart(2, '0')}:00`);
+                          if (customCoverUrl.startsWith('blob:'))
+                            URL.revokeObjectURL(customCoverUrl);
+                          setCustomCoverUrl('');
+                          if (coverInputRef.current) coverInputRef.current.value = '';
+                          onShowToast('Cover cleared');
                         }}
-                        aria-label="Cycle 05 / 10 / 15 PK Duration"
-                        className="px-1.5 h-4 rounded-full bg-white/15 hover:bg-white/25 text-[#F6E27A] text-[8px] font-mono-tabular font-extrabold cursor-pointer"
+                        className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[8px] font-extrabold text-[#FF9AA8] transition cursor-pointer"
                       >
-                        {String(pkMinutes).padStart(2, '0')}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Fire & Bijli (Lightning) Animation Between Left and Right Sides */}
-                  <div className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-7 z-20 flex flex-col items-center justify-center">
-                    <div className="pk-fire-line w-2 h-full rounded-full" />
-                    <svg
-                      className="pk-bijli-icon absolute top-8 left-1/2 -translate-x-1/2 w-7 h-12"
-                      viewBox="0 0 32 56"
-                      fill="none"
-                    >
-                      <path
-                        d="M18 2L5 29H15L11 54L27 24H16L18 2Z"
-                        fill="#FFF7B2"
-                        stroke="#38BDF8"
-                        strokeWidth="2"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <svg
-                      className="pk-bijli-icon absolute bottom-2 left-1/2 -translate-x-1/2 w-7 h-12"
-                      style={{ animationDelay: '0.65s' }}
-                      viewBox="0 0 32 56"
-                      fill="none"
-                    >
-                      <path
-                        d="M18 2L5 29H15L11 54L27 24H16L18 2Z"
-                        fill="#F6E27A"
-                        stroke="#FF6B00"
-                        strokeWidth="2"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="pk-spark-rise absolute bottom-6 text-[11px]">🔥</span>
-                    <span
-                      className="pk-spark-rise absolute bottom-10 text-[11px]"
-                      style={{ animationDelay: '0.55s' }}
-                    >
-                      ⚡
-                    </span>
-                  </div>
-
-                  {/* Host Video / Avatar Cells */}
-                  {pairedMultiRows.map((slot) => {
-                    const isLeftCaptain = slot.id === 'pk-l1';
-                    const followed = isUidFollowed(slot.uid);
-                    return (
-                      <div key={slot.id} className="locked-stage-box bg-[#14141B] h-full w-full">
-                        {slot.joined ? (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setManageModOpen(false);
-                                setInspectedUser({
-                                  id: slot.id,
-                                  uid: slot.uid,
-                                  name: slot.name,
-                                  userId: slot.userId,
-                                  idLevel: slot.idLevel,
-                                  avatar: slot.avatar,
-                                  muted: slot.muted,
-                                });
-                              }}
-                              className="absolute inset-0 w-full h-full cursor-pointer"
-                            >
-                              {isLeftCaptain && usingHardwareCamera ? (
-                                <video
-                                  ref={pkHostVideoRef}
-                                  autoPlay
-                                  playsInline
-                                  muted
-                                  style={{
-                                    transform: lockedTransformCss,
-                                    filter: computeFilterCss(),
-                                  }}
-                                  className="locked-camera-surface"
-                                />
-                              ) : (
-                                <StudioAvatar
-                                  src={slot.photo}
-                                  alt={slot.name}
-                                  fallbackLabel={slot.name}
-                                  className="locked-camera-surface text-2xl"
-                                />
-                              )}
-                            </button>
-                            <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#060606]/90 via-transparent to-black/25" />
-
-                            {/* Corner Name & Follow Pill */}
-                            <div className="absolute bottom-1.5 inset-x-1.5 z-10 flex items-center justify-between gap-1">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setManageModOpen(false);
-                                  setInspectedUser({
-                                    id: slot.id,
-                                    uid: slot.uid,
-                                    name: slot.name,
-                                    userId: slot.userId,
-                                    idLevel: slot.idLevel,
-                                    avatar: slot.avatar,
-                                    muted: slot.muted,
-                                  });
-                                }}
-                                className="flex items-center gap-1 min-w-0 text-left cursor-pointer"
-                              >
-                                {slot.muted && <MicOff className="w-2.5 h-2.5 text-rose-400 shrink-0" />}
-                                <span className="text-[9.5px] font-extrabold text-white truncate">
-                                  {slot.name}
-                                </span>
-                              </button>
-
-                              {!isLeftCaptain && slot.uid && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleFollowToggle(slot.uid, slot.name)}
-                                  className={`px-1.5 py-0.5 rounded-full text-[8px] font-extrabold shrink-0 cursor-pointer ${
-                                    followed
-                                      ? 'bg-white/20 text-white'
-                                      : 'bg-[#F6E27A] text-[#060606]'
-                                  }`}
-                                >
-                                  {followed ? 'Following' : 'Follow'}
-                                </button>
-                              )}
-                            </div>
-                          </>
-                        ) : (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setTargetMultiSlotId(slot.id);
-                              setPkConnectTab(currentMode === 'Multi PK' ? 'multi' : '1v1');
-                              setPkConnectOpen(true);
-                            }}
-                            className="w-full h-full bg-[#121218] hover:bg-[#191923] flex flex-col items-center justify-center gap-1 text-[#F6E27A] transition cursor-pointer"
-                          >
-                            <span className="w-7 h-7 rounded-full bg-[#060606] border border-[#D4AF37] flex items-center justify-center">
-                              <Plus className="w-3.5 h-3.5" />
-                            </span>
-                            <span className="text-[9px] font-extrabold text-white/85">
-                              {slot.slotLabel}
-                            </span>
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* PK Split Bar */}
-                <div className="w-full h-1.5 rounded-full overflow-hidden bg-[#181820] border border-[#D4AF37]/40 flex">
-                  <div
-                    style={{ width: `${leftSplitPct}%` }}
-                    className="h-full bg-gradient-to-r from-[#B88B1E] via-[#F6E27A] to-[#D4AF37] transition-all duration-300"
-                  />
-                  <div className="flex-1 h-full bg-gradient-to-r from-[#5A5852] to-[#2B2A28]" />
-                </div>
-
-                {/* PK Result Banner */}
-                {pkResultBanner && (
-                  <div className="cs-pop-card rounded-2xl bg-[#FFFFFF] border-2 border-[#D4AF37] px-3 py-2 flex items-center justify-between gap-2 shadow-xl">
-                    <div className="min-w-0">
-                      <p className="text-[10px] font-black uppercase tracking-wider text-[#9A7214]">
-                        {pkResultBanner.outcome === 'draw'
-                          ? 'PK DRAW'
-                          : `VICTORY · ${pkResultBanner.winnerName}`}
-                      </p>
-                      <p className="text-[11px] text-[#060606] font-bold truncate font-mono-tabular">
-                        {pkResultBanner.leftScore.toLocaleString()} vs{' '}
-                        {pkResultBanner.rightScore.toLocaleString()} Beans
-                        {pkResultBanner.punishmentRule ? ` · ${pkResultBanner.punishmentRule}` : ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPkResultBanner(null);
-                        setPkSecondsLeft(pkMinutes * 60);
-                        setPkStartedAtMs(Date.now());
-                        setPkRunning(true);
-                      }}
-                      className="cs-tactile min-h-[32px] px-3 rounded-xl bg-[#060606] text-[#F6E27A] border border-[#D4AF37] text-[10.5px] font-extrabold shrink-0 cursor-pointer"
-                    >
-                      Rematch
-                    </button>
-                  </div>
-                )}
-
-                {/* Live Left & Right Team Scores */}
-                <div className="flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPkTargetSide('left');
-                      setGiftBoxOpen(true);
-                    }}
-                    className={`cs-tactile flex-1 px-3 py-1.5 rounded-xl bg-[#060606]/90 text-[#FFFDF7] border flex items-center justify-between gap-1.5 shadow cursor-pointer ${
-                      pkTargetSide === 'left' ? 'border-[#F6E27A]' : 'border-[#D4AF37]/60'
-                    }`}
-                  >
-                    <span className="text-[8.5px] font-extrabold uppercase text-[#F6E27A]">
-                      LEFT SCORE
-                    </span>
-                    <span className="text-[11px] font-mono-tabular font-extrabold text-white">
-                      {leftScore.toLocaleString()}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPkTargetSide('right');
-                      setGiftBoxOpen(true);
-                    }}
-                    className={`cs-tactile flex-1 px-3 py-1.5 rounded-xl bg-[#060606]/90 text-[#FFFDF7] border flex items-center justify-between gap-1.5 shadow cursor-pointer ${
-                      pkTargetSide === 'right' ? 'border-[#F6E27A]' : 'border-[#D4AF37]/60'
-                    }`}
-                  >
-                    <span className="text-[8.5px] font-extrabold uppercase text-[#F6E27A]">
-                      RIGHT SCORE
-                    </span>
-                    <span className="text-[11px] font-mono-tabular font-extrabold text-white">
-                      {rightScore.toLocaleString()}
-                    </span>
-                  </button>
-                </div>
-              </div>
-            )}
-
-            {/* ===============================================================
-                 AUDIO ROOM & PRIVATE ROOM STAGE (Thin Crisp White Lines Between Seats)
-                 =============================================================== */}
-            {isSeatMode && (
-              <div className="w-full flex flex-col gap-1.5 pt-0.5 shrink-0">
-                <div className="flex items-center justify-between gap-1.5">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="px-2 py-0.5 rounded-full bg-[#F6E27A] text-[#060606] text-[9px] font-extrabold uppercase shrink-0">
-                      {currentMode === 'Private Room' ? 'PRIVATE ROOM' : 'AUDIO ROOM'}
-                    </span>
-                    {currentMode === 'Private Room' && (
-                      <button
-                        type="button"
-                        onClick={() => setShareSheetOpen(true)}
-                        className="cs-tactile px-2 py-0.5 rounded-full bg-[#0E0E12]/88 text-[#F6E27A] border border-[#D4AF37]/50 text-[9px] font-mono-tabular font-bold truncate cursor-pointer"
-                      >
-                        CODE: {roomPasscode || '88812'}
+                        Clear
                       </button>
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const prevSeat: SeatCountOption =
-                          seatTotal === 12 ? 9 : seatTotal === 9 ? 6 : 6;
-                        setSeatTotal(prevSeat);
-                        onShowToast(`${prevSeat} Seats active`);
-                      }}
-                      aria-label="Decrease Seats"
-                      className="w-6 h-6 rounded-lg bg-[#0E0E12]/85 border border-white/30 text-white text-[10px] font-extrabold flex items-center justify-center cursor-pointer"
-                    >
-                      -
-                    </button>
-                    <span className="px-1.5 py-0.5 rounded-lg bg-[#0E0E12]/85 text-[#F6E27A] text-[9px] font-mono-tabular font-extrabold">
-                      {seatTotal} Seats
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const nextSeat: SeatCountOption =
-                          seatTotal === 6 ? 9 : seatTotal === 9 ? 12 : 12;
-                        setSeatTotal(nextSeat);
-                        onShowToast(`${nextSeat} Seats active`);
-                      }}
-                      aria-label="Increase Seats"
-                      className="w-6 h-6 rounded-lg bg-[#0E0E12]/85 border border-white/30 text-white text-[10px] font-extrabold flex items-center justify-center cursor-pointer"
-                    >
-                      +
-                    </button>
+                  <div className="flex-1 min-w-0 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[9px] font-extrabold text-[#17E8FF] uppercase tracking-wider">
+                        Room Setup
+                      </span>
+                      <span className="text-[9px] font-mono-tabular font-bold text-[#FFFDF7]/65">
+                        {roomTitle.length}/60
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={60}
+                      value={roomTitle}
+                      onChange={(e) => setRoomTitle(e.target.value)}
+                      placeholder="Enter live room title..."
+                      className="w-full rounded-full bg-white/10 border border-white/15 focus:border-[#17E8FF] px-3 py-1.5 text-xs font-bold text-[#FFFDF7] placeholder-white/45 focus:outline-none"
+                    />
+                    <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
+                      {STUDIO_CATEGORIES.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => {
+                            setActiveCategory(tag);
+                            onShowToast(`Category: ${tag}`);
+                          }}
+                          className={`px-2.5 py-0.5 rounded-full text-[9px] font-extrabold shrink-0 transition cursor-pointer ${
+                            activeCategory === tag
+                              ? 'pill-gradient-active'
+                              : 'bg-white/10 hover:bg-white/15 text-[#FFFDF7] border border-white/15'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
                   </div>
                 </div>
 
-                {/* Crisp White-Line Seat Grid */}
-                <div className="white-line-seat-grid w-full rounded-2xl bg-[#0E0E12]/72 backdrop-blur-md grid grid-cols-3 overflow-hidden">
-                  {seatSlots.slice(0, seatTotal).map((seat) => {
-                    const isHostOn = seat.isHost && micActive && seat.micOn;
-                    const guestMuted = Boolean(seat.guest?.muted || !seat.micOn);
-                    return (
-                      <button
-                        key={seat.index}
-                        type="button"
-                        onClick={async () => {
-                          if (seat.isHost) {
-                            const nextHostMic = !seat.micOn;
-                            if (currentRoomId && isHostOwner && remoteSeats?.[0]) {
-                              await toggleRoomSeatMicRemote({
-                                roomId: currentRoomId,
-                                seat: remoteSeats[0],
-                                micOn: nextHostMic,
-                              }).catch(() => {});
-                            } else {
-                              setLocalSeatsFallback((prev) =>
-                                prev.map((s) =>
-                                  s.index === 0 ? { ...s, micOn: nextHostMic } : s
-                                )
-                              );
-                            }
-                            onShowToast(nextHostMic ? 'Host mic ON' : 'Host mic OFF');
-                            return;
-                          }
-                          setSelectedSeatIdx(seat.index);
-                        }}
-                        className={`white-line-seat-cell px-1.5 flex flex-col items-center justify-center gap-1 hover:bg-white/10 transition cursor-pointer ${
-                          seatTotal === 12 ? 'py-2 min-h-[60px]' : 'py-2.5 min-h-[72px]'
-                        }`}
-                      >
-                        {seat.isHost ? (
-                          <>
-                            <div
-                              className={`relative w-10 h-10 rounded-full avatar-gold-ring ${
-                                isHostOn && micLevel > 12 ? 'cs-speak-ring' : ''
-                              }`}
-                            >
-                              <StudioAvatar
-                                src={hostDisplayAvatar}
-                                alt="Host"
-                                fallbackLabel={hostDisplayName}
-                                className="w-full h-full rounded-full object-cover"
-                              />
-                              <span className="absolute -top-1 left-1/2 -translate-x-1/2 px-1 rounded-full bg-[#F6E27A] text-[#060606] text-[7px] font-black">
-                                HOST
-                              </span>
-                              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#060606] border border-[#F6E27A] flex items-center justify-center">
-                                {isHostOn ? (
-                                  <Mic className="w-2.5 h-2.5 text-[#F6E27A]" />
-                                ) : (
-                                  <MicOff className="w-2.5 h-2.5 text-rose-400" />
-                                )}
-                              </span>
-                            </div>
-                            <span className="text-[9px] font-extrabold text-[#F6E27A] truncate w-full text-center">
-                              {hostDisplayName.split(' ')[0]}
-                            </span>
-                          </>
-                        ) : seat.guest ? (
-                          <>
-                            <div className="relative w-10 h-10 rounded-full avatar-gold-ring">
-                              <StudioAvatar
-                                src={seat.guest.avatar}
-                                alt={seat.guest.name}
-                                fallbackLabel={seat.guest.name}
-                                className="w-full h-full rounded-full object-cover"
-                              />
-                              <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#060606] border border-white flex items-center justify-center">
-                                {guestMuted ? (
-                                  <MicOff className="w-2.5 h-2.5 text-rose-400" />
-                                ) : (
-                                  <Mic className="w-2.5 h-2.5 text-emerald-400" />
-                                )}
-                              </span>
-                            </div>
-                            <span className="text-[9px] font-extrabold text-white truncate w-full text-center">
-                              {seat.guest.name}
-                              {guestMuted ? ' · Muted' : ''}
-                            </span>
-                          </>
-                        ) : seat.locked ? (
-                          <>
-                            <div className="w-9 h-9 rounded-full bg-white/10 border border-white/40 flex items-center justify-center text-white">
-                              <Lock className="w-3.5 h-3.5" />
-                            </div>
-                            <span className="text-[9px] font-bold text-white/75 truncate w-full text-center">
-                              Locked
-                            </span>
-                          </>
-                        ) : (
-                          <>
-                            <div className="w-9 h-9 rounded-full bg-white/10 border border-dashed border-white/70 flex items-center justify-center text-[#F6E27A]">
-                              <Plus className="w-3.5 h-3.5" />
-                            </div>
-                            <span className="text-[9px] font-bold text-white/90 truncate w-full text-center">
-                              + Seat
-                            </span>
-                          </>
-                        )}
-                      </button>
-                    );
-                  })}
+                <div className="w-full py-1.5 px-3 rounded-full pill-gradient-active text-[10.5px] font-extrabold flex items-center justify-center gap-1.5">
+                  <Video className="w-3 h-3" />
+                  <span>{currentMode === 'Live' ? 'Solo Live' : currentMode}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMicMuted((m) => {
+                      const next = !m;
+                      onShowToast(next ? 'Microphone OFF' : 'Microphone ON');
+                      return next;
+                    });
+                  }}
+                  className={`px-3.5 py-2.5 rounded-full border flex flex-col items-center justify-center shrink-0 shadow-lg transition min-w-[76px] cursor-pointer ${
+                    micMuted
+                      ? 'bg-[#1F1115] hover:bg-[#2C161D] text-[#FF8A9B] border-[#FF8A9B]/50'
+                      : 'bg-[#FFFFFF] hover:bg-[#FAF5FF] text-[#140724] border-white/80'
+                  }`}
+                >
+                  <span className="flex items-center gap-1">
+                    {micMuted ? (
+                      <MicOff className="w-3.5 h-3.5 text-[#FF8A9B]" />
+                    ) : (
+                      <Mic className="w-3.5 h-3.5 text-[#140724]" />
+                    )}
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        micMuted ? 'bg-[#FF8A9B]' : 'bg-[#16A34A]'
+                      }`}
+                    />
+                  </span>
+                  <span className="text-[8.5px] font-extrabold uppercase tracking-wide mt-0.5">
+                    {micMuted ? 'MIC OFF' : 'MIC ON'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleGoLive}
+                  className="btn-go-live-pill flex-1 py-3.5 px-6 flex items-center justify-center text-base font-extrabold tracking-wide cursor-pointer"
+                >
+                  Go LIVE
+                </button>
+              </div>
+            </div>
+
+            {/* 3-2-1 Go Live Countdown Overlay */}
+            {countdownDigit !== null && (
+              <div className="absolute inset-0 z-50 bg-[#12081F]/92 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+                <div className="space-y-3">
+                  <span className="px-3.5 py-1 rounded-full bg-white/10 border border-[#17E8FF]/60 text-[#17E8FF] text-[10px] font-extrabold uppercase tracking-widest">
+                    GOING LIVE IN
+                  </span>
+                  <div className="text-7xl font-extrabold font-mono-tabular text-[#17E8FF]">
+                    {countdownDigit}
+                  </div>
+                  <p className="text-xs font-bold text-[#FFFDF7]/85">
+                    {activeCategory} · {cameraFacing === 'environment' ? 'Back Cam' : 'Front Cam'} ·{' '}
+                    {micMuted ? 'MIC OFF' : 'MIC ON'}
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ===================================================================
+            SCREEN 2: CREATOR LIVE SCREEN
+            =================================================================== */}
+        {flowScreen === 'creator' && (
+          <div className="relative z-20 flex-1 flex flex-col justify-between h-full">
+            {/* Top Bar */}
+            <header className="px-3.5 pt-3.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
+              <div className="frosted-hud flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-2xl min-w-0">
+                <div className="relative w-10 h-10 rounded-full avatar-gold-ring overflow-hidden shrink-0">
+                  <StudioAvatar
+                    src={effectiveAvatar}
+                    alt={effectiveName}
+                    fallbackLabel={effectiveName}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#2AC8E6] ring-2 ring-[#1C1222]" />
+                </div>
+                <div className="min-w-0 flex flex-col items-stretch">
+                  <span className="text-xs font-extrabold text-[#FAF7F2] leading-tight truncate max-w-[122px]">
+                    {effectiveName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleHostFollow}
+                    className={`mt-1 w-full px-3 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide leading-tight text-center cursor-pointer ${
+                      isHostFollowed
+                        ? 'bg-[#F7F3FC] text-[#574170] border border-[#D8C9EE]'
+                        : 'pill-gradient-active'
+                    }`}
+                  >
+                    {isHostFollowed ? 'Following ✓' : 'Follow'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {top3Circles.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setViewersModalOpen(true)}
+                    className="flex items-center -space-x-2 cursor-pointer"
+                    title="Top Viewers"
+                  >
+                    {top3Circles.map((v) => (
+                      <StudioAvatar
+                        key={v.uid}
+                        src={v.avatar}
+                        alt={v.name}
+                        fallbackLabel={v.name}
+                        className="w-7 h-7 rounded-full object-cover ring-2 ring-[#D8C9EE]"
+                      />
+                    ))}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setViewersModalOpen(true)}
+                  className="btn-crisp-white px-2.5 py-1.5 rounded-full text-[10.5px] font-mono-tabular font-extrabold flex items-center gap-1 cursor-pointer"
+                >
+                  <Eye className="w-3 h-3 text-[#574170]" />
+                  <span>{viewersTotalCount.toLocaleString()}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setEndLiveModalState({ open: true, ended: false })}
+                  aria-label="End Live Stream"
+                  className="frosted-hud hover:bg-white/15 w-8 h-8 rounded-full flex items-center justify-center text-[#FAF7F2] shrink-0 transition cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </header>
+
+            {/* Live Room Info Strip + Viewer View Switcher + Music Chip */}
+            <div className="px-3.5 pt-0.5 flex items-center justify-between gap-2 pointer-events-none">
+              <div className="pointer-events-auto frosted-hud px-2.5 py-1 rounded-full text-[9.5px] font-extrabold text-[#FAF7F2] flex items-center gap-1.5 max-w-[215px] truncate">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#17E8FF] live-pulse-dot shrink-0" />
+                <span className="truncate">
+                  {displayRoomTitle} · {activeCategory}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => switchFlowScreen('viewer')}
+                className="pointer-events-auto pill-gradient-active px-3 py-1 rounded-full text-[9.5px] font-extrabold flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <span>Viewer View</span>
+                <ArrowRight className="w-2.5 h-2.5" />
+              </button>
+            </div>
+
+            {musicPlaying && activeTrack && (
+              <div className="px-3.5 pt-1 flex items-center justify-between pointer-events-none">
+                <button
+                  type="button"
+                  onClick={() => setCreatorSheet('music')}
+                  className="pointer-events-auto frosted-hud hover:bg-white/15 px-3 py-1 rounded-full text-[10px] font-extrabold text-[#FAF7F2] flex items-center gap-1.5 max-w-[225px] cursor-pointer"
+                >
+                  <Music className="w-3 h-3 text-[#2AC8E6]" />
+                  <span className="truncate">{activeTrack.title}</span>
+                </button>
+              </div>
+            )}
+
+            {/* Creator Active Guest PIP Card */}
+            {creatorActiveGuest && (
+              <div className="absolute right-3.5 top-24 z-20 w-24 h-32 rounded-2xl overflow-hidden border-2 border-[#D8C9EE] shadow-xl bg-[#F7F3FC]">
+                <StudioAvatar
+                  src={creatorActiveGuest.avatar}
+                  alt={creatorActiveGuest.name}
+                  fallbackLabel={creatorActiveGuest.name}
+                  className="w-full h-full object-cover"
+                />
+                <div className="absolute inset-x-0 bottom-0 bg-[#F7F3FC]/95 border-t border-[#6C9BF2]/40 p-1.5 flex items-center justify-between">
+                  <span className="text-[9px] font-extrabold text-[#1B0F29] truncate">
+                    {creatorActiveGuest.name.split(' ')[0]}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatorActiveGuest(null);
+                      onShowToast('Guest removed');
+                    }}
+                    aria-label="Remove Guest"
+                    className="w-4 h-4 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-2.5 h-2.5" />
+                  </button>
                 </div>
               </div>
             )}
 
-            {/* Live Comments Stream (Frosted Obsidian & Gold Chips) */}
-            <div className="relative z-20 mt-auto pt-1 flex flex-col gap-1 max-w-[90%]">
-              <div className="flex items-center gap-1.5">
-                <div className="self-start max-w-full rounded-full bg-[#0E0E12]/78 backdrop-blur-md border border-[#F6E27A]/35 px-2.5 py-0.5 flex items-center gap-1.5 min-w-0">
-                  <Megaphone className="w-3 h-3 text-[#F6E27A] shrink-0" />
-                  <span className="text-[10px] font-bold text-white/90 truncate">
-                    {activeStreamTicker?.text || `${hostDisplayName}: ${roomTopic}`}
-                  </span>
+            {/* Permanent Scrollable Live Chat + Creator Bottom Bar */}
+            <div className="mt-auto px-3.5 pb-3 pt-2 space-y-2 relative">
+              {creatorShowJumpBtn && (
+                <div className="flex items-center justify-end pr-8">
+                  <button
+                    type="button"
+                    onClick={() => jumpChatToBottom('creator')}
+                    className="px-2.5 py-0.5 rounded-full pill-gradient-active text-[9.5px] font-extrabold flex items-center gap-1 shadow-lg cursor-pointer"
+                  >
+                    <span>New messages ↓</span>
+                  </button>
                 </div>
+              )}
 
-                <div className="flex items-center rounded-full bg-[#0E0E12]/80 border border-white/15 p-0.5 shrink-0">
-                  {(['all', 'room', 'chat'] as const).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      onClick={() => setChatFilterTab(t)}
-                      className={`px-1.5 py-0.5 rounded-full text-[8.5px] font-extrabold capitalize cursor-pointer ${
-                        chatFilterTab === t ? 'bg-[#F6E27A] text-[#060606]' : 'text-white/70'
-                      }`}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
+              <div
+                ref={creatorChatRef}
+                onScroll={() => handleChatScroll('creator')}
+                className="chat-permanent-scroll w-full h-52 max-h-52 overflow-y-auto space-y-1.5 pr-8 flex flex-col"
+              >
+                <div className="mt-auto shrink-0" />
+                {combinedMessages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={
+                      m.highlight
+                        ? 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100'
+                        : 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100'
+                    }
+                  >
+                    {m.highlight ? (
+                      <>
+                        <span className="font-extrabold text-[#574170] mr-1">{m.sender}:</span>
+                        <span>{m.text}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-extrabold text-[#2AC8E6] mr-1.5">{m.sender}</span>
+                        <span className="font-semibold text-[#FAF7F2]">{m.text}</span>
+                      </>
+                    )}
+                  </div>
+                ))}
               </div>
 
-              <div className="flex flex-col gap-1 max-h-24 overflow-y-auto no-scrollbar pt-0.5">
-                {mergedComments.length === 0 ? (
-                  <div className="frosted-comment-chip self-start px-2.5 py-1 rounded-xl text-[10.5px] font-semibold">
-                    No {chatFilterTab} messages yet.
-                  </div>
-                ) : (
-                  mergedComments.map((c) => (
-                    <div
-                      key={c.id}
-                      className="frosted-comment-chip self-start max-w-full px-2.5 py-1 rounded-xl text-[11px] leading-snug"
+              {creatorEmojiOpen && (
+                <div className="rounded-2xl p-2.5 sheet-surface border border-[#D2C1EA] shadow-2xl">
+                  <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#574170]/15">
+                    <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                      Quick Emojis
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setCreatorEmojiOpen(false)}
+                      className="text-xs font-extrabold text-[#1B0F29] cursor-pointer"
                     >
-                      {c.kind === 'notice' ? (
-                        <span className="text-[#F6E27A] font-semibold">{c.text}</span>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setManageModOpen(false);
-                              setInspectedUser(c.user);
-                            }}
-                            className="font-extrabold text-[#F6E27A] hover:underline mr-1 cursor-pointer"
-                          >
-                            {c.user.name}:
-                          </button>
-                          <span className="font-medium text-white break-words">{c.text}</span>
-                        </>
-                      )}
-                    </div>
-                  ))
-                )}
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-10 gap-1 pt-2 text-center">
+                    {STUDIO_QUICK_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => setCreatorCommentInput((v) => v + emoji)}
+                        className="p-1 rounded-lg hover:bg-[#EFE8F8] text-base leading-none transition cursor-pointer"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-1.5">
+                <form
+                  onSubmit={(e) => void submitLiveComment('creator', e)}
+                  className="flex-1 min-w-0 flex items-center gap-1 pl-3.5 pr-1.5 py-1.5 rounded-full frosted-hud"
+                >
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={creatorCommentInput}
+                    onChange={(e) => setCreatorCommentInput(e.target.value)}
+                    placeholder="Write a comment..."
+                    className="w-full min-w-0 bg-transparent text-[11.5px] font-bold text-[#FAF7F2] placeholder-[#FAF7F2]/65 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setCreatorEmojiOpen((v) => !v)}
+                    aria-label="Emojis"
+                    className="w-7 h-7 rounded-full hover:bg-white/10 text-[#FAF7F2] flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Smile className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="submit"
+                    aria-label="Send Comment"
+                    className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Send className="w-3 h-3" />
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  onClick={() => setCreatorSheet((s) => (s === 'menu' ? null : 'menu'))}
+                  aria-label="Menu"
+                  className="relative w-9 h-9 rounded-2xl btn-crisp-white flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Menu className="w-3.5 h-3.5" />
+                  {(typeof messengerUnreadCount === 'number'
+                    ? messengerUnreadCount
+                    : unreadInboxCount) > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#2AC8E6] ring-2 ring-[#F7F3FC]" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCreatorSheet((s) => (s === 'guest' ? null : 'guest'))}
+                  aria-label="Guest Live"
+                  className="relative w-9 h-9 rounded-2xl btn-crisp-white text-[#574170] flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  {joinRequests.length > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#17E8FF] ring-2 ring-[#F7F3FC]" />
+                  )}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCreatorSheet((s) => (s === 'pk' ? null : 'pk'))}
+                  aria-label="PK"
+                  className="h-9 px-2.5 rounded-2xl pill-gradient-active text-[11px] font-extrabold tracking-wider flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  PK
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setCreatorSheet((s) => (s === 'gift' ? null : 'gift'))}
+                  aria-label="Gift Box"
+                  className="w-9 h-9 rounded-2xl pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Gift className="w-3.5 h-3.5" />
+                </button>
               </div>
             </div>
           </div>
+        )}
 
-          {/* Bottom Action Bar (Exact 5 Items: Write Comment | 3-Lines Menu | PK Icon | Guest Live Icon | Gift Box) */}
-          <div className="relative z-30 px-3 pb-3 pb-safe pt-1.5 flex items-center gap-1.5 bg-gradient-to-t from-[#060606]/92 via-[#060606]/60 to-transparent shrink-0">
-            <form
-              onSubmit={handlePostComment}
-              className="flex-1 flex items-center gap-1 rounded-full bg-[#0E0E12]/82 backdrop-blur-md border border-[#F6E27A]/35 px-2.5 py-1.5 min-w-0"
-            >
-              <input
-                type="text"
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                placeholder="Write a comment..."
-                className="flex-1 bg-transparent text-xs font-medium text-white placeholder-white/60 focus:outline-none min-w-0"
-              />
-              <button
-                type="submit"
-                aria-label="Send Comment"
-                className="cs-tactile w-6 h-6 rounded-full bg-[#F6E27A] text-[#060606] flex items-center justify-center shrink-0 cursor-pointer"
-              >
-                <Send className="w-3 h-3" />
-              </button>
-            </form>
-
-            <button
-              type="button"
-              onClick={() => {
-                setGiftBoxOpen(false);
-                setPkConnectOpen(false);
-                setRequestsDrawerOpen(false);
-                setThreeLinesOpen((v) => !v);
-              }}
-              aria-label="Open Studio Menu"
-              className="cs-tactile w-9 h-9 rounded-full bg-[#0E0E12]/88 hover:bg-[#1A1A22] border border-[#F6E27A]/60 text-[#F6E27A] flex items-center justify-center shrink-0 transition cursor-pointer"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setThreeLinesOpen(false);
-                setGiftBoxOpen(false);
-                setRequestsDrawerOpen(false);
-                setTargetMultiSlotId(undefined);
-                setPkConnectTab(currentMode === 'Multi PK' ? 'multi' : '1v1');
-                setPkConnectOpen(true);
-              }}
-              aria-label="Open PK Features"
-              title="PK Battle"
-              className={`cs-tactile w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition cursor-pointer ${
-                currentMode === '1V1 PK' || currentMode === 'Multi PK'
-                  ? 'bg-[#F6E27A] border-[#D4AF37] text-[#060606] shadow'
-                  : 'bg-[#0E0E12]/88 hover:bg-[#1A1A22] border-[#F6E27A]/60 text-[#F6E27A]'
-              }`}
-            >
-              <Swords className="w-4 h-4" />
-            </button>
-
-            <button
-              type="button"
-              onClick={async () => {
-                setThreeLinesOpen(false);
-                setGiftBoxOpen(false);
-                setPkConnectOpen(false);
-                if (isHostOwner) {
-                  setRequestsDrawerOpen((v) => !v);
+        {/* ===================================================================
+            SCREEN 3: VIEWER LIVE SCREEN
+            =================================================================== */}
+        {flowScreen === 'viewer' && (
+          <div className="relative z-20 flex-1 flex flex-col justify-between h-full">
+            {/* Viewer Stage Photo Layer (Tap for Ripple + Fast Heart/Like Bursts) */}
+            <div
+              ref={viewerStageRef}
+              onClick={(e) => {
+                const target = e.target as HTMLElement;
+                if (target.closest('button') || target.closest('input') || !viewerStageRef.current)
                   return;
-                }
-                if (isSeatMode) {
-                  await handleJoinNextAvailableSeat();
-                  return;
-                }
-                if (!user?.uid || !currentRoomId) {
-                  onShowToast('Sign in required for Guest Live');
-                  return;
-                }
-                try {
-                  await sendLiveRoomJoinRequest({
-                    roomId: currentRoomId,
-                    requesterUid: user.uid,
-                    requesterName: effectiveName,
-                    requestKind: 'guest_live',
-                  });
-                  onShowToast('Guest Live request sent to Host!');
-                } catch (err) {
-                  onShowToast(
-                    err instanceof Error ? err.message : 'Unable to send Guest Live request'
+                const rect = viewerStageRef.current.getBoundingClientRect();
+                const tapX = e.clientX - rect.left;
+                const tapY = e.clientY - rect.top;
+                spawnRipple(tapX, tapY);
+                for (let i = 0; i < 5; i += 1) {
+                  window.setTimeout(
+                    () =>
+                      spawnBubble(
+                        tapX + (Math.random() * 36 - 18),
+                        tapY + (Math.random() * 24 - 12),
+                        true
+                      ),
+                    i * 55
                   );
                 }
+                setHeartsLikesTotal((c) => c + 1);
               }}
-              aria-label="Open Guest Live"
-              title="Guest Live"
-              className={`cs-tactile relative w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition cursor-pointer ${
-                soloGuestProfile
-                  ? 'bg-[#F6E27A] border-[#D4AF37] text-[#060606]'
-                  : 'bg-[#F8F7F4] hover:bg-[#FFFFFF] border-[#D4AF37]/80 text-[#060606]'
-              }`}
+              className="absolute inset-0 z-0 overflow-hidden bg-[#1E1328]"
             >
-              <UserPlus className="w-4 h-4 text-[#9A7214]" />
-              {isHostOwner && pendingJoinRequests.length > 0 && (
-                <span className="absolute -top-1 -right-1 px-1 min-w-[14px] h-3.5 rounded-full bg-rose-600 text-white text-[8px] font-black flex items-center justify-center font-mono-tabular">
-                  {pendingJoinRequests.length}
+              <img
+                src={viewerStageImgSrc}
+                alt={`${hostNameForScreen} Live`}
+                className="camera-stage-feed"
+                style={{ filter: activeQuality.filterCss }}
+              />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#170E1E]/40 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#170E1E]/60 via-[#170E1E]/22 to-transparent" />
+            </div>
+
+            {/* Bubbles + Tap Ripples Overlay */}
+            <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+              {ripples.map((r) => (
+                <div
+                  key={r.id}
+                  className="tap-ripple-ring"
+                  style={{ left: `${r.x}px`, top: `${r.y}px` }}
+                />
+              ))}
+              {bubbles.map((b) => (
+                <div
+                  key={b.id}
+                  className={b.fast ? 'bubble-item-fast' : 'bubble-item-slow'}
+                  style={
+                    {
+                      left: `${Math.max(12, Math.min(346, b.x))}px`,
+                      top: `${Math.max(60, Math.min(690, b.y))}px`,
+                      width: `${b.size}px`,
+                      height: `${b.size}px`,
+                      borderRadius: '9999px',
+                      background: b.bg,
+                      border: '1.5px solid rgba(250, 247, 242, 0.85)',
+                      boxShadow: '0 6px 16px rgba(12, 7, 19, 0.28)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: b.fast ? '16px' : '14px',
+                      '--drift-x': b.driftX,
+                      '--dur': b.dur,
+                    } as React.CSSProperties
+                  }
+                >
+                  {b.icon}
+                </div>
+              ))}
+            </div>
+
+            {/* Top Bar */}
+            <header className="relative z-20 px-3.5 pt-3.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
+              <div className="frosted-hud flex items-center gap-2.5 pl-1.5 pr-3 py-1.5 rounded-2xl min-w-0">
+                <div className="relative w-10 h-10 rounded-full avatar-gold-ring overflow-hidden shrink-0">
+                  <StudioAvatar
+                    src={hostAvatarForScreen}
+                    alt={hostNameForScreen}
+                    fallbackLabel={hostNameForScreen}
+                    className="w-full h-full rounded-full object-cover"
+                  />
+                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#2AC8E6] ring-2 ring-[#1C1222]" />
+                </div>
+                <div className="min-w-0 flex flex-col items-stretch">
+                  <span className="text-xs font-extrabold text-[#FAF7F2] leading-tight truncate max-w-[122px]">
+                    {hostNameForScreen}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleToggleHostFollow}
+                    className={`mt-1 w-full px-3 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide leading-tight text-center cursor-pointer ${
+                      isHostFollowed
+                        ? 'bg-[#F7F3FC] text-[#574170] border border-[#D8C9EE]'
+                        : 'pill-gradient-active'
+                    }`}
+                  >
+                    {isHostFollowed ? 'Following ✓' : 'Follow'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5 shrink-0">
+                {top3Circles.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setViewersModalOpen(true)}
+                    className="flex items-center -space-x-2 cursor-pointer"
+                    title="Top Viewers"
+                  >
+                    {top3Circles.map((v) => (
+                      <StudioAvatar
+                        key={v.uid}
+                        src={v.avatar}
+                        alt={v.name}
+                        fallbackLabel={v.name}
+                        className="w-7 h-7 rounded-full object-cover ring-2 ring-[#D8C9EE]"
+                      />
+                    ))}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setViewersModalOpen(true)}
+                  className="btn-crisp-white px-2.5 py-1.5 rounded-full text-[10.5px] font-mono-tabular font-extrabold flex items-center gap-1 cursor-pointer"
+                >
+                  <Eye className="w-3 h-3 text-[#574170]" />
+                  <span>{viewersTotalCount.toLocaleString()}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => (watchingRoom ? onClose() : switchFlowScreen('creator'))}
+                  aria-label="Exit Viewer"
+                  className="frosted-hud hover:bg-white/15 w-8 h-8 rounded-full flex items-center justify-center text-[#FAF7F2] shrink-0 transition cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </header>
+
+            {/* Quality, Room Badge & Heart/Like Counter Strip */}
+            <div className="relative z-20 px-3.5 pt-0.5 flex items-center justify-between gap-1.5 pointer-events-none">
+              <div className="frosted-hud px-2.5 py-1 rounded-full text-[9.5px] font-mono-tabular font-extrabold text-[#FAF7F2] flex items-center gap-1.5 truncate max-w-[205px]">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#2AC8E6] live-pulse-dot shrink-0" />
+                <span>{activeQuality.label}</span>
+                <span className="opacity-60">·</span>
+                <span className="font-sans truncate">
+                  {watchingRoom?.title || activeCategory}
                 </span>
+              </div>
+
+              <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => switchFlowScreen('creator')}
+                  className="btn-crisp-white px-2.5 py-1 rounded-full text-[9px] font-extrabold cursor-pointer"
+                >
+                  Creator
+                </button>
+                <div className="frosted-hud px-2.5 py-1 rounded-full text-[9.5px] font-mono-tabular font-extrabold text-[#FAF7F2] flex items-center gap-1">
+                  <span>❤️👍</span>
+                  <span>{heartsLikesTotal.toLocaleString()}</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Single Guest Live PIP Window (Auto Hardware Camera ON on Join) */}
+            {viewerJoinedLive && (
+              <div className="pointer-events-none absolute right-3.5 top-28 z-[32] flex flex-col items-end">
+                <div className="pointer-events-auto guest-pip-window w-32 h-40 rounded-2xl overflow-hidden flex flex-col justify-between">
+                  <div
+                    onClick={(e) => void handleTapGuestPipToggleCam(e)}
+                    className="relative flex-1 w-full h-full overflow-hidden cursor-pointer bg-[#170E1E]"
+                    title="Tap to toggle Guest Camera ON/OFF"
+                  >
+                    {viewerGuestCamOn ? (
+                      <>
+                        <video
+                          ref={(el) => {
+                            viewerGuestVideoRef.current = el;
+                            if (el && viewerGuestStreamRef.current && el.srcObject !== viewerGuestStreamRef.current) {
+                              el.srcObject = viewerGuestStreamRef.current;
+                              void el.play().catch(() => {});
+                            }
+                          }}
+                          autoPlay
+                          playsInline
+                          muted
+                          className={`absolute inset-0 w-full h-full object-cover ${
+                            guestCamReady ? '' : 'hidden'
+                          }`}
+                          style={{ transform: 'scale(-1, 1)' }}
+                        />
+                        {!guestCamReady && (
+                          <StudioAvatar
+                            src={effectiveAvatar}
+                            alt={effectiveName}
+                            fallbackLabel={effectiveName}
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        <StudioAvatar
+                          src={effectiveAvatar}
+                          alt={effectiveName}
+                          fallbackLabel={effectiveName}
+                          className="absolute inset-0 w-full h-full object-cover"
+                        />
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#170E1E]/25">
+                          <span className="voice-ring-wave" />
+                          <span className="voice-eq-pill relative z-10">
+                            <span className="voice-eq-bar" />
+                            <span className="voice-eq-bar" />
+                            <span className="voice-eq-bar" />
+                            <span className="voice-eq-bar" />
+                            <span className="voice-eq-bar" />
+                          </span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <div className="relative z-10 bg-[#F7F3FC]/95 border-t border-[#6C9BF2]/45 px-2 py-1 flex items-center justify-between gap-1 shrink-0">
+                    <span className="text-[9px] font-extrabold text-[#1B0F29] truncate">
+                      You (Guest)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleLeaveViewerGuest}
+                      aria-label="Leave Guest Seat"
+                      className="w-5 h-5 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Minimized Live Mini-Player */}
+            {minimizedOpen && (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (rootFrameRef.current) {
+                    const rect = rootFrameRef.current.getBoundingClientRect();
+                    spawnRipple(e.clientX - rect.left, e.clientY - rect.top);
+                  }
+                  triggerFastBurst(6);
+                }}
+                className="minimized-live-card absolute left-3.5 top-24 z-[35] w-32 rounded-2xl overflow-hidden cursor-pointer"
+              >
+                <div className="relative w-full h-36 bg-[#170E1E] overflow-hidden">
+                  <img
+                    src={viewerStageImgSrc}
+                    alt="Minimized Live"
+                    className="w-full h-full object-cover object-top"
+                    style={{ opacity: miniPaused ? 0.55 : 1 }}
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#170E1E]/85 via-transparent to-[#170E1E]/45" />
+                  <div className="absolute inset-x-1.5 top-1.5 flex items-center justify-between gap-1 z-10">
+                    <span className="px-1.5 py-0.5 rounded-full pill-gradient-active text-[8px] font-mono-tabular font-extrabold flex items-center gap-1">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#FAF7F2] live-pulse-dot" />
+                      <span>{miniPaused ? 'PAUSED' : 'LIVE'}</span>
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMiniPaused(false);
+                          setMinimizedOpen(false);
+                          onShowToast('Expanded live stream');
+                        }}
+                        aria-label="Expand"
+                        className="w-5 h-5 rounded-full btn-crisp-white flex items-center justify-center text-[#1B0F29] cursor-pointer"
+                      >
+                        <Maximize2 className="w-2.5 h-2.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setMiniPaused(false);
+                          setMinimizedOpen(false);
+                          onShowToast('Closed mini player');
+                        }}
+                        aria-label="Close Mini"
+                        className="w-5 h-5 rounded-full frosted-hud flex items-center justify-center text-[#FAF7F2] cursor-pointer"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="absolute inset-x-1.5 bottom-1.5 flex items-center justify-between gap-1 z-10">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMiniPaused((p) => {
+                          const next = !p;
+                          onShowToast(next ? 'Mini player paused' : 'Mini player playing');
+                          return next;
+                        });
+                      }}
+                      aria-label="Play Pause"
+                      className="w-5 h-5 rounded-full btn-crisp-white flex items-center justify-center text-[#1B0F29] shrink-0 cursor-pointer"
+                    >
+                      {miniPaused ? <Play className="w-2.5 h-2.5" /> : <Pause className="w-2.5 h-2.5" />}
+                    </button>
+                    <span className="text-[8.5px] font-extrabold text-[#FAF7F2] truncate flex-1 text-center">
+                      {hostNameForScreen}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setMiniMuted((m) => {
+                          const next = !m;
+                          onShowToast(next ? 'Mini player muted' : 'Mini player sound on');
+                          return next;
+                        });
+                      }}
+                      aria-label="Mute"
+                      className="w-5 h-5 rounded-full frosted-hud flex items-center justify-center text-[#FAF7F2] shrink-0 cursor-pointer"
+                    >
+                      {miniMuted ? <VolumeX className="w-2.5 h-2.5" /> : <Volume2 className="w-2.5 h-2.5" />}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Permanent Scrollable Live Comments + Viewer Bottom Bar */}
+            <div className="relative z-20 mt-auto px-3.5 pb-3 pt-2 space-y-2">
+              {viewerShowJumpBtn && (
+                <div className="flex items-center justify-end pr-8">
+                  <button
+                    type="button"
+                    onClick={() => jumpChatToBottom('viewer')}
+                    className="px-2.5 py-0.5 rounded-full pill-gradient-active text-[9.5px] font-extrabold flex items-center gap-1 shadow-lg cursor-pointer"
+                  >
+                    <span>New messages ↓</span>
+                  </button>
+                </div>
               )}
-            </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                setThreeLinesOpen(false);
-                setPkConnectOpen(false);
-                setRequestsDrawerOpen(false);
-                setGiftBoxOpen((v) => !v);
-              }}
-              aria-label="Open Gift Drawer"
-              className="cs-tactile w-10 h-10 rounded-full bg-[#FFFFFF] hover:bg-[#F8F7F4] border border-[#D4AF37] text-lg flex items-center justify-center shrink-0 shadow-lg transition cursor-pointer"
-            >
-              <Gift className="w-4.5 h-4.5 text-[#9A7214]" />
-            </button>
+              <div
+                ref={viewerChatRef}
+                onScroll={() => handleChatScroll('viewer')}
+                className="chat-permanent-scroll w-full h-52 max-h-52 overflow-y-auto space-y-1.5 pr-8 flex flex-col"
+              >
+                <div className="mt-auto shrink-0" />
+                {combinedMessages.map((m) => (
+                  <div
+                    key={m.id}
+                    className={
+                      m.highlight
+                        ? 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100'
+                        : 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100'
+                    }
+                  >
+                    {m.highlight ? (
+                      <>
+                        <span className="font-extrabold text-[#574170] mr-1">{m.sender}:</span>
+                        <span>{m.text}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-extrabold text-[#2AC8E6] mr-1.5">{m.sender}</span>
+                        <span className="font-semibold text-[#FAF7F2]">{m.text}</span>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {viewerEmojiOpen && (
+                <div className="rounded-2xl p-2.5 sheet-surface border border-[#D2C1EA] shadow-2xl">
+                  <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#574170]/15">
+                    <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                      Emojis
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewerEmojiOpen(false)}
+                      className="text-xs font-extrabold text-[#1B0F29] cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-10 gap-1 pt-2 text-center">
+                    {STUDIO_QUICK_EMOJIS.map((emoji) => (
+                      <button
+                        key={emoji}
+                        type="button"
+                        onClick={() => setViewerCommentInput((v) => v + emoji)}
+                        className="p-1 rounded-lg hover:bg-[#EFE8F8] text-base leading-none transition cursor-pointer"
+                      >
+                        {emoji}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <div className="flex items-center gap-1.5">
+                <form
+                  onSubmit={(e) => void submitLiveComment('viewer', e)}
+                  className="flex-1 min-w-0 flex items-center gap-1 pl-3.5 pr-1.5 py-1.5 rounded-full frosted-hud"
+                >
+                  <input
+                    type="text"
+                    maxLength={120}
+                    value={viewerCommentInput}
+                    onChange={(e) => setViewerCommentInput(e.target.value)}
+                    placeholder="Write a comment..."
+                    className="w-full min-w-0 bg-transparent text-[11.5px] font-bold text-[#FAF7F2] placeholder-[#FAF7F2]/65 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Send Comment"
+                    className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Send className="w-3 h-3" />
+                  </button>
+                </form>
+
+                <button
+                  type="button"
+                  onClick={() => setViewerSheet((s) => (s === 'menu' ? null : 'menu'))}
+                  aria-label="Viewer Menu"
+                  className="relative w-9 h-9 rounded-2xl btn-crisp-white flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Menu className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleToggleViewerJoinGuest()}
+                  aria-label="Join Live"
+                  className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 cursor-pointer ${
+                    viewerJoinedLive
+                      ? 'pill-gradient-active'
+                      : 'btn-crisp-white text-[#574170]'
+                  }`}
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setViewerSheet((s) => (s === 'gift' ? null : 'gift'))}
+                  aria-label="Gift Box"
+                  className="w-9 h-9 rounded-2xl pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <Gift className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
           </div>
-        </section>
-      )}
+        )}
 
-      {/* ===================================================================
-           ISOLATED WHITE & GOLD EDITORIAL SHEETS & MODALS
-           =================================================================== */}
-      <StudioControlCenterSheet
-        open={threeLinesOpen}
-        onClose={() => setThreeLinesOpen(false)}
-        activePresetId={activePresetId}
-        filterKit={filterKit}
-        onApplyPreset={applyFilterPreset}
-        onResetKit={() => {
-          setFacingModePref('user');
-          setStabilizerLocked(true);
-          applyFilterPreset('original');
-        }}
-        facingModePref={facingModePref}
-        usingHardwareCamera={usingHardwareCamera}
-        hostCameraOn={hostCameraOn}
-        stabilizerLocked={stabilizerLocked}
-        hdProfile={hdProfile}
-        micActive={micActive}
-        hasMicTrack={hasMicTrack}
-        micLevel={micLevel}
-        networkTelemetry={networkTelemetry}
-        rtcDiagnostics={rtcDiagnostics}
-        onRetryCamera={() => startOrRetryHardwareCamera(true)}
-        onFlipCamera={handleFlipCamera}
-        onToggleHostCamera={handleToggleHostCamera}
-        onToggleSteadyLock={() =>
-          setStabilizerLocked((v) => {
-            onShowToast(!v ? 'Steady Lock ON (0° Upright)' : 'Steady Lock OFF');
-            return !v;
-          })
-        }
-        onToggleHdProfile={() => {
-          const next = hdProfile === '1080p' ? '720p' : '1080p';
-          setHdProfile(next);
-          if (usingHardwareCamera) {
-            startOrRetryHardwareCamera(
-              false,
-              facingModePref,
-              activeDeviceIdRef.current || undefined,
-              next
-            );
+        {/* ===================================================================
+            BIG-SCREEN GIFT CELEBRATION OVERLAY (CREATOR + VIEWER)
+            =================================================================== */}
+        <CreatorStudioGiftOverlay events={combinedGiftOverlayEvents} />
+
+        {/* ===================================================================
+            CREATOR SHEETS
+            =================================================================== */}
+        <StudioLiveMenuSheet
+          open={flowScreen === 'creator' && creatorSheet === 'menu'}
+          onClose={() => setCreatorSheet(null)}
+          selectedFilterId={selectedFaceFilterId}
+          onSelectFilter={(preset: FaceFilterPreset) => {
+            setSelectedFaceFilterId(preset.id);
+            onShowToast(preset.label);
+          }}
+          micMuted={micMuted}
+          onToggleMic={() => {
+            setMicMuted((m) => {
+              const next = !m;
+              onShowToast(next ? 'Microphone OFF' : 'Microphone ON');
+              return next;
+            });
+          }}
+          onFlipCamera={handleFlipCamera}
+          unreadInboxCount={
+            typeof messengerUnreadCount === 'number'
+              ? messengerUnreadCount
+              : unreadInboxCount
           }
-          onShowToast(`Quality: HD ${next.toUpperCase()}`);
-        }}
-        onToggleMic={() =>
-          setMicActive((m) => {
-            onShowToast(!m ? 'Mic ON' : 'Mic Muted');
-            return !m;
-          })
-        }
-        onToggleAllSeatsLock={handleToggleAllSeatsLock}
-        anySeatLocked={seatSlots.slice(0, seatTotal).some((s) => !s.isHost && s.locked)}
-        isSeatMode={isSeatMode}
-        onOpenShareSheet={() => setShareSheetOpen(true)}
-        onOpenProfile={onOpenProfile}
-        onAppendEmoji={(em) => setChatInput((prev) => `${prev}${em}`)}
-        onTriggerBigEmoji={triggerBigEmoji}
-      />
+          onOpenMsg={() => {
+            setCreatorSheet(null);
+            if (onOpenMessenger) {
+              onOpenMessenger({ boxTab: 'inbox', returnFlow: flowScreen });
+            } else {
+              openInboxThread(null);
+              setCreatorSheet('msg');
+            }
+          }}
+          onOpenShare={() => setCreatorSheet('share')}
+          onOpenMusic={() => setCreatorSheet('music')}
+          onOpenCreatorCenter={
+            onOpenCreatorCenter
+              ? () => {
+                  setCreatorSheet(null);
+                  onOpenCreatorCenter(flowScreen);
+                }
+              : undefined
+          }
+        />
 
-      <StudioViewersModal
-        open={viewersModalOpen}
-        onClose={() => setViewersModalOpen(false)}
-        viewersTotal={viewersTotal}
-        allViewers={allViewers}
-        onInspectViewer={(v) => {
-          setManageModOpen(false);
-          setInspectedUser(v);
-        }}
-      />
+        <StudioInboxSheet
+          open={flowScreen === 'creator' && creatorSheet === 'msg'}
+          onClose={() => {
+            setSelectedThreadId(null);
+            setCreatorSheet(null);
+          }}
+          threads={inboxThreads}
+          selectedThreadId={selectedThreadId}
+          onSelectThread={openInboxThread}
+          onSendThreadMessage={handleSendInboxMessage}
+          onRevealViewOnce={(threadId, msgId) => {
+            setInboxThreads((prev) =>
+              prev.map((th) =>
+                th.id !== threadId
+                  ? th
+                  : {
+                      ...th,
+                      messages: th.messages.map((m) =>
+                        m.id === msgId ? { ...m, opened: true } : m
+                      ),
+                    }
+              )
+            );
+          }}
+          onShowToast={onShowToast}
+        />
 
-      <StudioShareSheet
-        open={shareSheetOpen}
-        onClose={() => setShareSheetOpen(false)}
-        currentMode={currentMode}
-        roomPasscode={roomPasscode}
-        onChangeRoomPasscode={setRoomPasscode}
-        allViewers={allViewers}
-        userUid={user?.uid}
-        invitedUids={invitedUids}
-        onToggleInviteUid={(uid, name) => {
-          const invited = invitedUids.includes(uid);
-          setInvitedUids((prev) => (invited ? prev.filter((id) => id !== uid) : [...prev, uid]));
-          onShowToast(invited ? `Removed invite for ${name}` : `Invited ${name}`);
-        }}
-        onShowToast={onShowToast}
-      />
+        <StudioShareSheet
+          open={
+            (flowScreen === 'creator' && creatorSheet === 'share') ||
+            (flowScreen === 'viewer' && viewerSheet === 'share')
+          }
+          onClose={() => {
+            setCreatorSheet(null);
+            setViewerSheet(null);
+          }}
+          shareUrl={`https://meei.live/room/${roomPasscode}?host=${encodeURIComponent(
+            hostNameForScreen
+          )}`}
+          roomPasscode={roomPasscode}
+          onChangeRoomPasscode={setRoomPasscode}
+          showPasscodeInput={flowScreen === 'creator'}
+          people={allViewers}
+          invitedUids={invitedUids}
+          onToggleInviteUid={toggleInviteUid}
+          onConfirmShare={() => {
+            const cnt = invitedUids.length;
+            setCreatorSheet(null);
+            setViewerSheet(null);
+            onShowToast(cnt > 0 ? `Shared live with ${cnt} people` : 'Stream link copied');
+          }}
+          onShowToast={onShowToast}
+        />
 
-      <StudioPkConnectModal
-        open={pkConnectOpen}
-        onClose={() => setPkConnectOpen(false)}
-        pkConnectTab={pkConnectTab}
-        onChangeTab={setPkConnectTab}
-        pk1v1Variant={pk1v1Variant}
-        onChange1v1Variant={setPk1v1Variant}
-        pkHostCount={pkHostCount}
-        onChangeHostCount={setPkHostCount}
-        pkMinutes={pkMinutes}
-        onChangeMinutes={setPkMinutes}
-        pkTargetInput={pkTargetInput}
-        onChangeTargetInput={setPkTargetInput}
-        pkTargetNameInput={pkTargetNameInput}
-        onChangeTargetNameInput={setPkTargetNameInput}
-        onSubmitCustomInvite={handleSendCustomPkInvite}
-        sendingPkInvite={sendingPkInvite}
-        outgoingWaitingPk={outgoingWaitingPk}
-        pkInvites={pkInvites}
-        userUid={user?.uid}
-        onAcceptInvite={handleAcceptPkInvite}
-        onDeclineInvite={handleDeclinePkInvite}
-        pkCandidates={pkCandidates}
-        currentMode={currentMode}
-        pkParticipants={pkParticipants}
-        onSendPkRequest={handleSendPkRequest}
-        pkRunning={pkRunning}
-        leftScore={leftScore}
-        rightScore={rightScore}
-        onTogglePkRunning={() => setPkRunning((r) => !r)}
-        onRematchPk={() => {
-          setPkResultBanner(null);
-          setPkSecondsLeft(pkMinutes * 60);
-          setPkStartedAtMs(Date.now());
-          setPkRunning(true);
-          onShowToast('PK Rematch Started!');
-        }}
-        onEndPkBattle={handleEndPkBattle}
-      />
+        <StudioMusicPlaylistSheet
+          open={flowScreen === 'creator' && creatorSheet === 'music'}
+          onClose={() => setCreatorSheet(null)}
+          tracks={musicTracks}
+          currentTrackIdx={currentTrackIdx}
+          musicPlaying={musicPlaying}
+          onAddMp3Files={handleAddMp3Files}
+          onSelectTrack={(idx) => startTrackPlayback(idx)}
+          onTogglePlayPause={() => {
+            if (musicPlaying) {
+              setMusicPlaying(false);
+              stopAllMusic();
+            } else {
+              startTrackPlayback(currentTrackIdx);
+            }
+          }}
+          onPrev={() =>
+            startTrackPlayback((currentTrackIdx - 1 + musicTracks.length) % musicTracks.length)
+          }
+          onNext={() => startTrackPlayback((currentTrackIdx + 1) % musicTracks.length)}
+        />
 
-      <StudioSeatControlsSheet
-        selectedSeatIdx={selectedSeatIdx}
-        seatSlots={seatSlots}
-        remoteSeats={remoteSeats}
-        currentRoomId={currentRoomId}
-        isHostOwner={isHostOwner}
-        userUid={user?.uid}
-        effectiveName={effectiveName}
-        effectiveAvatar={effectiveAvatar}
-        hostProfile={hostProfile}
-        onClose={() => setSelectedSeatIdx(null)}
-        onMutateLocalSeat={setLocalSeatsFallback}
-        onInspectUser={(u) => {
-          setManageModOpen(false);
-          setInspectedUser(u);
-        }}
-        onShowToast={onShowToast}
-      />
+        <StudioGuestLiveSheet
+          open={flowScreen === 'creator' && creatorSheet === 'guest'}
+          onClose={() => setCreatorSheet(null)}
+          activeGuest={creatorActiveGuest}
+          pendingJoinRequests={joinRequests.filter((r) => r.status === 'pending')}
+          accessGrants={accessGrants}
+          currentRoomId={currentRoomId}
+          allViewers={allViewers}
+          hostUid={user?.uid}
+          onInviteGuest={(person) => {
+            setCreatorActiveGuest(person);
+            pushChatEntry('Guest Live', `${person.name} joined the live screen`, true);
+            onShowToast(`${person.name} joined Guest Live`);
+          }}
+          onEndGuestLive={() => {
+            setCreatorActiveGuest(null);
+            onShowToast('Guest removed');
+          }}
+          onRespondJoinRequest={(req, decision) => {
+            if (!currentRoomId) return;
+            void respondLiveRoomJoinRequest({
+              roomId: currentRoomId,
+              requestId: req.id,
+              status: decision,
+            })
+              .then(() => {
+                if (decision === 'approved') {
+                  const matchedViewer = allViewers.find((v) => v.uid === req.requesterUid);
+                  setCreatorActiveGuest({
+                    id: req.requesterUid,
+                    uid: req.requesterUid,
+                    name: req.requesterName,
+                    userId: req.requesterPublicId,
+                    idLevel: 'GUEST',
+                    avatar: matchedViewer?.avatar || '',
+                  });
+                }
+                onShowToast(
+                  decision === 'approved'
+                    ? `Approved ${req.requesterName}`
+                    : `Rejected ${req.requesterName}`
+                );
+              })
+              .catch(() => {});
+          }}
+          onShowToast={onShowToast}
+        />
 
-      <StudioUserInspectSheet
-        inspectedUser={inspectedUser}
-        onClose={() => setInspectedUser(null)}
-        manageModOpen={manageModOpen}
-        onToggleManageMod={() => setManageModOpen((v) => !v)}
-        onApplyModeration={applyModeration}
-        isFollowed={Boolean(inspectedUser && isUidFollowed(inspectedUser.uid))}
-        onToggleFollow={handleFollowToggle}
-        onOpenProfile={onOpenProfile}
-        directMsgInput={directMsgInput}
-        onChangeDirectMsgInput={setDirectMsgInput}
-        onSendDirectMsg={(e) => {
-          e.preventDefault();
-          if (!inspectedUser) return;
-          const msg = directMsgInput.trim() || 'Hello!';
-          setDirectMsgInput('');
-          onSendDirectMessage?.(inspectedUser.name, inspectedUser.uid, msg);
-          onShowToast(`Sent to ${inspectedUser.name}: "${msg}"`);
-        }}
-      />
+        <StudioPkBattleSheet
+          open={flowScreen === 'creator' && creatorSheet === 'pk'}
+          onClose={() => setCreatorSheet(null)}
+          pkTab={pkTab}
+          onChangeTab={setPkTab}
+          pk1v1Mins={pk1v1Mins}
+          onChange1v1Mins={setPk1v1Mins}
+          pkOfficialMins={pkOfficialMins}
+          onChangeOfficialMins={setPkOfficialMins}
+          pkCandidates={pkCandidates}
+          pkInvites={pkInvites}
+          userUid={user?.uid}
+          outgoingWaitingPk={outgoingWaitingPk}
+          sendingPkInvite={sendingPkInvite}
+          currentMode={currentMode}
+          pkRunning={pkRunning}
+          leftScore={displayLeftPkScore}
+          rightScore={displayRightPkScore}
+          pkParticipants={pkParticipants}
+          onSend1v1ByOpponentId={(oppId) => void handleSend1v1ByOpponentId(oppId)}
+          onSend1v1ToCandidate={(cand) => void handleSend1v1ToCandidate(cand)}
+          onSendOfficialPk={(payload) => void handleSendOfficialPk(payload)}
+          onAcceptInvite={(inv) => {
+            const isOff = inv.pkMode === 'official_1v1';
+            void handleAcceptPkPopup({
+              inviteId: inv.inviteId,
+              type: isOff ? 'official' : '1v1',
+              badgeLabel: isOff ? 'OFFICIAL PK INVITE' : '1V1 PK INVITE',
+              challengerName: inv.fromName,
+              challengerAvatar: inv.fromAvatar || frontBackdropUrl,
+              challengerUid: inv.fromUid,
+              challengerPublicId: getMeeiPublicId(inv.fromUid),
+              opponentName: effectiveName,
+              opponentUid: activeUid,
+              opponentPublicId: effectivePublicId,
+              opponentAvatar: effectiveAvatar || frontBackdropUrl,
+              opponentPhoto: inv.fromAvatar || backBackdropUrl,
+              durationMin: inv.durationMin,
+              scheduledLabel: inv.scheduledLabel,
+            });
+          }}
+          onDeclineInvite={(inv) => {
+            void respondPkInvite({
+              inviteId: inv.inviteId,
+              status: 'declined',
+            }).catch(() => {});
+            onShowToast(`Rejected PK from ${inv.fromName}`);
+          }}
+          onTogglePkRunning={() => setPkRunning((r) => !r)}
+          onRematchPk={() => {
+            setPkSecRemaining(pkDurationMins * 60);
+            setPkRunning(true);
+            setLocalPkHostBonus(0);
+            setLocalPkOppBonus(0);
+            onShowToast('PK Rematch Started!');
+          }}
+          onEndPkBattle={() => {
+            setPkActive(false);
+            setActivePkInviteId(null);
+            setPkRunning(false);
+            setCurrentMode('Live');
+            if (currentRoomId && activeRoom?.hostUid === user?.uid) {
+              void updateLiveRoomSession(currentRoomId, { mode: 'live' }).catch(() => {});
+            }
+            onShowToast('PK Ended');
+          }}
+        />
 
-      <StudioSummaryModal
-        open={summaryModalOpen}
-        onClose={() => setSummaryModalOpen(false)}
-        elapsedFormatted={elapsedFormatted}
-        viewersTotal={viewersTotal}
-        currentMode={currentMode}
-        liveSessionBeans={liveSessionBeans}
-        onEndLive={handleEndLive}
-      />
+        {/* ===================================================================
+            VIEWER SHEETS
+            =================================================================== */}
+        <StudioViewerMenuSheet
+          open={flowScreen === 'viewer' && viewerSheet === 'menu'}
+          onClose={() => setViewerSheet(null)}
+          onOpenSubSheet={(kind) => setViewerSheet(kind)}
+          onOpenEmojis={() => {
+            setViewerSheet(null);
+            setViewerEmojiOpen(true);
+          }}
+          onNotInterested={() => {
+            setViewerSheet(null);
+            onShowToast('Marked as Not Interested');
+          }}
+          onMinimize={() => {
+            setViewerSheet(null);
+            setMiniPaused(false);
+            setMinimizedOpen(true);
+            onShowToast('Minimized over live screen');
+          }}
+        />
 
-      <StudioHourRankModal
-        open={hourRankModalOpen}
-        onClose={() => setHourRankModalOpen(false)}
-        giftLedgerTab={giftLedgerTab}
-        onChangeLedgerTab={setGiftLedgerTab}
-        studioGiftEvents={studioGiftEvents}
-        sentGiftHistory={sentGiftHistory}
-        receivedGiftHistory={receivedGiftHistory}
-        hostName={hostDisplayName}
-        hostAvatar={hostDisplayAvatar}
-        liveSessionBeans={liveSessionBeans}
-        pkCandidates={pkCandidates}
-        publicLiveRooms={publicLiveRooms}
-        onOpenGiftBox={() => setGiftBoxOpen(true)}
-        onQuickPkLink={(host) => handleSendPkRequest(host, '1v1')}
-      />
+        <StudioViewerQualitySheet
+          open={flowScreen === 'viewer' && viewerSheet === 'quality'}
+          onClose={() => setViewerSheet(null)}
+          selectedQualityId={selectedQualityId}
+          onSelectQuality={(id, label) => {
+            setSelectedQualityId(id);
+            setViewerSheet(null);
+            onShowToast(`Quality: ${label}`);
+          }}
+        />
 
-      <StudioRequestsDrawer
-        open={requestsDrawerOpen}
-        isHostOwner={isHostOwner}
-        onClose={() => setRequestsDrawerOpen(false)}
-        pendingJoinRequests={pendingJoinRequests}
-        accessGrants={accessGrants}
-        currentRoomId={currentRoomId}
-        activeGuest={soloGuestProfile}
-        allViewers={allViewers}
-        hostUid={roomHostUid}
-        isSeatMode={isSeatMode}
-        onInviteGuestLive={(viewer) => {
-          setSoloGuestProfile(viewer);
-          onShowToast(`${viewer.name} invited to Guest Live`);
-        }}
-        onEndGuestLive={() => {
-          setSoloGuestProfile(null);
-          onShowToast('Guest Live ended');
-        }}
-        onRespondJoinRequest={handleRespondJoinRequest}
-        onShowToast={onShowToast}
-      />
+        <StudioViewerGamesSheet
+          open={flowScreen === 'viewer' && viewerSheet === 'games'}
+          onClose={() => setViewerSheet(null)}
+          onLaunchGame={(game) => {
+            setViewerSheet(null);
+            if (onOpenGame) {
+              onOpenGame(game, flowScreen);
+            } else {
+              onShowToast(`Launching ${game.toUpperCase()}...`);
+            }
+          }}
+        />
 
-      <CreatorStudioGiftSheet
-        open={giftBoxOpen}
-        onClose={() => setGiftBoxOpen(false)}
-        gifts={virtualGifts}
-        diamondBalance={effectiveDiamonds}
-        beansBalance={effectiveBeansBalance}
-        liveSessionBeans={liveSessionBeans}
-        hostName={activeRoom?.hostName || watchingRoom?.hostName || effectiveName}
-        pkSideLabel={
-          currentMode === '1V1 PK' || currentMode === 'Multi PK'
-            ? pkTargetSide === 'left'
-              ? 'Home Team'
-              : 'Challenger'
-            : null
-        }
-        sending={sendingGift}
-        isAdmin={isAdmin}
-        onOpenAdminGifts={() => onOpenAdminPanel?.('gift_box')}
-        onOpenTopUp={() => {
-          setGiftBoxOpen(false);
-          setDiamondShopOpen(true);
-        }}
-        onSendGift={handleSendVirtualGift}
-      />
+        <StudioViewerReportSheet
+          open={flowScreen === 'viewer' && viewerSheet === 'report'}
+          onClose={() => setViewerSheet(null)}
+          hostName={hostNameForScreen}
+          onSubmitReport={(reason) => {
+            setViewerSheet(null);
+            onShowToast(`Reported: ${reason}`);
+          }}
+        />
 
-      <StudioDiamondShopModal
-        open={diamondShopOpen}
-        onClose={() => setDiamondShopOpen(false)}
-        effectiveDiamonds={effectiveDiamonds}
-      />
+        <StudioViewerBlockSheet
+          open={flowScreen === 'viewer' && viewerSheet === 'block'}
+          onClose={() => setViewerSheet(null)}
+          hostName={hostNameForScreen}
+          onConfirmBlock={() => {
+            setViewerSheet(null);
+            onShowToast(`Blocked ${hostNameForScreen}`);
+            if (watchingRoom) onClose();
+          }}
+        />
+
+        {/* ===================================================================
+            SHARED GIFT BOX DRAWER (CREATOR + VIEWER)
+            =================================================================== */}
+        <CreatorStudioGiftSheet
+          open={
+            (flowScreen === 'creator' && creatorSheet === 'gift') ||
+            (flowScreen === 'viewer' && viewerSheet === 'gift')
+          }
+          onClose={() => {
+            setCreatorSheet(null);
+            setViewerSheet(null);
+          }}
+          gifts={virtualGifts}
+          diamondBalance={effectiveDiamonds}
+          beansBalance={effectiveBeansBalance}
+          liveSessionBeans={liveSessionBeans}
+          hostName={hostNameForScreen}
+          pkSideLabel={pkActive ? 'Left Host' : null}
+          marqueeText={combinedMarqueeString}
+          sending={sendingGift}
+          isAdmin={isAdmin}
+          onOpenAdminGifts={
+            onOpenAdminPanel
+              ? (category) => {
+                  onOpenAdminPanel('gift_box', category);
+                }
+              : undefined
+          }
+          onOpenTopUp={() => setDiamondShopOpen(true)}
+          onSendGift={handleSendStudioGift}
+        />
+
+        {/* ===================================================================
+            SHARED MODALS: VIEWERS, OFFICIAL/1V1 PK REQUEST POPUP, END LIVE, WALLET
+            =================================================================== */}
+        <StudioViewersModal
+          open={viewersModalOpen}
+          onClose={() => setViewersModalOpen(false)}
+          viewersTotal={viewersTotalCount}
+          allViewers={allViewers}
+          followedUids={followedUids}
+          onToggleFollowViewer={(v) => {
+            const next = !followedUids.includes(v.uid);
+            onToggleFollow?.(v.uid, next);
+            onShowToast(next ? `Following ${v.name}` : `Unfollowed ${v.name}`);
+          }}
+        />
+
+        <StudioPkRequestPopupModal
+          popup={pkPopup}
+          onAccept={(popup) => void handleAcceptPkPopup(popup)}
+          onReject={(popup) => void handleRejectPkPopup(popup)}
+          onSendMessage={handleSendMessageFromPkPopup}
+        />
+
+        <StudioEndLiveModal
+          open={endLiveModalState.open}
+          ended={endLiveModalState.ended}
+          viewersTotal={viewersTotalCount}
+          beansTotal={effectiveBeansBalance}
+          onCancel={() => setEndLiveModalState({ open: false, ended: false })}
+          onConfirmEnd={() => void handleConfirmEndLive()}
+          onBackToPreLive={() => {
+            setEndLiveModalState({ open: false, ended: false });
+            switchFlowScreen('prelive');
+          }}
+          onExitStudio={() => {
+            setEndLiveModalState({ open: false, ended: false });
+            onClose();
+          }}
+        />
+
+        <StudioDiamondShopModal
+          open={diamondShopOpen}
+          onClose={() => setDiamondShopOpen(false)}
+          effectiveDiamonds={effectiveDiamonds}
+        />
+      </div>
     </div>
   );
 };

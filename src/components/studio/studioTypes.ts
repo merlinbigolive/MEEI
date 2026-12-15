@@ -7,22 +7,25 @@ export type StudioScreenId =
   | 'audio_room'
   | 'private_room';
 
+export type UnifiedFlowScreen = 'prelive' | 'creator' | 'viewer';
+
 export type StudioModeLabel = 'Live' | '1V1 PK' | 'Multi PK' | 'Audio Room' | 'Private Room';
 export type SeatCountOption = 6 | 9 | 12;
 export type MultiPkHostCount = 4 | 6;
-export type PkDurationOption = 3 | 5 | 10 | 15;
+export type PkDurationOption = 3 | 5 | 10 | 15 | 30;
 
-export interface FilterKitPreset {
+export interface BeautyPresetOption {
   id: string;
-  name: string;
-  swatch: string;
-  smooth: number;
-  bright: number;
+  label: string;
+  brightness: number;
   contrast: number;
-  warm: number;
-  clarity: number;
-  vignette: number;
-  mono: boolean;
+  vibrance: number;
+}
+
+export interface FaceFilterPreset {
+  id: string;
+  label: string;
+  css: string;
 }
 
 export interface StudioPersonProfile {
@@ -68,8 +71,9 @@ export interface OutgoingWaitingPk {
   hostName: string;
   hostPublicId: string;
   hostAvatar: string;
-  pkMode: '1v1' | 'multi';
+  pkMode: '1v1' | 'official' | 'multi';
   durationMin: PkDurationOption;
+  scheduledLabel?: string;
   targetSlotId?: string;
   isRealRoom: boolean;
   createdAtMs: number;
@@ -85,42 +89,103 @@ export interface PkCandidateHost {
   isRealRoom: boolean;
   roomId: string;
   roomTitle: string;
+  viewerCount?: number;
 }
 
-export const STUDIO_FILTER_PRESETS: FilterKitPreset[] = [
-  { id: 'original', name: 'Original', swatch: '#FFFFFF', smooth: 0, bright: 102, contrast: 103, warm: 2, clarity: 25, vignette: 0, mono: false },
-  { id: 'silk-skin', name: 'Silk Skin', swatch: '#FFE8DC', smooth: 0, bright: 109, contrast: 101, warm: 8, clarity: 22, vignette: 8, mono: false },
-  { id: 'porcelain-glow', name: 'Porcelain', swatch: '#FFF5F0', smooth: 0, bright: 114, contrast: 99, warm: 2, clarity: 24, vignette: 6, mono: false },
-  { id: 'golden-luxe', name: 'Golden Luxe', swatch: '#F6E27A', smooth: 0, bright: 107, contrast: 108, warm: 26, clarity: 32, vignette: 18, mono: false },
-  { id: 'rose-dew', name: 'Rose Dew', swatch: '#FADADD', smooth: 0, bright: 110, contrast: 102, warm: 16, clarity: 24, vignette: 10, mono: false },
-  { id: 'peach-velvet', name: 'Peach Glow', swatch: '#FFD1B3', smooth: 0, bright: 108, contrast: 103, warm: 20, clarity: 20, vignette: 10, mono: false },
-  { id: 'honey-amber', name: 'Honey Amber', swatch: '#F4B860', smooth: 0, bright: 105, contrast: 110, warm: 30, clarity: 28, vignette: 16, mono: false },
-  { id: 'champagne', name: 'Champagne', swatch: '#F3E5AB', smooth: 0, bright: 111, contrast: 104, warm: 14, clarity: 26, vignette: 12, mono: false },
-  { id: 'studio-crisp', name: 'Studio Crisp', swatch: '#E2E8F0', smooth: 0, bright: 104, contrast: 116, warm: 4, clarity: 64, vignette: 14, mono: false },
-  { id: 'diamond-cool', name: 'Diamond Cool', swatch: '#CBEAFE', smooth: 0, bright: 108, contrast: 109, warm: -14, clarity: 42, vignette: 10, mono: false },
-  { id: 'seoul-pastel', name: 'Seoul Glow', swatch: '#FCE7F3', smooth: 0, bright: 115, contrast: 96, warm: 6, clarity: 18, vignette: 8, mono: false },
-  { id: 'coral-pop', name: 'Coral Pop', swatch: '#FCA5A5', smooth: 0, bright: 106, contrast: 108, warm: 22, clarity: 30, vignette: 10, mono: false },
-  { id: 'sunset-bronze', name: 'Sunset', swatch: '#FB923C', smooth: 0, bright: 103, contrast: 112, warm: 34, clarity: 30, vignette: 20, mono: false },
-  { id: 'midnight-glam', name: 'Midnight', swatch: '#334155', smooth: 0, bright: 98, contrast: 122, warm: -6, clarity: 50, vignette: 26, mono: false },
-  { id: 'emerald-fresh', name: 'Fresh Day', swatch: '#A7F3D0', smooth: 0, bright: 109, contrast: 105, warm: -8, clarity: 36, vignette: 8, mono: false },
-  { id: 'lavender-mist', name: 'Lavender', swatch: '#DDD6FE', smooth: 0, bright: 107, contrast: 104, warm: -18, clarity: 25, vignette: 12, mono: false },
-  { id: 'vintage-film', name: 'Vintage', swatch: '#D6B88D', smooth: 0, bright: 102, contrast: 112, warm: 28, clarity: 28, vignette: 24, mono: false },
-  { id: 'monochrome-gold', name: 'Mono Gold', swatch: '#9CA3AF', smooth: 0, bright: 106, contrast: 120, warm: 18, clarity: 52, vignette: 24, mono: true },
+export interface InboxMessageItem {
+  id: string;
+  from: 'me' | 'peer' | 'system';
+  type: 'text' | 'file' | 'voice';
+  text?: string;
+  fileName?: string;
+  url?: string;
+  isImage?: boolean;
+  durationSec?: number;
+  time: string;
+  viewOnce?: boolean;
+  opened?: boolean;
+}
+
+export interface InboxThreadItem {
+  id: string;
+  uid: string;
+  name: string;
+  handle: string;
+  avatar: string;
+  unread: number;
+  messages: InboxMessageItem[];
+}
+
+export interface StudioMusicTrack {
+  id: string;
+  title: string;
+  tag: string;
+  url: string;
+  freq: number;
+}
+
+export const STUDIO_CATEGORIES = ['Music', 'Talk & Chill', 'Talent', 'Gaming', 'Vibes'] as const;
+
+export const STUDIO_BEAUTY_PRESETS: BeautyPresetOption[] = [
+  { id: 'bright', label: 'Clear Bright', brightness: 114, contrast: 108, vibrance: 108 },
+  { id: 'daylight', label: 'Daylight', brightness: 117, contrast: 106, vibrance: 105 },
+  { id: 'pop', label: 'Studio Pop', brightness: 112, contrast: 112, vibrance: 110 },
+  { id: 'neutral', label: 'Neutral', brightness: 108, contrast: 105, vibrance: 100 },
 ];
 
-export const STUDIO_SMALL_EMOJIS = [
-  '😀', '😂', '🥰', '😍', '🤩', '😎', '🥳', '😘',
-  '❤️', '💛', '💖', '🔥', '✨', '👏', '🙌', '🫶',
-  '💎', '👑', '🌹', '🎶', '🌟', '🎉', '🦋', '🥂',
+export const STUDIO_FACE_FILTERS: FaceFilterPreset[] = [
+  { id: 'clear-bright', label: 'Clear Bright', css: 'brightness(1.04) contrast(1.04) saturate(1.05)' },
+  { id: 'natural', label: 'Natural Glow', css: 'brightness(1.02) contrast(1.02) saturate(1.03)' },
+  { id: 'neon', label: 'Neon Violet', css: 'brightness(1.03) contrast(1.05) saturate(1.12) hue-rotate(-6deg)' },
+  { id: 'rose', label: 'Rose Velvet', css: 'brightness(1.04) contrast(1.03) saturate(1.08) sepia(0.06)' },
+  { id: 'crystal', label: 'Crystal HD', css: 'brightness(1.05) contrast(1.06) saturate(1.04)' },
+  { id: 'golden', label: 'Golden Hour', css: 'brightness(1.04) contrast(1.04) saturate(1.08) sepia(0.10)' },
 ];
 
-export const STUDIO_BIG_EMOJIS = [
-  { id: 'be-1', emoji: '🔥', label: 'Fire' },
-  { id: 'be-2', emoji: '⚡', label: 'Bijli' },
-  { id: 'be-3', emoji: '👑', label: 'Crown' },
-  { id: 'be-4', emoji: '🌟', label: 'Spark' },
-  { id: 'be-5', emoji: '❤️', label: 'Love' },
-  { id: 'be-6', emoji: '💎', label: 'Diamond' },
-  { id: 'be-7', emoji: '🌹', label: 'Rose' },
-  { id: 'be-8', emoji: '🎉', label: 'Party' },
+export const STUDIO_QUICK_EMOJIS = [
+  '😊', '😂', '❤️', '🔥', '👏', '😍', '🥰', '✨', '🎵', '🙌',
+  '💯', '🎉', '😎', '😘', '🤩', '💜', '🌸', '🎶', '💖', '🫶',
 ];
+
+export const VIEWER_QUALITY_PRESETS = [
+  { id: '1080p', label: 'HD 1080p', desc: 'Ultra crisp · 4.5 Mbps', filterCss: 'brightness(1.03) contrast(1.04) saturate(1.05)' },
+  { id: '720p', label: 'HD 720p', desc: 'Smooth stream · 2.4 Mbps', filterCss: 'brightness(1.01) contrast(1.01) saturate(1.02)' },
+  { id: '480p', label: 'SD 480p', desc: 'Data saver · 1.1 Mbps', filterCss: 'brightness(0.99) contrast(0.98) saturate(0.96)' },
+  { id: 'auto', label: 'Auto HD', desc: 'Adapts to network speed', filterCss: 'brightness(1.02) contrast(1.02) saturate(1.04)' },
+] as const;
+
+export const STREAM_REPORT_REASONS = [
+  'Spam or Misleading',
+  'Harassment or Bullying',
+  'Inappropriate Content',
+  'Copyright or Audio',
+] as const;
+
+export function createStudioBackdropDataUrl(mode: 'user' | 'environment'): string {
+  if (typeof document === 'undefined') return '';
+  const c = document.createElement('canvas');
+  c.width = 720;
+  c.height = 1280;
+  const ctx = c.getContext('2d');
+  if (!ctx) return '';
+  const bg = ctx.createLinearGradient(0, 0, 720, 1280);
+  if (mode === 'environment') {
+    bg.addColorStop(0, '#2B162E');
+    bg.addColorStop(0.5, '#190E22');
+    bg.addColorStop(1, '#12081F');
+  } else {
+    bg.addColorStop(0, '#24132B');
+    bg.addColorStop(0.55, '#160C20');
+    bg.addColorStop(1, '#12081F');
+  }
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 720, 1280);
+
+  const glow = ctx.createRadialGradient(360, 480, 40, 360, 480, 420);
+  glow.addColorStop(0, 'rgba(23, 232, 255, 0.18)');
+  glow.addColorStop(0.55, 'rgba(166, 124, 255, 0.14)');
+  glow.addColorStop(1, 'rgba(18, 8, 31, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, 720, 1280);
+  return c.toDataURL('image/png');
+}

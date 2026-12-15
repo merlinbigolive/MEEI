@@ -133,6 +133,7 @@ function normalizeTab(tab: AdminPanelTab): NormalizedAdminTab {
 interface AdminPanelModalProps {
   open: boolean;
   initialTab?: AdminPanelTab;
+  initialGiftCategory?: VirtualGiftCategory;
   authUser: User | null;
   roleInfo?: UserAdminRoleInfo;
   profile: CreatorProfile;
@@ -210,6 +211,7 @@ const BANNER_ADMIN_PRESETS: Array<{
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   open,
   initialTab = 'sa_hub',
+  initialGiftCategory,
   authUser,
   roleInfo,
   profile,
@@ -358,6 +360,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [uploadingAnim, setUploadingAnim] = useState(false);
   const [savingGift, setSavingGift] = useState(false);
   const [previewingGift, setPreviewingGift] = useState<VirtualGiftRecord | null>(null);
+  const [vgInventoryFilter, setVgInventoryFilter] = useState<'All' | VirtualGiftCategory>('All');
 
   // Banner & Ads state + Admin Direct Opening Banner Publisher
   const [bannerPresetKey, setBannerPresetKey] = useState<string>(
@@ -429,8 +432,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     } else {
       setActiveTab(nextTab);
     }
+    if (nextTab === 'gift_box' && initialGiftCategory) {
+      setVgCategory(initialGiftCategory);
+      setVgInventoryFilter(initialGiftCategory);
+    }
     setAdminSubView('none');
-  }, [open, initialTab, isCountryAdmin]);
+  }, [open, initialTab, initialGiftCategory, isCountryAdmin]);
 
   useEffect(() => {
     if (effectiveRole.assignedCountry && isCountryAdmin) {
@@ -828,7 +835,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setEditingGiftId(null);
     setDraftGiftId(`vgift_${Date.now()}`);
     setVgName('');
-    setVgCategory('Big Screen');
     setVgDiamondPrice(299);
     setVgBeansReward(150);
     setVgDurationSec(6);
@@ -1319,7 +1325,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     ? ([
         { id: 'sa_hub', label: 'Main Admin Hub', icon: ShieldCheck, badge: countryAdminMessages.length },
         { id: 'stealth_live', label: 'Stealth Live', icon: EyeOff, badge: publicLiveRooms.filter((r) => r.status === 'live').length },
-        { id: 'gift_box', label: 'Big Gifts', icon: Gift, badge: virtualGifts.length },
+        { id: 'gift_box', label: 'Gift Box', icon: Gift, badge: virtualGifts.length },
         { id: 'ads_banners', label: 'Ads & Banners', icon: Megaphone, badge: totalPendingAds },
         { id: 'svip_queue', label: 'SVIP Privileges', icon: Crown, badge: pendingSvipCount },
         { id: 'wallet_center', label: 'Wallet & Bans', icon: Wallet, badge: pendingPremiumCount },
@@ -1333,7 +1339,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
+      className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -2262,12 +2268,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       <Gift className="w-4 h-4 text-amber-300" />
                       <span>
                         {editingGiftId
-                          ? 'Edit Big-Screen Virtual Gift'
-                          : 'Big-Screen Virtual Gift Manager (Main Admin Only)'}
+                          ? 'Edit Virtual Gift'
+                          : 'Virtual Gift Box Manager (All 4 Categories)'}
                       </span>
                     </h3>
                     <p className="text-[11px] text-white/70 mt-0.5">
-                      Upload PNG/WebP Thumbnail &amp; Full-Screen Animation (.json Lottie, .mp4, or .webp) to Firebase Storage. Syncs live to Live House &amp; Creator Studio Gift Boxes.
+                      Add &amp; manage gifts across Big Screen, Luxury, SVIP &amp; Event categories. Syncs live to Creator Studio &amp; Live House Gift Boxes.
                     </p>
                   </div>
                   {editingGiftId && (
@@ -2286,7 +2292,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   <div className="p-3 rounded-xl border border-white/15 bg-black/40 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-amber-200">
-                        Gift Thumbnail (PNG / WebP)
+                        Gift Thumbnail (PNG / WebP / Preset)
                       </span>
                       {vgThumbUrl && (
                         <img
@@ -2318,6 +2324,45 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       placeholder="Or paste Thumbnail HTTPS URL"
                       className="w-full rounded-lg bg-black/50 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-amber-400"
                     />
+                    <div className="flex items-center gap-1 flex-wrap pt-0.5">
+                      <span className="text-[9.5px] text-white/60 mr-0.5">Quick Icon:</span>
+                      {[
+                        {
+                          label: 'Crown',
+                          cat: 'SVIP' as VirtualGiftCategory,
+                          url: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#2A1842"/><path d="M12 44L8 20l14 10 10-16 10 16 14-10-4 24H12z" fill="#F6C945"/><rect x="12" y="46" width="40" height="6" rx="3" fill="#FFD970"/></svg>'),
+                        },
+                        {
+                          label: 'Diamond',
+                          cat: 'Luxury' as VirtualGiftCategory,
+                          url: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#13253D"/><polygon points="20,14 44,14 54,26 32,52 10,26" fill="#2AC8E6"/><polygon points="20,14 44,14 32,26" fill="#9AF0FF"/></svg>'),
+                        },
+                        {
+                          label: 'Stage',
+                          cat: 'Big Screen' as VirtualGiftCategory,
+                          url: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#2B1438"/><polygon points="32,8 39,23 55,25 43,36 46,52 32,44 18,52 21,36 9,25 25,23" fill="#FF66B3"/></svg>'),
+                        },
+                        {
+                          label: 'Trophy',
+                          cat: 'Event' as VirtualGiftCategory,
+                          url: 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#291A0D"/><path d="M20 14h24v14a12 12 0 0 1-24 0V14z" fill="#F59E0B"/><rect x="28" y="39" width="8" height="9" fill="#FBBF24"/><rect x="20" y="48" width="24" height="6" rx="3" fill="#FDE68A"/></svg>'),
+                        },
+                      ].map((preset) => (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() => {
+                            setVgThumbUrl(preset.url);
+                            setVgThumbPath(undefined);
+                            if (!vgName.trim()) setVgName(`Royal ${preset.label}`);
+                            setVgCategory(preset.cat);
+                          }}
+                          className="px-2 py-0.5 rounded-md bg-white/10 hover:bg-amber-400/25 text-[9.5px] font-bold text-amber-200 cursor-pointer"
+                        >
+                          {preset.label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div className="p-3 rounded-xl border border-white/15 bg-black/40 space-y-2">
@@ -2498,84 +2543,124 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               </form>
 
               {/* Published Virtual Gifts Inventory */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-bold text-amber-200">
-                  <span>Big-Screen Virtual Gifts ({virtualGifts.length})</span>
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between flex-wrap gap-2 text-xs font-bold text-amber-200">
+                  <span>Virtual Gifts Catalog ({virtualGifts.length})</span>
                   <span className="text-[10.5px] text-white/60">
                     Synced in real-time to Live House &amp; Creator Studio
                   </span>
                 </div>
-                {virtualGifts.length === 0 ? (
-                  <div className="p-6 rounded-2xl border border-white/10 bg-black/35 text-center text-xs text-white/65">
-                    No virtual gifts published yet. Upload a PNG/WebP thumbnail + Lottie/MP4/WebP animation above to launch your Big-Screen Gift catalog.
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {virtualGifts.map((g) => (
-                      <div
-                        key={g.giftId}
-                        className="p-3 rounded-2xl border border-amber-400/25 bg-[#1b130d] flex items-center justify-between gap-2.5"
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {(['All', 'Big Screen', 'Luxury', 'SVIP', 'Event'] as const).map((cat) => {
+                    const count =
+                      cat === 'All'
+                        ? virtualGifts.length
+                        : virtualGifts.filter((g) => g.category === cat).length;
+                    const active = vgInventoryFilter === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          setVgInventoryFilter(cat);
+                          if (cat !== 'All') setVgCategory(cat);
+                        }}
+                        className={`px-3 py-1 rounded-full text-[11px] font-extrabold cursor-pointer transition-colors ${
+                          active
+                            ? 'golden-shine-btn'
+                            : 'bg-white/10 text-white/75 hover:bg-white/20'
+                        }`}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-12 h-12 rounded-xl bg-black/50 border border-amber-400/30 flex items-center justify-center overflow-hidden shrink-0">
-                            <img
-                              src={g.thumbnailUrl}
-                              alt={g.name}
-                              className="w-full h-full object-contain"
-                            />
-                          </div>
-                          <div className="min-w-0">
-                            <p className="text-xs font-extrabold text-white truncate">{g.name}</p>
-                            <p className="text-[10.5px] text-amber-200/85">
-                              {g.category} · 💎 {g.diamondPrice.toLocaleString()} · +{g.beansReward} Beans
-                            </p>
-                            <p className="text-[10px] text-white/55">
-                              #{g.sortOrder} · {g.animationType.toUpperCase()} ({g.durationSeconds}s)
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setPreviewingGift(g)}
-                            title="Preview Full Screen"
-                            className="p-1.5 rounded-lg bg-white/10 text-amber-200 hover:bg-white/20 cursor-pointer"
-                          >
-                            <Play className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleEditVirtualGift(g)}
-                            title="Edit Gift"
-                            className="p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20 cursor-pointer"
-                          >
-                            <Edit3 className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleToggleVirtualGift(g)}
-                            className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
-                              g.isActive
-                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
-                                : 'bg-white/10 text-white/60'
-                            }`}
-                          >
-                            {g.isActive ? 'Active' : 'Hidden'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteVirtualGift(g)}
-                            aria-label={`Permanently delete ${g.name}`}
-                            className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/35 cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
+                        {cat} ({count})
+                      </button>
+                    );
+                  })}
+                </div>
+                {(() => {
+                  const visibleGifts =
+                    vgInventoryFilter === 'All'
+                      ? virtualGifts
+                      : virtualGifts.filter((g) => g.category === vgInventoryFilter);
+                  if (visibleGifts.length === 0) {
+                    return (
+                      <div className="p-6 rounded-2xl border border-white/10 bg-black/35 text-center text-xs text-white/65 space-y-1.5">
+                        <p>
+                          No virtual gifts in {vgInventoryFilter === 'All' ? 'any category' : vgInventoryFilter} yet.
+                        </p>
+                        <p className="text-[10.5px] text-white/50">
+                          Select Category above ({vgCategory}) and add a thumbnail or Quick Icon to publish immediately.
+                        </p>
                       </div>
-                    ))}
-                  </div>
-                )}
+                    );
+                  }
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {visibleGifts.map((g) => (
+                        <div
+                          key={g.giftId}
+                          className="p-3 rounded-2xl border border-amber-400/25 bg-[#1b130d] flex items-center justify-between gap-2.5"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="w-12 h-12 rounded-xl bg-black/50 border border-amber-400/30 flex items-center justify-center overflow-hidden shrink-0">
+                              <img
+                                src={g.thumbnailUrl}
+                                alt={g.name}
+                                className="w-full h-full object-contain"
+                              />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold text-white truncate">{g.name}</p>
+                              <p className="text-[10.5px] text-amber-200/85">
+                                {g.category} · 💎 {g.diamondPrice.toLocaleString()} · +{g.beansReward} Beans
+                              </p>
+                              <p className="text-[10px] text-white/55">
+                                #{g.sortOrder} · {g.animationType.toUpperCase()} ({g.durationSeconds}s)
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewingGift(g)}
+                              title="Preview Full Screen"
+                              className="p-1.5 rounded-lg bg-white/10 text-amber-200 hover:bg-white/20 cursor-pointer"
+                            >
+                              <Play className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleEditVirtualGift(g)}
+                              title="Edit Gift"
+                              className="p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                            >
+                              <Edit3 className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleVirtualGift(g)}
+                              className={`px-2 py-1 rounded-lg text-[10px] font-bold cursor-pointer ${
+                                g.isActive
+                                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                                  : 'bg-white/10 text-white/60'
+                              }`}
+                            >
+                              {g.isActive ? 'Active' : 'Hidden'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteVirtualGift(g)}
+                              aria-label={`Permanently delete ${g.name}`}
+                              className="p-1.5 rounded-lg bg-rose-500/20 text-rose-300 hover:bg-rose-500/35 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}

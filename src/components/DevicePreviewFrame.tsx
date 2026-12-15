@@ -55,6 +55,7 @@ import {
   UserPostRecord,
   UserPrivacySettings,
   UserWalletRecord,
+  VirtualGiftCategory,
   VirtualGiftRecord,
 } from '../types/creator';
 import {
@@ -94,6 +95,7 @@ import {
   SaPricingConfig,
   SaSvipGrantRecord,
   SaWalletCreditRecord,
+  sendDirectMessage,
   subscribeToPublicLiveRooms,
   SVIP_COUNTRY_OPTIONS,
   SystemNotificationRecord,
@@ -229,7 +231,8 @@ interface DevicePreviewFrameProps {
   onOpenSvipPanel?: () => void;
   onOpenOpeningAds?: () => void;
   onOpenAdminPanel?: (
-    tab?: 'sa_hub' | 'stealth_live' | 'gift_box' | 'ads_banners' | 'svip_queue' | 'wallet_center'
+    tab?: 'sa_hub' | 'stealth_live' | 'gift_box' | 'ads_banners' | 'svip_queue' | 'wallet_center',
+    giftCategory?: VirtualGiftCategory
   ) => void;
   virtualGifts?: VirtualGiftRecord[];
   userWallet?: UserWalletRecord;
@@ -422,8 +425,20 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   const [studioOverlay, setStudioOverlay] = useState<{
     open: boolean;
     initialScreen: StudioScreenId;
+    initialFlow?: 'prelive' | 'creator' | 'viewer';
     watchingRoom: LiveRoomRecord | null;
   }>({ open: false, initialScreen: 'live_setup', watchingRoom: null });
+  const [suspendedStudio, setSuspendedStudio] = useState<{
+    initialScreen: StudioScreenId;
+    initialFlow?: 'prelive' | 'creator' | 'viewer';
+    watchingRoom: LiveRoomRecord | null;
+  } | null>(null);
+  const [requestedGameType, setRequestedGameType] = useState<'ludo' | 'chess' | null>(null);
+  const [initialMessengerPeer, setInitialMessengerPeer] = useState<{
+    uid: string;
+    displayName: string;
+    photoURL?: string;
+  } | null>(null);
   const [publicLiveRooms, setPublicLiveRooms] = useState<LiveRoomRecord[]>([]);
   const [selectedTier, setSelectedTier] = useState<'monthly' | 'annual'>('monthly');
   const [svipCountry, setSvipCountry] = useState<string>(OWN_COUNTRY_CODE);
@@ -628,7 +643,36 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     onCloseExternalCart?.();
     setShowCreatorCenter(false);
     onCloseExternalCenter?.();
+    setSuspendedStudio(null);
     setStudioOverlay({ open: true, initialScreen, watchingRoom });
+  };
+
+  const suspendStudioFor = (
+    afterSuspend: () => void,
+    returnFlow?: 'prelive' | 'creator' | 'viewer'
+  ) => {
+    setSuspendedStudio({
+      initialScreen: studioOverlay.initialScreen,
+      initialFlow:
+        returnFlow || (studioOverlay.watchingRoom ? 'viewer' : 'creator'),
+      watchingRoom: studioOverlay.watchingRoom,
+    });
+    setStudioOverlay((prev) => ({ ...prev, open: false }));
+    afterSuspend();
+  };
+
+  const resumeSuspendedStudio = () => {
+    if (!suspendedStudio) return;
+    const target = suspendedStudio;
+    setSuspendedStudio(null);
+    setShowCreatorCenter(false);
+    onCloseExternalCenter?.();
+    setStudioOverlay({
+      open: true,
+      initialScreen: target.initialScreen,
+      initialFlow: target.initialFlow,
+      watchingRoom: target.watchingRoom,
+    });
   };
 
   const mergedLiveStreams = React.useMemo<LiveStreamItem[]>(() => {
@@ -1090,6 +1134,30 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       data-meei-theme={isIvoryLight ? 'light' : 'dark'}
       style={{ backgroundColor: theme.canvasBg, color: theme.textPrimary }}
     >
+      {suspendedStudio && !studioOverlay.open && (
+        <div className="shrink-0 z-30 px-3 pt-10 pb-1.5 bg-gradient-to-r from-[#2AC8E6]/20 via-[#6C9BF2]/20 to-[#9472E8]/20 border-b border-[#6C9BF2]/40 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold truncate" style={{ color: theme.textPrimary }}>
+            Live Studio Paused
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={resumeSuspendedStudio}
+              className="px-2.5 py-1 rounded-full bg-gradient-to-r from-[#2AC8E6] to-[#6C9BF2] text-white text-[10.5px] font-extrabold cursor-pointer"
+            >
+              Return to Live
+            </button>
+            <button
+              type="button"
+              onClick={() => setSuspendedStudio(null)}
+              aria-label="Dismiss Live Studio banner"
+              className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          </div>
+        </div>
+      )}
       {activeAppTab === 'feed' && (
         <MeeiFeedView
           theme={theme}
@@ -1284,6 +1352,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
           user={user}
           playerName={user?.displayName || profile.name}
           userPrivacy={userPrivacy}
+          initialGame={requestedGameType}
+          onConsumedInitialGame={() => setRequestedGameType(null)}
           onOpenStrangerChat={async (peer) => {
             if (user) {
               await ensureDirectThread({
@@ -1322,6 +1392,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
           onConsumedDirectCreatorTrigger={() => setOpenDirectInboxTrigger(false)}
           initialBoxTab={imBoxJumpTab}
           onConsumedBoxTab={() => setImBoxJumpTab(null)}
+          initialPeerChat={initialMessengerPeer}
+          onConsumedInitialPeerChat={() => setInitialMessengerPeer(null)}
           followedUids={followedUids}
           onToggleFollow={onToggleFollow}
           systemNotifications={systemNotifications}
@@ -4032,11 +4104,12 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       profileAvatar={profile.avatarUrl}
       meeiPublicId={displayedMeeiId}
       initialScreen={studioOverlay.initialScreen}
+      initialFlow={studioOverlay.initialFlow}
       watchingRoom={studioOverlay.watchingRoom}
       publicLiveRooms={publicLiveRooms}
       theme={theme}
       isLightMode={isIvoryLight}
-      isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
+      isAdmin={Boolean((roleInfo ? roleInfo.isMainAdmin : isAdmin) && !publicPreviewAsUser)}
       virtualGifts={virtualGifts}
       userWallet={userWallet}
       saMarquee={streamPopupMarquee || saMarquee}
@@ -4046,12 +4119,14 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       isPermanentlyUnder18={isPermanentlyUnder18}
       userPrivacy={userPrivacy}
       followedUids={followedUids}
+      messengerUnreadCount={imUnreadCount}
       onUpdatePrivacy={onUpdatePrivacy}
       onPurchaseDiamonds={onPurchaseDiamonds}
       onToggleFollow={(targetUid, nextFollow) =>
         onToggleFollow?.(targetUid, nextFollow)
       }
       onOpenProfile={() => {
+        setSuspendedStudio(null);
         setStudioOverlay({
           open: false,
           initialScreen: 'live_setup',
@@ -4059,13 +4134,65 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         });
         setActiveAppTab('profile');
       }}
-      onOpenAdminPanel={(tab) => {
-        setStudioOverlay({
-          open: false,
-          initialScreen: 'live_setup',
-          watchingRoom: null,
-        });
-        onOpenAdminPanel?.(tab || 'sa_hub');
+      onOpenAdminPanel={(tab, giftCategory) => {
+        onOpenAdminPanel?.(tab || 'sa_hub', giftCategory);
+      }}
+      onOpenMessenger={(opts) => {
+        suspendStudioFor(() => {
+          setShowCreatorCenter(false);
+          setImBoxJumpTab(opts?.boxTab || 'inbox');
+          if (opts?.peer) {
+            const p = opts.peer;
+            setInitialMessengerPeer({
+              uid: p.uid,
+              displayName: p.displayName,
+              photoURL: p.photoURL,
+            });
+            if (
+              user &&
+              p.initialText?.trim() &&
+              !p.uid.startsWith('cand_') &&
+              !p.uid.startsWith('pk_')
+            ) {
+              void ensureDirectThread({
+                currentUser: {
+                  uid: user.uid,
+                  displayName: user.displayName || profile.name,
+                  photoURL: user.photoURL || profile.avatarUrl,
+                },
+                peerUser: {
+                  uid: p.uid,
+                  displayName: p.displayName,
+                  photoURL: p.photoURL || '',
+                },
+                source: 'profile',
+              })
+                .then((threadId) =>
+                  sendDirectMessage({
+                    threadId,
+                    senderUid: user.uid,
+                    senderName: user.displayName || profile.name,
+                    type: 'text',
+                    text: p.initialText!.trim(),
+                  })
+                )
+                .catch(() => {});
+            }
+          }
+          setActiveAppTab('im');
+        }, opts?.returnFlow);
+      }}
+      onOpenCreatorCenter={(returnFlow) => {
+        suspendStudioFor(() => {
+          setShowCreatorCenter(true);
+        }, returnFlow);
+      }}
+      onOpenGame={(game, returnFlow) => {
+        suspendStudioFor(() => {
+          setShowCreatorCenter(false);
+          setRequestedGameType(game);
+          setActiveAppTab('games');
+        }, returnFlow);
       }}
       onSendDirectMessage={(targetName, targetUid, text) => {
         if (text.trim()) {
@@ -4083,13 +4210,14 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         handleOpenProfileMessage('compose');
         onShowToast(`Direct message ready for ${targetName}`);
       }}
-      onClose={() =>
+      onClose={() => {
+        setSuspendedStudio(null);
         setStudioOverlay({
           open: false,
           initialScreen: 'live_setup',
           watchingRoom: null,
-        })
-      }
+        });
+      }}
       onShowToast={onShowToast}
     />
   ) : showCreatorCenter ? (
@@ -4103,6 +4231,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         setSheet({ type: 'subscription' });
       }}
       onBackToProfile={() => {
+        setSuspendedStudio(null);
         setShowCreatorCenter(false);
         onCloseExternalCenter?.();
       }}
@@ -4111,6 +4240,9 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         onSubmitPremiumApplication || (async () => null)
       }
       onOpenCreatorStudio={() => openCreatorStudio('live_setup')}
+      openedFromStudio={Boolean(suspendedStudio)}
+      onReturnToStudio={resumeSuspendedStudio}
+      userWallet={userWallet}
       onShowToast={onShowToast}
       saWalletCredits={saWalletCredits}
       userModeration={

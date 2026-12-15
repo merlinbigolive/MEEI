@@ -36,6 +36,7 @@ import {
   UserPostRecord,
   UserPrivacySettings,
   UserWalletRecord,
+  VirtualGiftCategory,
   VirtualGiftRecord,
   WorkspaceView,
 } from './types/creator';
@@ -251,6 +252,9 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [adminModalOpen, setAdminModalOpen] = useState<boolean>(false);
   const [adminInitialTab, setAdminInitialTab] = useState<AdminPanelTab>('sa_hub');
+  const [adminInitialGiftCategory, setAdminInitialGiftCategory] = useState<
+    VirtualGiftCategory | undefined
+  >(undefined);
   const [svipModalOpen, setSvipModalOpen] = useState<boolean>(false);
   const [openingAdModalOpen, setOpeningAdModalOpen] = useState<boolean>(false);
   const [adminBanner, setAdminBanner] = useState<AdminBannerConfigRecord>(DEFAULT_ADMIN_BANNER);
@@ -1730,12 +1734,16 @@ export default function App() {
     }
   };
 
-  const openAdminPanel = (tab: AdminPanelTab = 'sa_hub') => {
+  const openAdminPanel = (
+    tab: AdminPanelTab = 'sa_hub',
+    giftCategory?: VirtualGiftCategory
+  ) => {
     if (!roleInfo.hasAnyAdminAccess) {
       showToast('Authorized Admins Only');
       return;
     }
     setAdminInitialTab(tab);
+    setAdminInitialGiftCategory(giftCategory);
     setAdminModalOpen(true);
   };
 
@@ -2076,7 +2084,9 @@ export default function App() {
                   }
                   setOpeningAdModalOpen(true);
                 }}
-                onOpenAdminPanel={(tab) => openAdminPanel(tab || 'sa_hub')}
+                onOpenAdminPanel={(tab, giftCategory) =>
+                  openAdminPanel(tab || 'sa_hub', giftCategory)
+                }
                 virtualGifts={virtualGifts}
                 userWallet={user ? userWallet : undefined}
                 saMarquee={saMarquee}
@@ -2243,7 +2253,9 @@ export default function App() {
                 }
                 setOpeningAdModalOpen(true);
               }}
-              onOpenAdminPanel={(tab) => openAdminPanel(tab || 'sa_hub')}
+              onOpenAdminPanel={(tab, giftCategory) =>
+                openAdminPanel(tab || 'sa_hub', giftCategory)
+              }
               virtualGifts={virtualGifts}
               userWallet={user ? userWallet : undefined}
               saMarquee={saMarquee}
@@ -2478,6 +2490,7 @@ export default function App() {
         <AdminPanelModal
           open={adminModalOpen}
           initialTab={adminInitialTab}
+          initialGiftCategory={adminInitialGiftCategory}
           authUser={user}
           roleInfo={roleInfo}
           profile={state.profile}

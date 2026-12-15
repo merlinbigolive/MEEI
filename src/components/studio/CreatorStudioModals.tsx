@@ -1,1761 +1,1021 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  ArrowLeft,
+  Award,
   Ban,
   Camera,
-  CheckCircle2,
-  Crosshair,
+  Check,
+  ChevronRight,
+  EyeOff,
+  Flag,
+  Gamepad2,
   Gem,
-  Gift,
   KeyRound,
-  Link2,
-  Lock,
-  Menu,
+  Mail,
+  MessageCircle,
   Mic,
   MicOff,
+  Minimize2,
+  Music,
+  Paperclip,
   Pause,
   Play,
+  Power,
   Radio,
   RotateCw,
+  Send,
   Share2,
-  Shield,
-  Sparkles,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+  Smile,
+  Square,
   Swords,
-  Timer,
-  Trophy,
-  Unlock,
-  UserCheck,
   UserPlus,
   Users,
   UserX,
-  Video,
-  VideoOff,
-  Wifi,
   X,
 } from 'lucide-react';
-import {
-  LiveRoomJoinRequestRecord,
-  LiveRoomRecord,
-  PkInviteRecord,
-  sendLiveRoomJoinRequest,
-} from '../../firebase';
-import { DeviceNetworkTelemetry, RtcConfigDiagnostics } from '../../services/creatorStudioRtc';
-import {
-  claimRoomSeatRemote,
-  CreatorStudioGiftTransactionRecord,
-  CreatorStudioRoomGiftEventRecord,
-  LiveRoomAccessGrantRecord,
-  LiveRoomSeatRecord,
-  revokePrivateRoomAccess,
-  toggleRoomSeatLockRemote,
-  toggleRoomSeatMicRemote,
-  vacateRoomSeatRemote,
-} from '../../services/creatorStudioService';
+import { LiveRoomJoinRequestRecord, LiveRoomRecord, PkInviteRecord } from '../../firebase';
+import { LiveRoomAccessGrantRecord, revokePrivateRoomAccess } from '../../services/creatorStudioService';
 import { DIAMOND_PACKS, calculateWithGst } from '../../utils/pricing';
 import { StudioAvatar } from './StudioAvatar';
 import {
-  FilterKitPreset,
-  MultiPkHostCount,
+  FaceFilterPreset,
+  InboxThreadItem,
   OutgoingWaitingPk,
   PkCandidateHost,
+  PkDurationOption,
   PkParticipant,
-  RoomSeatSlot,
-  STUDIO_BIG_EMOJIS,
-  STUDIO_FILTER_PRESETS,
-  STUDIO_SMALL_EMOJIS,
+  STREAM_REPORT_REASONS,
+  STUDIO_FACE_FILTERS,
   StudioModeLabel,
+  StudioMusicTrack,
   StudioPersonProfile,
+  VIEWER_QUALITY_PRESETS,
 } from './studioTypes';
 
 /* ============================================================================
-   1. THREE-LINES (☰) MENU DRAWER:
-      QUICK TOOLS (CAMERA FLIP, MIC ON/OFF, SHARE) | 18 DEFAULT FILTERS |
-      SMALL EMOJIS | ANIMATED EMOJIS
+   1. CREATOR LIVE MENU SHEET (Default Face Filters + Mic, Flip, Msg, Share, Music)
    ============================================================================ */
-interface ControlCenterSheetProps {
+interface LiveMenuSheetProps {
   open: boolean;
   onClose: () => void;
-  activePresetId: string;
-  filterKit: FilterKitPreset;
-  onApplyPreset: (id: string) => void;
-  onResetKit: () => void;
-  facingModePref: 'user' | 'environment';
-  usingHardwareCamera: boolean;
-  hostCameraOn: boolean;
-  stabilizerLocked: boolean;
-  hdProfile: '1080p' | '720p';
-  micActive: boolean;
-  hasMicTrack: boolean;
-  micLevel: number;
-  networkTelemetry: DeviceNetworkTelemetry;
-  rtcDiagnostics: RtcConfigDiagnostics;
-  onRetryCamera: () => void;
-  onFlipCamera: () => void;
-  onToggleHostCamera: () => void;
-  onToggleSteadyLock: () => void;
-  onToggleHdProfile: () => void;
+  selectedFilterId: string;
+  onSelectFilter: (preset: FaceFilterPreset) => void;
+  micMuted: boolean;
   onToggleMic: () => void;
-  onToggleAllSeatsLock: () => void;
-  anySeatLocked: boolean;
-  isSeatMode: boolean;
-  onOpenShareSheet: () => void;
-  onOpenProfile?: () => void;
-  onAppendEmoji: (em: string) => void;
-  onTriggerBigEmoji: (item: { id: string; emoji: string; label: string }) => void;
+  onFlipCamera: () => void;
+  unreadInboxCount: number;
+  onOpenMsg: () => void;
+  onOpenShare: () => void;
+  onOpenMusic: () => void;
+  onOpenCreatorCenter?: () => void;
 }
 
-export const StudioControlCenterSheet: React.FC<ControlCenterSheetProps> = ({
+export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
   open,
   onClose,
-  activePresetId,
-  filterKit,
-  onApplyPreset,
-  onResetKit,
-  facingModePref,
-  usingHardwareCamera,
-  hostCameraOn,
-  stabilizerLocked,
-  hdProfile,
-  micActive,
-  hasMicTrack,
-  micLevel,
-  networkTelemetry,
-  rtcDiagnostics,
-  onRetryCamera,
-  onFlipCamera,
-  onToggleHostCamera,
-  onToggleSteadyLock,
-  onToggleHdProfile,
+  selectedFilterId,
+  onSelectFilter,
+  micMuted,
   onToggleMic,
-  onToggleAllSeatsLock,
-  anySeatLocked,
-  isSeatMode,
-  onOpenShareSheet,
-  onOpenProfile,
-  onAppendEmoji,
-  onTriggerBigEmoji,
+  onFlipCamera,
+  unreadInboxCount,
+  onOpenMsg,
+  onOpenShare,
+  onOpenMusic,
+  onOpenCreatorCenter,
 }) => {
   if (!open) return null;
+  const activeFilter =
+    STUDIO_FACE_FILTERS.find((f) => f.id === selectedFilterId) || STUDIO_FACE_FILTERS[0];
 
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/45 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter mx-2 mb-2 w-full rounded-3xl bg-[#FFFFFF] text-[#060606] border border-[#D4AF37] p-3.5 space-y-3 shadow-2xl max-h-[82%] overflow-y-auto no-scrollbar"
+        className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3.5"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-[#ECEAE4]">
-          <span className="text-xs font-extrabold text-[#060606] display-tight flex items-center gap-1.5">
-            <Menu className="w-3.5 h-3.5 text-[#9A7214]" />
-            <span>Studio Menu · Filters &amp; Emojis</span>
-          </span>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onResetKit}
-              className="px-2.5 py-1 rounded-lg bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[9.5px] font-extrabold text-[#9A7214] cursor-pointer"
-            >
-              Original
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Close Menu"
-              className="w-7 h-7 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Quick Controls With Filters: Camera Flip + Mic On/Off + Share */}
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={onFlipCamera}
-            className="cs-tactile min-h-[48px] px-2 py-2 rounded-2xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#D4AF37]/60 text-[#060606] flex flex-col items-center justify-center gap-1 cursor-pointer"
-          >
-            <RotateCw className="w-4 h-4 text-[#9A7214]" />
-            <span className="text-[10px] font-extrabold">
-              {facingModePref === 'user' ? 'Cam Flip (Rear)' : 'Cam Flip (Front)'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onToggleMic}
-            className={`cs-tactile min-h-[48px] px-2 py-2 rounded-2xl border flex flex-col items-center justify-center gap-1 cursor-pointer ${
-              micActive
-                ? 'bg-[#060606] border-[#D4AF37] text-[#F6E27A]'
-                : 'bg-rose-50 border-rose-200 text-rose-700'
-            }`}
-          >
-            {micActive ? <Mic className="w-4 h-4" /> : <MicOff className="w-4 h-4" />}
-            <span className="text-[10px] font-extrabold">
-              {micActive ? 'Mic On' : 'Mic Off'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenShareSheet();
-            }}
-            className="cs-tactile min-h-[48px] px-2 py-2 rounded-2xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#D4AF37]/60 text-[#060606] flex flex-col items-center justify-center gap-1 cursor-pointer"
-          >
-            <Share2 className="w-4 h-4 text-[#9A7214]" />
-            <span className="text-[10px] font-extrabold">Share</span>
-          </button>
-        </div>
-
-        {/* Section 1: 18 Default Face Filters (Tap to apply, zero adjustment sliders) */}
-        <div className="space-y-2 pt-1.5 border-t border-[#ECEAE4]">
-          <div className="flex items-center justify-between">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214] flex items-center gap-1">
-              <Sparkles className="w-3 h-3" />
-              <span>Default Face Filters ({STUDIO_FILTER_PRESETS.length})</span>
+        <div className="w-10 h-1 rounded-full bg-[#574170]/25 mx-auto -mt-1" />
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Live Menu
+            </h3>
+            <p className="text-[10px] font-bold text-[#574170]">
+              Face filter presets &amp; creator controls
             </p>
-            <span className="text-[10px] font-mono-tabular font-bold text-[#060606]">
-              {filterKit.name}
-            </span>
           </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Menu"
+            className="w-8 h-8 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
 
-          <div className="grid grid-cols-3 gap-1.5 max-h-[164px] overflow-y-auto no-scrollbar pr-0.5">
-            {STUDIO_FILTER_PRESETS.map((p) => {
-              const active = p.id === activePresetId;
+        {/* Default Face Filters (Presets Only, Zero Sliders) */}
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1B0F29]">
+              Default Face Filters
+            </span>
+            <span className="text-[10px] font-extrabold text-[#574170]">{activeFilter.label}</span>
+          </div>
+          <div className="grid grid-cols-3 gap-1.5">
+            {STUDIO_FACE_FILTERS.map((preset) => {
+              const active = preset.id === activeFilter.id;
               return (
                 <button
-                  key={p.id}
+                  key={preset.id}
                   type="button"
-                  onClick={() => onApplyPreset(p.id)}
-                  className={`cs-tactile min-h-[38px] px-2 py-1.5 rounded-xl text-[10px] font-extrabold flex items-center gap-1.5 transition cursor-pointer ${
-                    active
-                      ? 'bg-[#060606] text-[#F6E27A] border border-[#D4AF37] shadow-sm'
-                      : 'bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606]'
+                  onClick={() => onSelectFilter(preset)}
+                  className={`py-2 px-1.5 rounded-2xl text-center transition cursor-pointer ${
+                    active ? 'option-card-active' : 'option-card'
                   }`}
                 >
-                  <span
-                    className="w-3.5 h-3.5 rounded-full border border-[#D4AF37]/70 shrink-0"
-                    style={{ backgroundColor: p.swatch }}
-                  />
-                  <span className="truncate">{p.name}</span>
+                  <span className="text-[9.5px] font-extrabold block leading-tight truncate">
+                    {preset.label}
+                  </span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Section 2: Small Emojis */}
-        <div className="space-y-1.5 pt-1.5 border-t border-[#ECEAE4]">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-            Emojis
-          </p>
-          <div className="grid grid-cols-8 gap-1">
-            {STUDIO_SMALL_EMOJIS.map((em) => (
-              <button
-                key={em}
-                type="button"
-                onClick={() => onAppendEmoji(em)}
-                className="cs-tactile h-8 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-base flex items-center justify-center cursor-pointer"
-              >
-                {em}
-              </button>
-            ))}
-          </div>
+        {/* 5 Quick Controls: Mic, Flip, Msg, Share, Music */}
+        <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-[#574170]/15">
+          <button
+            type="button"
+            onClick={onToggleMic}
+            className="option-card py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span
+              className={`w-8 h-8 rounded-xl flex items-center justify-center ${
+                !micMuted
+                  ? 'pill-gradient-active'
+                  : 'bg-[#F7F3FC] text-[#574170] border border-[#574170]/25'
+              }`}
+            >
+              {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
+            </span>
+            <span className="text-[9px] font-extrabold text-[#1B0F29]">
+              {micMuted ? 'Mic Off' : 'Mic On'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onFlipCamera}
+            className="option-card py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center">
+              <RotateCw className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[9px] font-extrabold text-[#1B0F29]">Flip</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenMsg}
+            className="relative option-card py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center">
+              <Mail className="w-3.5 h-3.5" />
+            </span>
+            {unreadInboxCount > 0 && (
+              <span className="absolute top-1.5 right-1.5 px-1.5 py-[1px] rounded-full pill-gradient-active text-[8px] font-mono-tabular font-extrabold">
+                {unreadInboxCount}
+              </span>
+            )}
+            <span className="text-[9px] font-extrabold text-[#1B0F29]">Msg</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenShare}
+            className="option-card py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center">
+              <Share2 className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[9px] font-extrabold text-[#1B0F29]">Share</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenMusic}
+            className="option-card py-2.5 px-1 rounded-2xl flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center">
+              <Music className="w-3.5 h-3.5" />
+            </span>
+            <span className="text-[9px] font-extrabold text-[#1B0F29]">Music</span>
+          </button>
         </div>
 
-        {/* Section 3: Animated Emojis */}
-        <div className="space-y-1.5 pt-1.5 border-t border-[#ECEAE4]">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-            Animated Emojis
-          </p>
-          <div className="grid grid-cols-4 gap-1.5">
-            {STUDIO_BIG_EMOJIS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onTriggerBigEmoji(item)}
-                className="cs-tactile py-2 px-1.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#D4AF37]/45 flex flex-col items-center gap-0.5 cursor-pointer"
-              >
-                <span className="text-xl leading-none emoji-bob">{item.emoji}</span>
-                <span className="text-[9px] font-extrabold text-[#060606]">{item.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Compact Hardware Camera & Studio Diagnostics */}
-        <div className="space-y-1.5 pt-1.5 border-t border-[#ECEAE4]">
-          <div className="grid grid-cols-4 gap-1.5">
-            <button
-              type="button"
-              onClick={onRetryCamera}
-              className="p-2 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-[9.5px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
-            >
-              <Video className="w-3.5 h-3.5 text-[#9A7214]" />
-              <span className="truncate w-full text-center">
-                {usingHardwareCamera ? 'Restart Cam' : 'Start Cam'}
+        {onOpenCreatorCenter && (
+          <button
+            type="button"
+            onClick={onOpenCreatorCenter}
+            className="w-full p-2.5 rounded-2xl option-card flex items-center justify-between gap-2.5 cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center shrink-0">
+                <Award className="w-3.5 h-3.5" />
               </span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleHdProfile}
-              className="p-2 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-[9.5px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
-            >
-              <Camera className="w-3.5 h-3.5 text-[#9A7214]" />
-              <span>{hdProfile === '1080p' ? '1080p HD' : '720p HD'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleHostCamera}
-              className="p-2 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-[9.5px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
-            >
-              {hostCameraOn ? (
-                <Video className="w-3.5 h-3.5 text-[#9A7214]" />
-              ) : (
-                <VideoOff className="w-3.5 h-3.5 text-rose-600" />
-              )}
-              <span>{hostCameraOn ? 'Cam Live' : 'Cam Off'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleSteadyLock}
-              className="p-2 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-[9.5px] font-extrabold flex flex-col items-center gap-1 cursor-pointer"
-            >
-              <Crosshair className="w-3.5 h-3.5 text-[#9A7214]" />
-              <span>{stabilizerLocked ? '0° Lock' : '0° Open'}</span>
-            </button>
-          </div>
-
-          {(isSeatMode || onOpenProfile) && (
-            <div className="flex items-center gap-1.5">
-              {isSeatMode && (
-                <button
-                  type="button"
-                  onClick={onToggleAllSeatsLock}
-                  className="flex-1 py-1.5 px-2.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-[10px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Lock className="w-3 h-3 text-[#9A7214]" />
-                  <span>{anySeatLocked ? 'Unlock All Seats' : 'Lock All Seats'}</span>
-                </button>
-              )}
-              {onOpenProfile && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenProfile();
-                  }}
-                  className="flex-1 py-1.5 px-2.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-[10px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <UserCheck className="w-3 h-3 text-[#9A7214]" />
-                  <span>My Profile</span>
-                </button>
-              )}
-            </div>
-          )}
-
-          <div className="rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] p-2 space-y-1">
-            <div className="flex items-center justify-between text-[10px]">
-              <span className="font-bold text-[#5A5852] flex items-center gap-1">
-                <Wifi className="w-3 h-3 text-[#9A7214]" />
-                <span>{networkTelemetry.summary}</span>
-              </span>
-              <span
-                title={rtcDiagnostics.statusDetail}
-                className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#D4AF37]/60 text-[9px] font-extrabold text-[#9A7214]"
-              >
-                {rtcDiagnostics.statusBadge}
-              </span>
-            </div>
-            <div className="flex items-center gap-2 text-[9px]">
-              <span className="font-bold text-[#5A5852] shrink-0">Mic Input</span>
-              <div className="flex-1 h-1.5 rounded-full bg-[#ECEAE4] overflow-hidden">
-                <div
-                  style={{ width: `${hasMicTrack && micActive ? Math.min(100, micLevel) : 0}%` }}
-                  className="h-full rounded-full bg-gradient-to-r from-[#B88B1E] to-[#F6E27A] transition-all duration-100"
-                />
+              <div className="min-w-0 text-left">
+                <p className="text-[10.5px] font-extrabold text-[#1B0F29] truncate">
+                  Creator Center
+                </p>
+                <p className="text-[9px] font-bold text-[#574170] truncate">
+                  Beans wallet, live targets &amp; salary report
+                </p>
               </div>
-              <span className="font-mono-tabular font-bold text-[#060606] w-9 text-right">
-                {hasMicTrack && micActive ? `${Math.round(micLevel)}%` : 'Off'}
-              </span>
             </div>
-          </div>
-        </div>
+            <ChevronRight className="w-3.5 h-3.5 text-[#574170] shrink-0" />
+          </button>
+        )}
       </div>
     </div>
   );
 };
 
 /* ============================================================================
-   2. ACTIVE VIEWERS LIST MODAL
+   2. CREATOR LIVE INBOX & CHAT THREAD SHEET (File, 1x View Once, Voice Recorder)
    ============================================================================ */
-interface ViewersModalProps {
+interface InboxSheetProps {
   open: boolean;
   onClose: () => void;
-  viewersTotal: number;
-  allViewers: StudioPersonProfile[];
-  onInspectViewer: (v: StudioPersonProfile) => void;
+  threads: InboxThreadItem[];
+  selectedThreadId: string | null;
+  onSelectThread: (threadId: string | null) => void;
+  onSendThreadMessage: (
+    threadId: string,
+    payload: {
+      text: string;
+      fileAttachment: { name: string; url: string; isImage: boolean } | null;
+      voiceNote: { durationSec: number; url: string } | null;
+      viewOnce: boolean;
+    }
+  ) => void;
+  onRevealViewOnce: (threadId: string, msgId: string) => void;
+  onShowToast: (msg: string) => void;
 }
 
-export const StudioViewersModal: React.FC<ViewersModalProps> = ({
+export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
   open,
   onClose,
-  viewersTotal,
-  allViewers,
-  onInspectViewer,
+  threads,
+  selectedThreadId,
+  onSelectThread,
+  onSendThreadMessage,
+  onRevealViewOnce,
+  onShowToast,
 }) => {
+  const [msgText, setMsgText] = useState('');
+  const [viewOnce, setViewOnce] = useState(false);
+  const [pendingFile, setPendingFile] = useState<{
+    name: string;
+    url: string;
+    isImage: boolean;
+  } | null>(null);
+  const [pendingVoice, setPendingVoice] = useState<{
+    durationSec: number;
+    url: string;
+  } | null>(null);
+  const [isRecording, setIsRecording] = useState(false);
+  const recorderRef = React.useRef<MediaRecorder | null>(null);
+  const chunksRef = React.useRef<BlobPart[]>([]);
+  const recStartRef = React.useRef<number>(0);
+  const fileInputRef = React.useRef<HTMLInputElement | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+
+  const activeThread = threads.find((t) => t.id === selectedThreadId) || null;
+
+  React.useEffect(() => {
+    if (scrollRef.current && activeThread) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [activeThread?.id, activeThread?.messages.length]);
+
   if (!open) return null;
-  const visible = allViewers.filter((v) => !v.blocked);
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setPendingFile({
+      name: file.name,
+      url: URL.createObjectURL(file),
+      isImage: file.type.startsWith('image/'),
+    });
+    setPendingVoice(null);
+  };
+
+  const toggleVoiceRecording = async () => {
+    if (!isRecording) {
+      setIsRecording(true);
+      recStartRef.current = Date.now();
+      chunksRef.current = [];
+      onShowToast('Recording voice note...');
+      if (
+        typeof navigator !== 'undefined' &&
+        navigator.mediaDevices?.getUserMedia &&
+        typeof MediaRecorder !== 'undefined'
+      ) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          const mr = new MediaRecorder(stream);
+          recorderRef.current = mr;
+          mr.ondataavailable = (ev) => {
+            if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
+          };
+          mr.onstop = () => {
+            stream.getTracks().forEach((t) => {
+              try {
+                t.stop();
+              } catch {
+                // ignore
+              }
+            });
+            const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
+            const elapsed = Math.max(
+              1,
+              Math.min(30, Math.round((Date.now() - recStartRef.current) / 1000))
+            );
+            setPendingVoice({ durationSec: elapsed, url: URL.createObjectURL(blob) });
+            setPendingFile(null);
+          };
+          mr.start();
+        } catch {
+          // microphone denied; fallback still works on stop
+        }
+      }
+    } else {
+      setIsRecording(false);
+      if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+        recorderRef.current.stop();
+      } else {
+        const elapsed = Math.max(
+          1,
+          Math.min(30, Math.round((Date.now() - recStartRef.current) / 1000))
+        );
+        setPendingVoice({ durationSec: elapsed, url: '' });
+        setPendingFile(null);
+      }
+    }
+  };
+
+  const playAudioClip = (url?: string) => {
+    if (url) {
+      new Audio(url).play().catch(() => {});
+    }
+    onShowToast('Playing voice message');
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeThread) return;
+    if (!msgText.trim() && !pendingFile && !pendingVoice) return;
+    onSendThreadMessage(activeThread.id, {
+      text: msgText.trim(),
+      fileAttachment: pendingFile,
+      voiceNote: pendingVoice,
+      viewOnce,
+    });
+    setMsgText('');
+    setPendingFile(null);
+    setPendingVoice(null);
+    setViewOnce(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl max-h-[65%] flex flex-col"
+        className="cs-sheet-enter w-full h-[56%] min-h-[420px] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto shrink-0" />
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div>
-            <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-extrabold text-[#9A7214] uppercase">
-              ACTIVE VIEWERS
-            </span>
-            <h3 className="text-sm font-extrabold text-[#060606] display-tight mt-0.5 font-mono-tabular">
-              Active Viewers ({viewersTotal.toLocaleString()})
-            </h3>
-          </div>
+        {/* Header */}
+        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15 shrink-0">
+          {!activeThread ? (
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-xl pill-gradient-active flex items-center justify-center">
+                <Mail className="w-3.5 h-3.5" />
+              </span>
+              <div>
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#574170] leading-none">
+                  Live Inbox
+                </h3>
+                <p className="text-[10px] font-bold text-[#574170] mt-0.5">
+                  Tap any person to open full chat
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                onClick={() => onSelectThread(null)}
+                aria-label="Back to Inbox"
+                className="w-7 h-7 rounded-xl option-card flex items-center justify-center text-[#574170] shrink-0 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </button>
+              <StudioAvatar
+                src={activeThread.avatar}
+                alt={activeThread.name}
+                fallbackLabel={activeThread.name}
+                className="w-8 h-8 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+              />
+              <div className="min-w-0">
+                <h3 className="text-xs font-extrabold text-[#1B0F29] truncate leading-none">
+                  {activeThread.name}
+                </h3>
+                <span className="text-[10px] font-bold text-[#574170]">{activeThread.handle}</span>
+              </div>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close Viewers"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
+            aria-label="Close Inbox"
+            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="overflow-y-auto no-scrollbar space-y-2 flex-1">
-          {visible.length === 0 ? (
-            <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-5 text-center space-y-1">
-              <Users className="w-5 h-5 text-[#9A7214] mx-auto" />
-              <p className="text-xs font-extrabold text-[#060606]">Waiting for Viewers</p>
-              <p className="text-[11px] text-[#5A5852]">
-                Share your live link so viewers can join your studio room.
-              </p>
-            </div>
-          ) : (
-            visible.map((v) => (
-              <div
-                key={v.id}
-                className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5 flex items-center justify-between gap-2"
-              >
+        {/* Thread List vs Thread Conversation */}
+        {!activeThread ? (
+          <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-2.5">
+            {threads.map((th) => {
+              const last = th.messages[th.messages.length - 1];
+              const previewText = !last
+                ? 'Start conversation'
+                : last.type === 'voice'
+                ? `🎤 Voice (${last.durationSec || 3}s)`
+                : last.type === 'file'
+                ? `📎 ${last.fileName}`
+                : last.text || '';
+              return (
                 <button
+                  key={th.id}
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onInspectViewer(v);
-                  }}
-                  className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                  onClick={() => onSelectThread(th.id)}
+                  className="w-full p-2.5 rounded-2xl option-card flex items-center justify-between gap-2.5 text-left cursor-pointer"
                 >
-                  <div className="w-9 h-9 rounded-full avatar-gold-ring shrink-0">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <StudioAvatar
-                      src={v.avatar}
-                      alt={v.name}
-                      fallbackLabel={v.name}
-                      className="w-full h-full rounded-full object-cover"
+                      src={th.avatar}
+                      alt={th.name}
+                      fallbackLabel={th.name}
+                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
                     />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-[#1B0F29] truncate">
+                          {th.name}
+                        </span>
+                        <span className="text-[10px] font-bold text-[#574170] truncate">
+                          {th.handle}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-[#574170] truncate mt-0.5">
+                        {previewText}
+                      </p>
+                    </div>
                   </div>
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#060606] truncate">{v.name}</p>
-                    <p className="text-[10px] font-mono-tabular font-bold text-[#5A5852]">
-                      ID: {v.userId} · <span className="text-[#9A7214]">{v.idLevel}</span>
-                    </p>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <span className="text-[9px] font-mono-tabular font-bold text-[#574170]">
+                      {last?.time || ''}
+                    </span>
+                    {th.unread > 0 ? (
+                      <span className="px-1.5 py-0.5 rounded-full pill-gradient-active text-[9px] font-mono-tabular font-extrabold">
+                        {th.unread}
+                      </span>
+                    ) : (
+                      <ChevronRight className="w-3 h-3 text-[#574170]" />
+                    )}
                   </div>
                 </button>
+              );
+            })}
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col justify-between min-h-0 pt-2">
+            <div ref={scrollRef} className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 pr-1 flex flex-col">
+              {activeThread.messages.map((msg) => {
+                if (msg.from === 'system') {
+                  return (
+                    <div
+                      key={msg.id}
+                      className="self-center w-full px-3 py-2 rounded-xl bg-[#EFE8F8] border border-[#6C9BF2]/60 text-xs font-extrabold text-[#574170] text-center"
+                    >
+                      {msg.text}
+                    </div>
+                  );
+                }
+                const isMe = msg.from === 'me';
+                return (
+                  <div
+                    key={msg.id}
+                    className={`flex flex-col max-w-[85%] ${
+                      isMe ? 'self-end items-end' : 'self-start items-start'
+                    }`}
+                  >
+                    <div
+                      className={`px-3.5 py-2 rounded-2xl ${
+                        isMe
+                          ? 'pill-gradient-active rounded-br-sm'
+                          : 'option-card rounded-bl-sm'
+                      }`}
+                    >
+                      {msg.viewOnce && !msg.opened ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (msg.type === 'voice') playAudioClip(msg.url);
+                            onRevealViewOnce(activeThread.id, msg.id);
+                          }}
+                          className="px-3.5 py-2 rounded-xl btn-crisp-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+                        >
+                          <span className="px-1.5 py-0.5 rounded-md pill-gradient-active text-[10px] font-mono-tabular">
+                            1x
+                          </span>
+                          <span>Tap to View Once</span>
+                        </button>
+                      ) : msg.viewOnce && msg.opened ? (
+                        <div className="text-xs font-bold italic opacity-85 flex items-center gap-1">
+                          <EyeOff className="w-3.5 h-3.5" />
+                          <span>Opened · View Once</span>
+                        </div>
+                      ) : msg.type === 'file' ? (
+                        <div className="space-y-1">
+                          {msg.isImage && msg.url && (
+                            <img
+                              src={msg.url}
+                              alt={msg.fileName || 'Attachment'}
+                              className="w-28 h-20 rounded-xl object-cover"
+                            />
+                          )}
+                          <div className="text-xs font-extrabold truncate max-w-[175px]">
+                            📎 {msg.fileName}
+                          </div>
+                          {msg.text && <p className="text-sm font-bold">{msg.text}</p>}
+                        </div>
+                      ) : msg.type === 'voice' ? (
+                        <button
+                          type="button"
+                          onClick={() => playAudioClip(msg.url)}
+                          className="flex items-center gap-2 text-xs font-extrabold cursor-pointer"
+                        >
+                          <span
+                            className={`w-7 h-7 rounded-full flex items-center justify-center ${
+                              isMe ? 'btn-crisp-white' : 'pill-gradient-active'
+                            }`}
+                          >
+                            <Play className="w-3 h-3" />
+                          </span>
+                          <span className="font-mono-tabular">Voice · {msg.durationSec || 2}s</span>
+                        </button>
+                      ) : (
+                        <span className="text-sm font-bold leading-snug block">{msg.text}</span>
+                      )}
+                    </div>
+                    <span className="text-[9.5px] font-mono-tabular font-bold text-[#574170] mt-0.5 px-1">
+                      {msg.time}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 mt-1.5 border-t border-[#574170]/15 space-y-1.5 shrink-0">
+              {(pendingFile || pendingVoice) && (
+                <div className="px-3 py-1.5 rounded-xl bg-[#EFE8F8] border border-[#6C9BF2] flex items-center justify-between gap-2 text-xs font-extrabold text-[#1B0F29]">
+                  <span className="truncate">
+                    {pendingFile
+                      ? `📎 ${pendingFile.name}${viewOnce ? ' · 1x View Once' : ''}`
+                      : `🎤 Voice Note (${pendingVoice?.durationSec || 2}s)${
+                          viewOnce ? ' · 1x View Once' : ''
+                        }`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPendingFile(null);
+                      setPendingVoice(null);
+                      if (fileInputRef.current) fileInputRef.current.value = '';
+                    }}
+                    className="text-[#574170] hover:text-[#1B0F29] shrink-0 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,video/*,.pdf,.zip,.doc,.docx,.txt,.mp3"
+                onChange={handleFileChange}
+                className="hidden"
+              />
+
+              <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
+                <div className="flex-1 min-w-0 flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-2xl option-card">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label="Attach File"
+                    className="w-7 h-7 rounded-lg hover:bg-[#F7F3FC] text-[#574170] flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Paperclip className="w-3.5 h-3.5" />
+                  </button>
+                  <input
+                    type="text"
+                    value={msgText}
+                    onChange={(e) => setMsgText(e.target.value)}
+                    placeholder="Type a message..."
+                    className="w-full min-w-0 bg-transparent text-xs font-bold text-[#1B0F29] placeholder-[#574170]/70 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setViewOnce((v) => !v)}
+                    aria-label="View Once"
+                    className={`px-2 py-1 rounded-xl text-[10px] font-mono-tabular font-extrabold shrink-0 cursor-pointer ${
+                      viewOnce
+                        ? 'pill-gradient-active'
+                        : 'bg-[#F7F3FC] text-[#574170] border border-[#D6C6EC]'
+                    }`}
+                  >
+                    1x
+                  </button>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => {
-                    onClose();
-                    onInspectViewer(v);
-                  }}
-                  className="px-2.5 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
+                  onClick={toggleVoiceRecording}
+                  aria-label="Record Voice Message"
+                  className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 cursor-pointer ${
+                    isRecording
+                      ? 'pill-gradient-active recording-ring'
+                      : 'option-card text-[#574170]'
+                  }`}
                 >
-                  Profile
+                  {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
                 </button>
-              </div>
-            ))
-          )}
-        </div>
+
+                <button
+                  type="submit"
+                  aria-label="Send Message"
+                  className="px-3.5 py-2 rounded-2xl pill-gradient-active text-xs font-extrabold shrink-0 cursor-pointer"
+                >
+                  Send
+                </button>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
 /* ============================================================================
-   3. SHARE & INVITE MODAL
+   3. SHARE LIVE SHEET (Search, Invite, Copy Passcode Link)
    ============================================================================ */
 interface ShareSheetProps {
   open: boolean;
   onClose: () => void;
-  currentMode: StudioModeLabel;
-  roomPasscode: string;
-  onChangeRoomPasscode: (val: string) => void;
-  allViewers: StudioPersonProfile[];
-  userUid?: string;
+  titleLabel?: string;
+  subtitleLabel?: string;
+  shareUrl: string;
+  roomPasscode?: string;
+  onChangeRoomPasscode?: (val: string) => void;
+  showPasscodeInput?: boolean;
+  people: StudioPersonProfile[];
   invitedUids: string[];
   onToggleInviteUid: (uid: string, name: string) => void;
+  onConfirmShare: () => void;
   onShowToast: (msg: string) => void;
 }
 
 export const StudioShareSheet: React.FC<ShareSheetProps> = ({
   open,
   onClose,
-  currentMode,
-  roomPasscode,
+  titleLabel = 'Share Live',
+  subtitleLabel = 'Pick friends & followers to invite',
+  shareUrl,
+  roomPasscode = '',
   onChangeRoomPasscode,
-  allViewers,
-  userUid,
+  showPasscodeInput = false,
+  people,
   invitedUids,
   onToggleInviteUid,
+  onConfirmShare,
   onShowToast,
 }) => {
+  const [search, setSearch] = useState('');
   if (!open) return null;
-  const invitees = allViewers.filter((v) => v.uid !== userUid);
+
+  const filtered = people.filter(
+    (p) =>
+      p.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+      p.userId.toLowerCase().includes(search.trim().toLowerCase())
+  );
 
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+        className="cs-sheet-enter w-full h-[54%] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto" />
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-extrabold text-[#9A7214] uppercase">
-              SHARE &amp; INVITE
-            </span>
-            <h3 className="text-sm font-extrabold text-[#060606] display-tight mt-0.5">
-              Share &amp; Invite · {currentMode}
-            </h3>
+        <div className="space-y-2 shrink-0">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+                {titleLabel}
+              </h3>
+              <p className="text-[10px] font-bold text-[#574170]">{subtitleLabel}</p>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Share"
+              className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Share"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
 
-        <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5 space-y-2">
-          <div className="flex items-center justify-between text-[10px]">
-            <span className="font-extrabold text-[#9A7214] uppercase">Room Passcode &amp; Link</span>
-            <span className="font-mono-tabular font-bold text-[#5A5852]">{currentMode}</span>
-          </div>
-          <div className="flex items-center gap-2 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] px-2.5 py-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-[#9A7214] shrink-0" />
-            <input
-              type="text"
-              value={roomPasscode}
-              onChange={(e) => onChangeRoomPasscode(e.target.value)}
-              className="flex-1 bg-transparent text-xs font-mono-tabular font-bold text-[#060606] focus:outline-none min-w-0"
-            />
+          <div className="flex items-center gap-2 rounded-xl option-card px-3 py-1.5">
+            <KeyRound className="w-3.5 h-3.5 text-[#574170] shrink-0" />
+            {showPasscodeInput && onChangeRoomPasscode ? (
+              <input
+                type="text"
+                value={roomPasscode}
+                onChange={(e) => onChangeRoomPasscode(e.target.value)}
+                placeholder="Room passcode..."
+                className="flex-1 bg-transparent text-[11px] font-mono-tabular font-bold text-[#1B0F29] focus:outline-none min-w-0"
+              />
+            ) : (
+              <span className="flex-1 text-[11px] font-extrabold text-[#1B0F29] truncate">
+                {shareUrl}
+              </span>
+            )}
             <button
               type="button"
               onClick={async () => {
-                const url = `https://meei.live/room/${roomPasscode}?mode=${encodeURIComponent(
-                  currentMode
-                )}`;
                 try {
-                  await navigator.clipboard?.writeText(url);
+                  await navigator.clipboard?.writeText(shareUrl);
                 } catch {
-                  // ignore clipboard restrictions
+                  // ignore clipboard restriction
                 }
-                onShowToast(`Copied invite (${roomPasscode})`);
+                onShowToast('Stream link copied');
               }}
-              className="px-2.5 py-1 rounded-lg bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
+              className="px-2.5 py-0.5 rounded-full pill-gradient-active text-[9.5px] font-extrabold shrink-0 cursor-pointer"
             >
               Copy Link
             </button>
           </div>
-        </div>
 
-        <div className="space-y-1.5 max-h-40 overflow-y-auto no-scrollbar">
-          {invitees.length === 0 ? (
-            <div className="rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 py-3 text-xs font-medium text-[#5A5852] text-center">
-              Copy the room link or passcode above to invite friends into {currentMode}.
-            </div>
-          ) : (
-            invitees.map((fr) => {
-              const invited = invitedUids.includes(fr.uid);
-              return (
-                <div
-                  key={fr.uid}
-                  className="rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] px-2.5 py-1.5 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <StudioAvatar
-                      src={fr.avatar}
-                      alt={fr.name}
-                      fallbackLabel={fr.name}
-                      className="w-7 h-7 rounded-full object-cover shrink-0"
-                    />
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-extrabold text-[#060606] truncate">{fr.name}</p>
-                      <p className="text-[9px] font-mono-tabular text-[#5A5852]">ID: {fr.userId}</p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onToggleInviteUid(fr.uid, fr.name)}
-                    className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold shrink-0 transition cursor-pointer ${
-                      invited
-                        ? 'bg-[#F8F7F4] border border-[#D4AF37] text-[#9A7214]'
-                        : 'bg-[#060606] text-[#F6E27A]'
-                    }`}
-                  >
-                    {invited ? 'Invited ✓' : 'Invite'}
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ============================================================================
-   4. PK CHALLENGE & CONFIGURATION SHEET
-   ============================================================================ */
-interface PkConnectModalProps {
-  open: boolean;
-  onClose: () => void;
-  pkConnectTab: '1v1' | 'multi';
-  onChangeTab: (tab: '1v1' | 'multi') => void;
-  pk1v1Variant: 'normal_1v1' | 'official_1v1' | 'punishment_pk';
-  onChange1v1Variant: (v: 'normal_1v1' | 'official_1v1' | 'punishment_pk') => void;
-  pkHostCount: MultiPkHostCount;
-  onChangeHostCount: (c: MultiPkHostCount) => void;
-  pkMinutes: 3 | 5 | 10 | 15;
-  onChangeMinutes: (m: 3 | 5 | 10 | 15) => void;
-  pkTargetInput: string;
-  onChangeTargetInput: (v: string) => void;
-  pkTargetNameInput: string;
-  onChangeTargetNameInput: (v: string) => void;
-  onSubmitCustomInvite: (e: React.FormEvent) => void;
-  sendingPkInvite: boolean;
-  outgoingWaitingPk: OutgoingWaitingPk | null;
-  pkInvites: PkInviteRecord[];
-  userUid?: string;
-  onAcceptInvite: (inv: PkInviteRecord) => void;
-  onDeclineInvite: (inv: PkInviteRecord) => void;
-  pkCandidates: PkCandidateHost[];
-  currentMode: StudioModeLabel;
-  pkParticipants: PkParticipant[];
-  onSendPkRequest: (cand: PkCandidateHost, mode: '1v1' | 'multi') => void;
-  pkRunning?: boolean;
-  leftScore?: number;
-  rightScore?: number;
-  onTogglePkRunning?: () => void;
-  onRematchPk?: () => void;
-  onEndPkBattle?: () => void;
-}
-
-export const StudioPkConnectModal: React.FC<PkConnectModalProps> = ({
-  open,
-  onClose,
-  pkConnectTab,
-  onChangeTab,
-  pk1v1Variant,
-  onChange1v1Variant,
-  pkHostCount,
-  onChangeHostCount,
-  pkMinutes,
-  onChangeMinutes,
-  pkTargetInput,
-  onChangeTargetInput,
-  pkTargetNameInput,
-  onChangeTargetNameInput,
-  onSubmitCustomInvite,
-  sendingPkInvite,
-  outgoingWaitingPk,
-  pkInvites,
-  userUid,
-  onAcceptInvite,
-  onDeclineInvite,
-  pkCandidates,
-  currentMode,
-  pkParticipants,
-  onSendPkRequest,
-  pkRunning = false,
-  leftScore = 0,
-  rightScore = 0,
-  onTogglePkRunning,
-  onRematchPk,
-  onEndPkBattle,
-}) => {
-  if (!open) return null;
-  const pendingInvites = pkInvites.filter((i) => i.status === 'pending');
-  const isPkActive = currentMode === '1V1 PK' || currentMode === 'Multi PK';
-
-  return (
-    <div
-      onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl max-h-[84%] flex flex-col"
-      >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto shrink-0" />
-        <div className="flex items-start justify-between gap-2 shrink-0">
-          <div>
-            <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-extrabold text-[#9A7214] uppercase">
-              PK CHALLENGE · LIVE HOSTS
-            </span>
-            <h3 className="text-sm font-extrabold text-[#060606] display-tight mt-0.5">
-              Fire &amp; Bijli Battle Setup
-            </h3>
-            <p className="text-[11px] font-medium text-[#5A5852]">
-              PK begins as soon as the invited live host accepts.
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close PK Modal"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {isPkActive && (
-          <div className="rounded-2xl bg-[#060606] border border-[#D4AF37] p-2.5 flex items-center justify-between gap-2 text-white shrink-0">
-            <div className="min-w-0">
-              <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6E27A]">
-                ACTIVE {currentMode}
-              </p>
-              <p className="text-xs font-mono-tabular font-extrabold">
-                Left {leftScore.toLocaleString()} vs Right {rightScore.toLocaleString()}
-              </p>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {onTogglePkRunning && (
-                <button
-                  type="button"
-                  onClick={onTogglePkRunning}
-                  className="px-2.5 py-1.5 rounded-xl bg-[#F6E27A] text-[#060606] text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
-                >
-                  {pkRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
-                  <span>{pkRunning ? 'Pause' : 'Resume'}</span>
-                </button>
-              )}
-              {onRematchPk && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onRematchPk();
-                    onClose();
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-white/15 text-[#F6E27A] text-[10px] font-extrabold cursor-pointer"
-                >
-                  Rematch
-                </button>
-              )}
-              {onEndPkBattle && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onEndPkBattle();
-                    onClose();
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl bg-rose-600 text-white text-[10px] font-extrabold cursor-pointer"
-                >
-                  End PK
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* 1V1 vs Multi-PK Mode Tabs */}
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] shrink-0">
-          <button
-            type="button"
-            onClick={() => onChangeTab('1v1')}
-            className={`min-h-[38px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              pkConnectTab === '1v1'
-                ? 'bg-[#060606] text-[#F6E27A]'
-                : 'text-[#5A5852] hover:text-[#060606]'
-            }`}
-          >
-            <Swords className="w-3.5 h-3.5" />
-            <span>1V1 PK</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeTab('multi')}
-            className={`min-h-[38px] rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
-              pkConnectTab === 'multi'
-                ? 'bg-[#060606] text-[#F6E27A]'
-                : 'text-[#5A5852] hover:text-[#060606]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Multi PK ({pkHostCount} Hosts)</span>
-          </button>
-        </div>
-
-        {/* Format & Timer Controls */}
-        <div className="flex items-center justify-between gap-2 flex-wrap shrink-0">
-          {pkConnectTab === '1v1' ? (
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  { id: 'normal_1v1', label: 'Normal' },
-                  { id: 'official_1v1', label: 'Official' },
-                  { id: 'punishment_pk', label: 'Punish' },
-                ] as const
-              ).map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => onChange1v1Variant(v.id)}
-                  className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold border cursor-pointer ${
-                    pk1v1Variant === v.id
-                      ? 'bg-[#060606] border-[#060606] text-[#F6E27A]'
-                      : 'bg-[#F8F7F4] border-[#ECEAE4] text-[#5A5852]'
-                  }`}
-                >
-                  {v.label}
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="flex items-center gap-1">
-              {([4, 6] as MultiPkHostCount[]).map((c) => (
-                <button
-                  key={c}
-                  type="button"
-                  onClick={() => onChangeHostCount(c)}
-                  className={`px-2.5 py-1 rounded-xl text-[10px] font-mono-tabular font-extrabold border cursor-pointer ${
-                    pkHostCount === c
-                      ? 'bg-[#060606] border-[#060606] text-[#F6E27A]'
-                      : 'bg-[#F8F7F4] border-[#ECEAE4] text-[#5A5852]'
-                  }`}
-                >
-                  {c} Hosts
-                </button>
-              ))}
-            </div>
-          )}
-
-          <div className="flex items-center gap-1">
-            <Timer className="w-3.5 h-3.5 text-[#9A7214]" />
-            {([3, 5, 10, 15] as const).map((mins) => (
-              <button
-                key={mins}
-                type="button"
-                onClick={() => onChangeMinutes(mins)}
-                className={`px-2 py-1 rounded-lg text-[10px] font-mono-tabular font-extrabold border cursor-pointer ${
-                  pkMinutes === mins
-                    ? 'bg-[#F6E27A] border-[#D4AF37] text-[#060606]'
-                    : 'bg-[#F8F7F4] border-[#ECEAE4] text-[#5A5852]'
-                }`}
-              >
-                {String(mins).padStart(2, '0')}:00
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Invite by ID / UID */}
-        <form onSubmit={onSubmitCustomInvite} className="flex items-center gap-1.5 shrink-0">
           <input
             type="text"
-            value={pkTargetInput}
-            onChange={(e) => onChangeTargetInput(e.target.value)}
-            placeholder="Host MEEi ID or UID..."
-            className="flex-1 h-9 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] focus:border-[#D4AF37] px-2.5 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none min-w-0"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search friends & followers..."
+            className="w-full rounded-xl option-card px-3 py-2 text-[11px] font-bold text-[#1B0F29] placeholder-[#574170]/70 focus:outline-none"
           />
-          <input
-            type="text"
-            value={pkTargetNameInput}
-            onChange={(e) => onChangeTargetNameInput(e.target.value)}
-            placeholder="Name (opt)"
-            className="w-24 h-9 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] focus:border-[#D4AF37] px-2 text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none shrink-0"
-          />
-          <button
-            type="submit"
-            disabled={sendingPkInvite || Boolean(outgoingWaitingPk)}
-            className="h-9 px-3 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-50"
-          >
-            {sendingPkInvite ? 'Sending...' : 'Invite'}
-          </button>
-        </form>
+        </div>
 
-        {/* Pending Invites */}
-        {pendingInvites.length > 0 && (
-          <div className="space-y-1.5 shrink-0">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-              Pending PK Requests
-            </p>
-            {pendingInvites.slice(0, 3).map((inv) => {
-              const isIncoming = inv.toUid === userUid;
-              return (
-                <div
-                  key={inv.inviteId}
-                  className="rounded-2xl bg-[#F8F7F4] border border-[#D4AF37] px-3 py-2 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#060606] truncate">
-                      {isIncoming ? `From ${inv.fromName}` : `To ${inv.toName}`}
-                    </p>
-                    <p className="text-[10px] text-[#5A5852] font-mono-tabular">
-                      {inv.pkMode === 'multi_pk' ? 'Multi PK' : '1V1 PK'} · {String(inv.durationMin).padStart(2, '0')}:00
-                    </p>
-                  </div>
-                  {isIncoming ? (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onDeclineInvite(inv)}
-                        className="px-2.5 py-1 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#5A5852] text-[10px] font-bold cursor-pointer"
-                      >
-                        Decline
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onAcceptInvite(inv)}
-                        className="px-3 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold cursor-pointer"
-                      >
-                        Accept
-                      </button>
-                    </div>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#D4AF37] text-[#9A7214] text-[9px] font-extrabold">
-                      Waiting...
-                    </span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Active Live Hosts List */}
-        <div className="flex-1 overflow-y-auto no-scrollbar space-y-2">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#5A5852]">
-            Live Hosts Available ({pkCandidates.length})
-          </p>
-          {pkCandidates.length === 0 ? (
-            <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-5 text-center space-y-1">
-              <Radio className="w-5 h-5 text-[#9A7214] mx-auto" />
-              <p className="text-xs font-extrabold text-[#060606]">No Other Live Hosts Right Now</p>
-              <p className="text-[11px] text-[#5A5852]">
-                Enter a live creator&apos;s MEEi ID or UID above to send a PK request.
-              </p>
+        <div className="flex-1 overflow-y-auto no-scrollbar space-y-1.5 py-2">
+          {filtered.length === 0 ? (
+            <div className="rounded-xl option-card px-3 py-4 text-center text-[11px] font-bold text-[#574170]">
+              Copy the stream link above to share live with friends.
             </div>
           ) : (
-            pkCandidates.map((cand) => {
-              const alreadyInPk =
-                (currentMode === '1V1 PK' || currentMode === 'Multi PK') &&
-                pkParticipants.some((p) => p.uid === cand.uid && p.joined);
-              const isWaitingThisHost = outgoingWaitingPk?.hostUid === cand.uid;
+            filtered.map((p) => {
+              const checked = invitedUids.includes(p.uid);
               return (
-                <div
-                  key={cand.uid}
-                  className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 py-2 flex items-center justify-between gap-2"
+                <button
+                  key={p.uid}
+                  type="button"
+                  onClick={() => onToggleInviteUid(p.uid, p.name)}
+                  className={`w-full p-2.5 rounded-2xl flex items-center justify-between gap-2.5 text-left cursor-pointer ${
+                    checked ? 'option-card-active' : 'option-card'
+                  }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-9 h-9 rounded-full avatar-gold-ring shrink-0">
-                      <StudioAvatar
-                        src={cand.avatar}
-                        alt={cand.name}
-                        fallbackLabel={cand.name}
-                        className="w-full h-full rounded-full object-cover"
-                      />
-                    </div>
+                    <StudioAvatar
+                      src={p.avatar}
+                      alt={p.name}
+                      fallbackLabel={p.name}
+                      className="w-8 h-8 rounded-full object-cover ring-2 ring-current shrink-0"
+                    />
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <p className="text-xs font-extrabold text-[#060606] truncate">{cand.name}</p>
-                        {cand.isLiveNow && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] text-[8px] font-extrabold">
-                            LIVE
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[10px] text-[#5A5852] truncate font-mono-tabular">
-                        ID: {cand.publicId} · {cand.roomTitle}
-                      </p>
+                      <p className="text-[11px] font-extrabold truncate">{p.name}</p>
+                      <p className="text-[9px] font-bold opacity-80">ID: {p.userId}</p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    disabled={sendingPkInvite || alreadyInPk || Boolean(outgoingWaitingPk)}
-                    onClick={() => onSendPkRequest(cand, pkConnectTab)}
-                    className={`px-3 py-1.5 rounded-xl text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-60 ${
-                      alreadyInPk
-                        ? 'bg-[#FFFFFF] border border-[#D4AF37] text-[#9A7214]'
-                        : isWaitingThisHost
-                        ? 'bg-[#F6E27A] text-[#060606]'
-                        : 'bg-[#060606] text-[#F6E27A]'
+                  <span
+                    className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
+                      checked
+                        ? 'bg-[#F7F3FC] text-[#574170]'
+                        : 'border border-[#574170]/35'
                     }`}
                   >
-                    {alreadyInPk ? 'In PK' : isWaitingThisHost ? 'Waiting...' : 'Send PK'}
-                  </button>
-                </div>
+                    {checked && <Check className="w-3 h-3" />}
+                  </span>
+                </button>
               );
             })
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={onConfirmShare}
+          className="w-full py-2.5 rounded-2xl pill-gradient-active text-xs font-extrabold uppercase tracking-wider shrink-0 cursor-pointer"
+        >
+          Share ({invitedUids.length})
+        </button>
       </div>
     </div>
   );
 };
 
 /* ============================================================================
-   5. SEAT CONTROLS SHEET (Audio & Private Rooms)
+   4. MP3 MUSIC PLAYLIST SHEET
    ============================================================================ */
-interface SeatControlsSheetProps {
-  selectedSeatIdx: number | null;
-  seatSlots: RoomSeatSlot[];
-  remoteSeats: LiveRoomSeatRecord[] | null;
-  currentRoomId: string;
-  isHostOwner: boolean;
-  userUid?: string;
-  effectiveName: string;
-  effectiveAvatar: string;
-  hostProfile: StudioPersonProfile;
+interface MusicPlaylistSheetProps {
+  open: boolean;
   onClose: () => void;
-  onMutateLocalSeat: (updater: (prev: RoomSeatSlot[]) => RoomSeatSlot[]) => void;
-  onInspectUser: (u: StudioPersonProfile) => void;
-  onShowToast: (msg: string) => void;
+  tracks: StudioMusicTrack[];
+  currentTrackIdx: number;
+  musicPlaying: boolean;
+  onAddMp3Files: (files: FileList) => void;
+  onSelectTrack: (idx: number) => void;
+  onTogglePlayPause: () => void;
+  onPrev: () => void;
+  onNext: () => void;
 }
 
-export const StudioSeatControlsSheet: React.FC<SeatControlsSheetProps> = ({
-  selectedSeatIdx,
-  seatSlots,
-  remoteSeats,
-  currentRoomId,
-  isHostOwner,
-  userUid,
-  effectiveName,
-  effectiveAvatar,
-  hostProfile,
+export const StudioMusicPlaylistSheet: React.FC<MusicPlaylistSheetProps> = ({
+  open,
   onClose,
-  onMutateLocalSeat,
-  onInspectUser,
-  onShowToast,
+  tracks,
+  currentTrackIdx,
+  musicPlaying,
+  onAddMp3Files,
+  onSelectTrack,
+  onTogglePlayPause,
+  onPrev,
+  onNext,
 }) => {
-  if (selectedSeatIdx === null || !seatSlots[selectedSeatIdx]) return null;
-  const seat = seatSlots[selectedSeatIdx];
+  const mp3InputRef = React.useRef<HTMLInputElement | null>(null);
+  if (!open) return null;
+  const activeTrack = tracks[currentTrackIdx] || tracks[0];
 
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+        className="cs-sheet-enter w-full h-[54%] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto" />
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between pb-2.5 border-b border-[#574170]/15 shrink-0">
           <div>
-            <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-extrabold text-[#9A7214] uppercase">
-              SEAT CONTROLS
-            </span>
-            <h3 className="text-sm font-extrabold text-[#060606] display-tight mt-0.5">
-              {seat.guest ? `Seat ${selectedSeatIdx + 1} · ${seat.guest.name}` : `Seat ${selectedSeatIdx + 1}`}
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Music Playlist
             </h3>
-            <p className="text-[11px] font-medium text-[#5A5852]">
-              {seat.guest
-                ? `ID: ${seat.guest.userId} · ${seat.guest.idLevel}`
-                : seat.locked
-                ? 'Locked seat'
-                : 'Available seat'}
+            <p className="text-[10px] font-bold text-[#574170]">
+              Add MP3 songs &amp; play during live
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Seat Controls"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        {seat.guest ? (
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={async () => {
-                const nextMic = Boolean(seat.guest?.muted || !seat.micOn);
-                if (currentRoomId && remoteSeats?.[selectedSeatIdx]) {
-                  await toggleRoomSeatMicRemote({
-                    roomId: currentRoomId,
-                    seat: remoteSeats[selectedSeatIdx],
-                    micOn: nextMic,
-                  }).catch(() => {});
-                } else {
-                  onMutateLocalSeat((prev) =>
-                    prev.map((s) =>
-                      s.index === selectedSeatIdx && s.guest
-                        ? { ...s, micOn: nextMic, guest: { ...s.guest, muted: !nextMic } }
-                        : s
-                    )
-                  );
-                }
-                onShowToast(nextMic ? `Unmuted ${seat.guest?.name}` : `Muted ${seat.guest?.name}`);
-                onClose();
+          <div className="flex items-center gap-2">
+            <input
+              ref={mp3InputRef}
+              type="file"
+              accept="audio/mp3,audio/*"
+              multiple
+              onChange={(e) => {
+                if (e.target.files?.length) onAddMp3Files(e.target.files);
               }}
-              className="py-2 px-3 rounded-xl bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-xs font-extrabold cursor-pointer"
-            >
-              {seat.guest.muted ? 'Unmute Guest' : 'Mute Guest'}
-            </button>
-
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={async () => {
-                const nm = seat.guest?.name || 'Guest';
-                if (currentRoomId && remoteSeats?.[selectedSeatIdx]) {
-                  await vacateRoomSeatRemote({
-                    roomId: currentRoomId,
-                    seat: remoteSeats[selectedSeatIdx],
-                  }).catch(() => {});
-                } else {
-                  onMutateLocalSeat((prev) =>
-                    prev.map((s) => (s.index === selectedSeatIdx ? { ...s, guest: null } : s))
-                  );
-                }
-                onShowToast(`Kicked out ${nm}`);
-                onClose();
-              }}
-              className="py-2 px-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-xs font-extrabold cursor-pointer"
+              onClick={() => mp3InputRef.current?.click()}
+              className="px-3 py-1.5 rounded-full pill-gradient-active text-[10px] font-extrabold flex items-center gap-1 cursor-pointer"
             >
-              {seat.guest.uid === userUid ? 'Leave Seat' : 'Kickout Guest'}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                const g = seat.guest;
-                onClose();
-                if (g) onInspectUser(g);
-              }}
-              className="col-span-2 py-2 px-3 rounded-xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold cursor-pointer"
-            >
-              View Profile
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-2">
-            {isHostOwner && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const nextLock = !seat.locked;
-                  if (currentRoomId && remoteSeats?.[selectedSeatIdx]) {
-                    await toggleRoomSeatLockRemote({
-                      roomId: currentRoomId,
-                      seat: remoteSeats[selectedSeatIdx],
-                      locked: nextLock,
-                    }).catch(() => {});
-                  } else {
-                    onMutateLocalSeat((prev) =>
-                      prev.map((s) =>
-                        s.index === selectedSeatIdx ? { ...s, locked: nextLock } : s
-                      )
-                    );
-                  }
-                  onShowToast(
-                    nextLock
-                      ? `Locked Seat ${selectedSeatIdx + 1}`
-                      : `Unlocked Seat ${selectedSeatIdx + 1}`
-                  );
-                  onClose();
-                }}
-                className="py-2 px-3 rounded-xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                {seat.locked ? (
-                  <>
-                    <Unlock className="w-3.5 h-3.5" />
-                    <span>Unlock Seat</span>
-                  </>
-                ) : (
-                  <>
-                    <Lock className="w-3.5 h-3.5" />
-                    <span>Lock Seat</span>
-                  </>
-                )}
-              </button>
-            )}
-
-            <button
-              type="button"
-              disabled={seat.locked}
-              onClick={async () => {
-                const idx = selectedSeatIdx;
-                if (!userUid) {
-                  onShowToast('Sign in required to claim seat');
-                  return;
-                }
-                if (currentRoomId && remoteSeats?.[idx]) {
-                  await claimRoomSeatRemote({
-                    roomId: currentRoomId,
-                    seat: remoteSeats[idx],
-                    uid: userUid,
-                    displayName: effectiveName,
-                    avatar: effectiveAvatar,
-                  }).catch(() => {});
-                } else {
-                  onMutateLocalSeat((prev) =>
-                    prev.map((s) => (s.index === idx ? { ...s, guest: hostProfile } : s))
-                  );
-                }
-                onShowToast(`Joined Seat ${idx + 1}`);
-                onClose();
-              }}
-              className={`${
-                isHostOwner ? '' : 'col-span-2'
-              } py-2 px-3 rounded-xl text-xs font-extrabold cursor-pointer ${
-                seat.locked
-                  ? 'bg-[#ECEAE4] text-[#5A5852] cursor-not-allowed'
-                  : 'bg-[#F8F7F4] border border-[#D4AF37] text-[#060606]'
-              }`}
-            >
-              Join Seat
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
-/* ============================================================================
-   6. HALF-SCREEN USER PROFILE SHEET + MANAGE (KICKOUT, MUTE, BLOCK, MAKE ADMIN)
-   ============================================================================ */
-interface UserInspectSheetProps {
-  inspectedUser: StudioPersonProfile | null;
-  onClose: () => void;
-  manageModOpen: boolean;
-  onToggleManageMod: () => void;
-  onApplyModeration: (action: 'Kickout' | 'Mute' | 'Block' | 'Make Admin') => void;
-  isFollowed: boolean;
-  onToggleFollow: (uid: string, name: string) => void;
-  onOpenProfile?: () => void;
-  directMsgInput: string;
-  onChangeDirectMsgInput: (val: string) => void;
-  onSendDirectMsg: (e: React.FormEvent) => void;
-}
-
-export const StudioUserInspectSheet: React.FC<UserInspectSheetProps> = ({
-  inspectedUser,
-  onClose,
-  manageModOpen,
-  onToggleManageMod,
-  onApplyModeration,
-  isFollowed,
-  onToggleFollow,
-  onOpenProfile,
-  directMsgInput,
-  onChangeDirectMsgInput,
-  onSendDirectMsg,
-}) => {
-  if (!inspectedUser) return null;
-
-  return (
-    <div
-      onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/45 backdrop-blur-[1px] flex items-end"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
-      >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto" />
-
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-14 h-14 rounded-full avatar-gold-ring shrink-0">
-              <StudioAvatar
-                src={inspectedUser.avatar}
-                alt={inspectedUser.name}
-                fallbackLabel={inspectedUser.name}
-                className="w-full h-full rounded-full object-cover"
-              />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <h3 className="text-sm font-extrabold text-[#060606] display-tight truncate">
-                  {inspectedUser.name}
-                </h3>
-                <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-mono-tabular font-extrabold text-[#9A7214]">
-                  {inspectedUser.idLevel}
-                </span>
-                {(inspectedUser.admin || inspectedUser.muted || inspectedUser.blocked) && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] text-[9px] font-extrabold uppercase">
-                    {[
-                      inspectedUser.admin ? 'ADMIN' : '',
-                      inspectedUser.muted ? 'MUTED' : '',
-                      inspectedUser.blocked ? 'BLOCKED' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] font-mono-tabular font-bold text-[#5A5852] truncate mt-0.5">
-                ID: {inspectedUser.userId}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onToggleManageMod}
-              className="px-3 py-1.5 rounded-xl bg-[#F8F7F4] hover:bg-[#F1EFEA] border border-[#D4AF37] text-[#060606] text-[11px] font-extrabold transition cursor-pointer"
-            >
-              Manage
+              <span>+ Add MP3</span>
             </button>
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Profile"
-              className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
+              aria-label="Close Music"
+              className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
 
-        {manageModOpen && (
-          <div className="rounded-2xl bg-[#F8F7F4] border border-[#D4AF37]/80 p-2.5 space-y-2">
-            <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-              Moderation Actions
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
+        <div className="flex-1 overflow-y-auto no-scrollbar space-y-1.5 py-2.5">
+          {tracks.map((trk, idx) => {
+            const active = idx === currentTrackIdx;
+            return (
               <button
+                key={trk.id}
                 type="button"
-                onClick={() => onApplyModeration('Kickout')}
-                className="py-2 px-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#FEE2E2] border border-[#ECEAE4] text-[#B91C1C] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                onClick={() => onSelectTrack(idx)}
+                className={`w-full p-2.5 rounded-2xl flex items-center justify-between gap-2.5 text-left cursor-pointer ${
+                  active ? 'option-card-active' : 'option-card'
+                }`}
               >
-                <UserX className="w-3 h-3" />
-                <span>Kickout</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onApplyModeration('Mute')}
-                className="py-2 px-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#F1EFEA] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <MicOff className="w-3 h-3 text-[#9A7214]" />
-                <span>{inspectedUser.muted ? 'Unmute' : 'Mute'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onApplyModeration('Block')}
-                className="py-2 px-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#FEE2E2] border border-[#ECEAE4] text-[#060606] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Ban className="w-3 h-3 text-[#B91C1C]" />
-                <span>{inspectedUser.blocked ? 'Unblock' : 'Block'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onApplyModeration('Make Admin')}
-                className="py-2 px-2.5 rounded-xl bg-[#060606] hover:bg-[#1B1B1B] text-[#F6E27A] text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Shield className="w-3 h-3" />
-                <span>{inspectedUser.admin ? 'Remove Admin' : 'Make Admin'}</span>
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => onToggleFollow(inspectedUser.uid, inspectedUser.name)}
-            className={`px-3.5 py-2 rounded-2xl text-xs font-extrabold shrink-0 transition cursor-pointer ${
-              isFollowed
-                ? 'bg-[#F8F7F4] border border-[#D4AF37] text-[#060606]'
-                : 'bg-[#060606] text-[#F6E27A]'
-            }`}
-          >
-            {isFollowed ? 'Following ✓' : 'Follow'}
-          </button>
-
-          {onOpenProfile && (
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                onOpenProfile();
-              }}
-              className="px-3 py-2 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] text-[#060606] text-xs font-extrabold shrink-0 cursor-pointer"
-            >
-              Profile
-            </button>
-          )}
-
-          <form
-            onSubmit={onSendDirectMsg}
-            className="flex-1 flex items-center gap-1.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] focus-within:border-[#D4AF37] px-3 py-1.5 min-w-0"
-          >
-            <input
-              type="text"
-              value={directMsgInput}
-              onChange={(e) => onChangeDirectMsgInput(e.target.value)}
-              placeholder="Message..."
-              className="flex-1 bg-transparent text-xs font-semibold text-[#060606] placeholder-[#5A5852] focus:outline-none min-w-0"
-            />
-            <button
-              type="submit"
-              className="px-2.5 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
-            >
-              Send
-            </button>
-          </form>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ============================================================================
-   7. LIVE SUMMARY MODAL ('X')
-   ============================================================================ */
-interface SummaryModalProps {
-  open: boolean;
-  onClose: () => void;
-  elapsedFormatted: string;
-  viewersTotal: number;
-  currentMode: StudioModeLabel;
-  liveSessionBeans: number;
-  onEndLive: () => void;
-}
-
-export const StudioSummaryModal: React.FC<SummaryModalProps> = ({
-  open,
-  onClose,
-  elapsedFormatted,
-  viewersTotal,
-  currentMode,
-  liveSessionBeans,
-  onEndLive,
-}) => {
-  if (!open) return null;
-
-  return (
-    <div
-      onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
-      >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto" />
-        <div className="flex items-center justify-between">
-          <div>
-            <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-extrabold text-[#9A7214] uppercase">
-              LIVE SUMMARY
-            </span>
-            <h3 className="text-base font-extrabold text-[#060606] display-tight mt-1">
-              Session Recap · {currentMode}
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Recap"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5">
-            <p className="text-[9px] font-extrabold uppercase text-[#5A5852]">Duration</p>
-            <p className="text-xs font-mono-tabular font-extrabold text-[#060606] mt-0.5">
-              {elapsedFormatted}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5">
-            <p className="text-[9px] font-extrabold uppercase text-[#5A5852]">Viewers</p>
-            <p className="text-xs font-mono-tabular font-extrabold text-[#060606] mt-0.5">
-              {viewersTotal.toLocaleString()}
-            </p>
-          </div>
-          <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5">
-            <p className="text-[9px] font-extrabold uppercase text-[#5A5852]">Beans / EXP</p>
-            <p className="text-xs font-mono-tabular font-extrabold text-[#9A7214] mt-0.5">
-              {liveSessionBeans.toLocaleString()}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="py-2.5 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] text-xs font-extrabold text-[#060606] cursor-pointer"
-          >
-            Keep Live
-          </button>
-          <button
-            type="button"
-            onClick={onEndLive}
-            className="py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold cursor-pointer"
-          >
-            End Live
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ============================================================================
-   8. HOST HOUR RANK & VERIFIED GIFT LEDGER MODAL
-   ============================================================================ */
-interface HourRankModalProps {
-  open: boolean;
-  onClose: () => void;
-  giftLedgerTab: 'room' | 'sent' | 'received';
-  onChangeLedgerTab: (tab: 'room' | 'sent' | 'received') => void;
-  studioGiftEvents: CreatorStudioRoomGiftEventRecord[];
-  sentGiftHistory: CreatorStudioGiftTransactionRecord[];
-  receivedGiftHistory: CreatorStudioGiftTransactionRecord[];
-  hostName: string;
-  hostAvatar: string;
-  liveSessionBeans: number;
-  pkCandidates: PkCandidateHost[];
-  publicLiveRooms: LiveRoomRecord[];
-  onOpenGiftBox: () => void;
-  onQuickPkLink: (cand: PkCandidateHost) => void;
-}
-
-export const StudioHourRankModal: React.FC<HourRankModalProps> = ({
-  open,
-  onClose,
-  giftLedgerTab,
-  onChangeLedgerTab,
-  studioGiftEvents,
-  sentGiftHistory,
-  receivedGiftHistory,
-  hostName,
-  hostAvatar,
-  liveSessionBeans,
-  pkCandidates,
-  publicLiveRooms,
-  onOpenGiftBox,
-  onQuickPkLink,
-}) => {
-  if (!open) return null;
-
-  return (
-    <div
-      onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl max-h-[76%] flex flex-col"
-      >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto shrink-0" />
-        <div className="flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-2xl bg-[#060606] text-[#F6E27A] flex items-center justify-center">
-              <Trophy className="w-4 h-4" />
-            </div>
-            <div>
-              <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-                VERIFIED STUDIO LEDGER
-              </p>
-              <h3 className="text-sm font-extrabold text-[#060606] display-tight">
-                Live Rank &amp; Gift History
-              </h3>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Ledger"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] shrink-0">
-          {(
-            [
-              { id: 'room', label: `Room (${studioGiftEvents.length})` },
-              { id: 'sent', label: `Sent (${sentGiftHistory.length})` },
-              { id: 'received', label: `Received (${receivedGiftHistory.length})` },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => onChangeLedgerTab(t.id)}
-              className={`min-h-[34px] rounded-xl text-[10.5px] font-extrabold cursor-pointer ${
-                giftLedgerTab === t.id
-                  ? 'bg-[#060606] text-[#F6E27A]'
-                  : 'text-[#5A5852] hover:text-[#060606]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="rounded-2xl bg-[#F8F7F4] border border-[#D4AF37]/80 p-3 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-10 h-10 rounded-full avatar-gold-ring shrink-0">
-              <StudioAvatar
-                src={hostAvatar}
-                alt={hostName}
-                fallbackLabel={hostName}
-                className="w-full h-full rounded-full object-cover"
-              />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-extrabold text-[#060606] truncate">{hostName}</p>
-              <p className="text-[10.5px] font-mono-tabular font-bold text-[#9A7214]">
-                {liveSessionBeans.toLocaleString()} Verified Beans
-              </p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onOpenGiftBox();
-            }}
-            className="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[11px] font-extrabold shrink-0 flex items-center gap-1 cursor-pointer"
-          >
-            <Gift className="w-3.5 h-3.5" />
-            <span>Send Gift</span>
-          </button>
-        </div>
-
-        <div className="overflow-y-auto no-scrollbar space-y-2 flex-1">
-          {giftLedgerTab === 'room' ? (
-            studioGiftEvents.length === 0 ? (
-              pkCandidates.length === 0 ? (
-                <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-6 text-center text-xs font-medium text-[#5A5852]">
-                  No gifts sent in this session yet.
-                </div>
-              ) : (
-                pkCandidates.slice(0, 4).map((host, i) => {
-                  const roomObj = publicLiveRooms.find((r) => r.roomId === host.roomId);
-                  const pool = roomObj?.giftPool || 0;
-                  return (
-                    <div
-                      key={host.uid}
-                      className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 py-2 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 text-xs font-mono-tabular font-extrabold text-[#9A7214]">
-                          #{i + 1}
-                        </span>
-                        <div className="w-8 h-8 rounded-full avatar-gold-ring shrink-0">
-                          <StudioAvatar
-                            src={host.avatar}
-                            alt={host.name}
-                            fallbackLabel={host.name}
-                            className="w-full h-full rounded-full object-cover"
-                          />
-                        </div>
-                        <div className="min-w-0">
-                          <p className="text-xs font-extrabold text-[#060606] truncate">{host.name}</p>
-                          <p className="text-[10px] font-mono-tabular text-[#5A5852]">
-                            {pool.toLocaleString()} Beans
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onQuickPkLink(host);
-                        }}
-                        className="px-2.5 py-1 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
-                      >
-                        PK Link
-                      </button>
-                    </div>
-                  );
-                })
-              )
-            ) : (
-              [...studioGiftEvents].reverse().map((ev) => (
-                <div
-                  key={ev.eventId}
-                  className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 py-2 flex items-center justify-between gap-2"
-                >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                      active ? 'bg-[#F7F3FC] text-[#574170]' : 'pill-gradient-active'
+                    }`}
+                  >
+                    {active && musicPlaying ? (
+                      <Pause className="w-3.5 h-3.5" />
+                    ) : (
+                      <Play className="w-3.5 h-3.5" />
+                    )}
+                  </span>
                   <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#060606] truncate">
-                      {ev.senderName} → {ev.giftName} ×{ev.qty}
-                    </p>
-                    <p className="text-[10px] font-mono-tabular text-[#5A5852]">
-                      {ev.diamondsSpent.toLocaleString()} 💎 · +{ev.beansEarned.toLocaleString()} Beans
-                    </p>
+                    <p className="text-[11px] font-extrabold truncate">{trk.title}</p>
+                    <p className="text-[9px] font-bold opacity-80">{trk.tag}</p>
                   </div>
-                  <CheckCircle2 className="w-4 h-4 text-[#9A7214] shrink-0" />
                 </div>
-              ))
-            )
-          ) : (giftLedgerTab === 'sent' ? sentGiftHistory : receivedGiftHistory).length === 0 ? (
-            <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-6 text-center text-xs font-medium text-[#5A5852]">
-              No {giftLedgerTab} Studio gift history yet.
+                <span className="text-[9px] font-mono-tabular font-extrabold">MP3</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="pt-2.5 border-t border-[#574170]/15 space-y-2 shrink-0">
+          <div className="w-full h-1.5 rounded-full bg-[#E3D8F2] overflow-hidden">
+            <div
+              style={{ width: musicPlaying ? '68%' : '35%' }}
+              className="h-full bg-gradient-to-r from-[#2AC8E6] via-[#6C9BF2] to-[#9472E8] transition-all duration-300"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">
+                {activeTrack ? activeTrack.title : 'No Track'}
+              </p>
+              <p className="text-[9.5px] font-mono-tabular font-bold text-[#574170]">
+                {musicPlaying ? 'Playing Live' : 'Paused'}
+              </p>
             </div>
-          ) : (
-            (giftLedgerTab === 'sent' ? sentGiftHistory : receivedGiftHistory).map((tx) => (
-              <div
-                key={tx.txId}
-                className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 py-2 flex items-center justify-between gap-2"
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={onPrev}
+                aria-label="Previous Track"
+                className="w-8 h-8 rounded-full option-card flex items-center justify-center text-[#574170] cursor-pointer"
               >
-                <div className="min-w-0">
-                  <p className="text-xs font-extrabold text-[#060606] truncate">
-                    {tx.giftName} ×{tx.qty} ·{' '}
-                    {giftLedgerTab === 'sent' ? `To ${tx.hostName}` : `From ${tx.senderName}`}
-                  </p>
-                  <p className="text-[10px] font-mono-tabular text-[#5A5852]">
-                    {tx.diamondsSpent.toLocaleString()} 💎 · +{tx.beansEarned.toLocaleString()} Beans
-                  </p>
-                </div>
-                <span className="text-[10px] font-mono-tabular font-semibold text-[#5A5852]">
-                  {new Date(tx.createdAtMs).toLocaleTimeString([], {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-              </div>
-            ))
-          )}
+                <SkipBack className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={onTogglePlayPause}
+                aria-label="Play Pause"
+                className="w-9 h-9 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+              >
+                {musicPlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={onNext}
+                aria-label="Next Track"
+                className="w-8 h-8 rounded-full option-card flex items-center justify-center text-[#574170] cursor-pointer"
+              >
+                <SkipForward className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </div>
@@ -1763,42 +1023,39 @@ export const StudioHourRankModal: React.FC<HourRankModalProps> = ({
 };
 
 /* ============================================================================
-   9. HOST GUEST LIVE, JOIN REQUESTS & PRIVATE ACCESS GRANTS DRAWER
+   5. GUEST LIVE SHEET (Invite Viewers, Approve/Reject Real Requests, Active Guest)
    ============================================================================ */
-interface RequestsDrawerProps {
+interface GuestLiveSheetProps {
   open: boolean;
-  isHostOwner: boolean;
   onClose: () => void;
+  activeGuest: StudioPersonProfile | null;
   pendingJoinRequests: LiveRoomJoinRequestRecord[];
   accessGrants: LiveRoomAccessGrantRecord[];
   currentRoomId: string;
-  activeGuest?: StudioPersonProfile | null;
-  allViewers?: StudioPersonProfile[];
+  allViewers: StudioPersonProfile[];
   hostUid?: string;
-  isSeatMode?: boolean;
-  onInviteGuestLive?: (viewer: StudioPersonProfile) => void;
-  onEndGuestLive?: () => void;
+  onInviteGuest: (person: StudioPersonProfile) => void;
+  onEndGuestLive: () => void;
   onRespondJoinRequest: (req: LiveRoomJoinRequestRecord, decision: 'approved' | 'rejected') => void;
   onShowToast: (msg: string) => void;
 }
 
-export const StudioRequestsDrawer: React.FC<RequestsDrawerProps> = ({
+export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
   open,
-  isHostOwner,
   onClose,
+  activeGuest,
   pendingJoinRequests,
   accessGrants,
   currentRoomId,
-  activeGuest = null,
-  allViewers = [],
+  allViewers,
   hostUid,
-  isSeatMode = false,
-  onInviteGuestLive,
+  onInviteGuest,
   onEndGuestLive,
   onRespondJoinRequest,
   onShowToast,
 }) => {
-  if (!open || !isHostOwner) return null;
+  if (!open) return null;
+
   const candidateViewers = allViewers.filter(
     (v) => !v.blocked && v.uid !== hostUid && v.uid !== activeGuest?.uid
   );
@@ -1806,171 +1063,144 @@ export const StudioRequestsDrawer: React.FC<RequestsDrawerProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-black/50 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl max-h-[78%] flex flex-col"
+        className="cs-sheet-enter w-full h-[54%] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto shrink-0" />
-        <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center justify-between pb-2.5 border-b border-[#574170]/15 shrink-0">
           <div>
-            <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-extrabold text-[#9A7214] uppercase">
-              GUEST LIVE &amp; JOIN REQUESTS
-            </span>
-            <h3 className="text-sm font-extrabold text-[#060606] display-tight mt-0.5 font-mono-tabular">
-              Guest Live · Requests ({pendingJoinRequests.length})
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Guest Live
             </h3>
+            <p className="text-[10px] font-bold text-[#574170]">
+              Invite guests onto live screen · {pendingJoinRequests.length} pending
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close Guest Live"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
+            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="overflow-y-auto no-scrollbar space-y-2.5 flex-1">
-          {!isSeatMode && activeGuest && (
-            <div className="rounded-2xl bg-[#060606] border border-[#D4AF37] px-3 py-2.5 flex items-center justify-between gap-2 text-white">
+        <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-2.5">
+          {activeGuest && (
+            <div className="p-2.5 rounded-2xl option-card-active flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-9 h-9 rounded-full avatar-gold-ring shrink-0">
-                  <StudioAvatar
-                    src={activeGuest.avatar}
-                    alt={activeGuest.name}
-                    fallbackLabel={activeGuest.name}
-                    className="w-full h-full rounded-full object-cover"
-                  />
-                </div>
+                <StudioAvatar
+                  src={activeGuest.avatar}
+                  alt={activeGuest.name}
+                  fallbackLabel={activeGuest.name}
+                  className="w-9 h-9 rounded-full object-cover ring-2 ring-white shrink-0"
+                />
                 <div className="min-w-0">
-                  <p className="text-[9px] font-extrabold uppercase text-[#F6E27A]">
-                    ACTIVE GUEST LIVE
-                  </p>
-                  <p className="text-xs font-extrabold truncate">{activeGuest.name}</p>
+                  <p className="text-[11px] font-extrabold truncate">{activeGuest.name}</p>
+                  <p className="text-[9.5px] font-bold opacity-85">Active Guest Live</p>
                 </div>
               </div>
-              {onEndGuestLive && (
+              <button
+                type="button"
+                onClick={() => {
+                  onEndGuestLive();
+                  onClose();
+                }}
+                className="px-3.5 py-1.5 rounded-full bg-[#F7F3FC] text-[#574170] text-[10px] font-extrabold shrink-0 cursor-pointer"
+              >
+                Leave
+              </button>
+            </div>
+          )}
+
+          {pendingJoinRequests.map((req) => (
+            <div
+              key={req.id}
+              className="p-2.5 rounded-2xl option-card flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">
+                  {req.requesterName}
+                </p>
+                <p className="text-[9.5px] font-mono-tabular font-bold text-[#574170]">
+                  {req.requestKind.replace('_', ' ')} · ID: {req.requesterPublicId}
+                </p>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => onRespondJoinRequest(req, 'rejected')}
+                  className="px-2.5 py-1 rounded-full option-card text-[9.5px] font-extrabold text-rose-700 cursor-pointer"
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onRespondJoinRequest(req, 'approved')}
+                  className="px-3 py-1 rounded-full pill-gradient-active text-[9.5px] font-extrabold cursor-pointer"
+                >
+                  Approve
+                </button>
+              </div>
+            </div>
+          ))}
+
+          {candidateViewers.length === 0 && !activeGuest && pendingJoinRequests.length === 0 ? (
+            <div className="rounded-2xl option-card p-5 text-center space-y-1">
+              <UserPlus className="w-5 h-5 text-[#574170] mx-auto" />
+              <p className="text-xs font-extrabold text-[#1B0F29]">No Active Viewers Yet</p>
+              <p className="text-[10.5px] font-bold text-[#574170]">
+                Viewers who join or tap Guest Live appear here automatically.
+              </p>
+            </div>
+          ) : (
+            candidateViewers.map((v) => (
+              <div
+                key={v.uid}
+                className="p-2.5 rounded-2xl option-card flex items-center justify-between gap-2.5"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <StudioAvatar
+                    src={v.avatar}
+                    alt={v.name}
+                    fallbackLabel={v.name}
+                    className="w-9 h-9 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">{v.name}</p>
+                    <p className="text-[9.5px] font-bold text-[#574170]">
+                      Guest Seat · ID: {v.userId}
+                    </p>
+                  </div>
+                </div>
                 <button
                   type="button"
                   onClick={() => {
-                    onEndGuestLive();
+                    onInviteGuest(v);
                     onClose();
                   }}
-                  className="px-3 py-1.5 rounded-xl bg-rose-600 text-white text-[10px] font-extrabold shrink-0 cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full pill-gradient-active text-[10px] font-extrabold shrink-0 cursor-pointer"
                 >
-                  End Guest
+                  Invite
                 </button>
-              )}
-            </div>
-          )}
-
-          {pendingJoinRequests.length > 0 && (
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214]">
-                Pending Requests ({pendingJoinRequests.length})
-              </p>
-              {pendingJoinRequests.map((req) => (
-                <div
-                  key={req.id}
-                  className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 py-2.5 flex items-center justify-between gap-2"
-                >
-                  <div className="min-w-0">
-                    <p className="text-xs font-extrabold text-[#060606] truncate">
-                      {req.requesterName}
-                    </p>
-                    <p className="text-[10px] font-mono-tabular text-[#5A5852]">
-                      {req.requestKind.replace('_', ' ')} · ID: {req.requesterPublicId}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => onRespondJoinRequest(req, 'rejected')}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-[10px] font-extrabold cursor-pointer"
-                    >
-                      Reject
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onRespondJoinRequest(req, 'approved')}
-                      className="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold cursor-pointer"
-                    >
-                      Approve
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-
-          {!isSeatMode && onInviteGuestLive && (
-            <div className="space-y-1.5">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#5A5852]">
-                Invite Active Viewers to Guest Live ({candidateViewers.length})
-              </p>
-              {candidateViewers.length === 0 ? (
-                <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-4 text-center text-xs font-medium text-[#5A5852]">
-                  {pendingJoinRequests.length === 0
-                    ? 'No active viewers or pending guest requests yet.'
-                    : 'No other viewers available to invite.'}
-                </div>
-              ) : (
-                candidateViewers.map((v) => (
-                  <div
-                    key={v.id}
-                    className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3 py-2 flex items-center justify-between gap-2"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <div className="w-8 h-8 rounded-full avatar-gold-ring shrink-0">
-                        <StudioAvatar
-                          src={v.avatar}
-                          alt={v.name}
-                          fallbackLabel={v.name}
-                          className="w-full h-full rounded-full object-cover"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold text-[#060606] truncate">{v.name}</p>
-                        <p className="text-[10px] font-mono-tabular text-[#5A5852]">
-                          ID: {v.userId}
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onInviteGuestLive(v);
-                        onClose();
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[10px] font-extrabold shrink-0 cursor-pointer"
-                    >
-                      Invite Guest
-                    </button>
-                  </div>
-                ))
-              )}
-            </div>
-          )}
-
-          {isSeatMode && pendingJoinRequests.length === 0 && (
-            <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-6 text-center text-xs font-medium text-[#5A5852]">
-              No pending seat or private-room requests.
-            </div>
+              </div>
+            ))
           )}
 
           {accessGrants.length > 0 && (
-            <div className="pt-2 space-y-2 border-t border-[#ECEAE4]">
-              <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#9A7214]">
+            <div className="pt-2 space-y-1.5 border-t border-[#574170]/15">
+              <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
                 Approved Private Room Guests
               </p>
               {accessGrants.map((g) => (
                 <div
                   key={g.grantUid}
-                  className="rounded-2xl bg-[#F8F7F4] border border-[#D4AF37]/60 px-3 py-2 flex items-center justify-between gap-2"
+                  className="p-2 rounded-xl option-card flex items-center justify-between gap-2"
                 >
-                  <span className="text-xs font-extrabold text-[#060606] truncate">
+                  <span className="text-[11px] font-extrabold truncate">
                     {g.displayName || g.grantUid}
                   </span>
                   <button
@@ -1981,7 +1211,7 @@ export const StudioRequestsDrawer: React.FC<RequestsDrawerProps> = ({
                         .then(() => onShowToast('Private room access revoked'))
                         .catch(() => {});
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#ECEAE4] text-[#B91C1C] text-[10px] font-extrabold cursor-pointer"
+                    className="px-2.5 py-1 rounded-full option-card text-rose-700 text-[9.5px] font-extrabold cursor-pointer"
                   >
                     Revoke
                   </button>
@@ -1996,37 +1226,1189 @@ export const StudioRequestsDrawer: React.FC<RequestsDrawerProps> = ({
 };
 
 /* ============================================================================
-   10. DIAMOND WALLET & STARTER TIER POLICY SHEET
+   6. PK BATTLE SHEET (1V1 PK + OFFICIAL PK WITH DATE, TIME & OPPONENT ID)
    ============================================================================ */
-interface DiamondShopModalProps {
+interface PkBattleSheetProps {
   open: boolean;
   onClose: () => void;
-  effectiveDiamonds: number;
+  pkTab: '1v1' | 'official';
+  onChangeTab: (tab: '1v1' | 'official') => void;
+  pk1v1Mins: PkDurationOption;
+  onChange1v1Mins: (m: PkDurationOption) => void;
+  pkOfficialMins: 15 | 30;
+  onChangeOfficialMins: (m: 15 | 30) => void;
+  pkCandidates: PkCandidateHost[];
+  pkInvites: PkInviteRecord[];
+  userUid?: string;
+  outgoingWaitingPk: OutgoingWaitingPk | null;
+  sendingPkInvite: boolean;
+  currentMode: StudioModeLabel;
+  pkRunning: boolean;
+  leftScore: number;
+  rightScore: number;
+  pkParticipants: PkParticipant[];
+  onSend1v1ByOpponentId: (opponentId: string) => void;
+  onSend1v1ToCandidate: (cand: PkCandidateHost) => void;
+  onSendOfficialPk: (payload: {
+    opponentId: string;
+    pkDate: string;
+    pkTime: string;
+    selectedHostUid: string;
+  }) => void;
+  onAcceptInvite: (inv: PkInviteRecord) => void;
+  onDeclineInvite: (inv: PkInviteRecord) => void;
+  onTogglePkRunning: () => void;
+  onRematchPk: () => void;
+  onEndPkBattle: () => void;
 }
 
-export const StudioDiamondShopModal: React.FC<DiamondShopModalProps> = ({
+export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
   open,
   onClose,
-  effectiveDiamonds,
+  pkTab,
+  onChangeTab,
+  pk1v1Mins,
+  onChange1v1Mins,
+  pkOfficialMins,
+  onChangeOfficialMins,
+  pkCandidates,
+  pkInvites,
+  userUid,
+  outgoingWaitingPk,
+  sendingPkInvite,
+  currentMode,
+  pkRunning,
+  leftScore,
+  rightScore,
+  pkParticipants,
+  onSend1v1ByOpponentId,
+  onSend1v1ToCandidate,
+  onSendOfficialPk,
+  onAcceptInvite,
+  onDeclineInvite,
+  onTogglePkRunning,
+  onRematchPk,
+  onEndPkBattle,
+}) => {
+  const [opponentId1v1, setOpponentId1v1] = useState('');
+  const [officialOpponentId, setOfficialOpponentId] = useState('');
+  const [officialDate, setOfficialDate] = useState(() =>
+    new Date(Date.now() + 86400000).toISOString().split('T')[0]
+  );
+  const [officialTime, setOfficialTime] = useState('20:00');
+  const [selectedOfficialHostUid, setSelectedOfficialHostUid] = useState(
+    () => pkCandidates[0]?.uid || ''
+  );
+
+  if (!open) return null;
+
+  const isPkActive = currentMode === '1V1 PK' || currentMode === 'Multi PK';
+  const pendingInvites = pkInvites.filter((i) => i.status === 'pending');
+
+  return (
+    <div
+      onClick={onClose}
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="cs-sheet-enter w-full h-[64%] min-h-[465px] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
+      >
+        <div className="space-y-2 shrink-0">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded-lg pill-gradient-active text-[10px] font-extrabold">
+                PK
+              </span>
+              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+                PK Battle
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close PK"
+              className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {isPkActive && (
+            <div className="p-2.5 rounded-2xl bg-[#170E1E] text-[#FAF7F2] border border-[#6C9BF2]/60 flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                  ACTIVE {currentMode}
+                </p>
+                <p className="text-xs font-mono-tabular font-extrabold">
+                  Left {leftScore.toLocaleString()} vs Right {rightScore.toLocaleString()}
+                </p>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={onTogglePkRunning}
+                  className="px-2.5 py-1 rounded-full pill-gradient-active text-[9.5px] font-extrabold flex items-center gap-1 cursor-pointer"
+                >
+                  {pkRunning ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3" />}
+                  <span>{pkRunning ? 'Pause' : 'Resume'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onRematchPk();
+                    onClose();
+                  }}
+                  className="px-2.5 py-1 rounded-full btn-crisp-white text-[9.5px] font-extrabold cursor-pointer"
+                >
+                  Rematch
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onEndPkBattle();
+                    onClose();
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-rose-600 text-white text-[9.5px] font-extrabold cursor-pointer"
+                >
+                  End PK
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 1V1 PK vs Official PK Switch */}
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => onChangeTab('1v1')}
+              className={`py-2 px-3 rounded-2xl text-left transition cursor-pointer ${
+                pkTab === '1v1' ? 'option-card-active' : 'option-card'
+              }`}
+            >
+              <span className="text-xs font-extrabold block">1V1 PK</span>
+              <span className="text-[9px] font-extrabold opacity-90">Opponent ID · 3–15 min</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeTab('official')}
+              className={`py-2 px-3 rounded-2xl text-left transition cursor-pointer ${
+                pkTab === 'official' ? 'option-card-active' : 'option-card'
+              }`}
+            >
+              <span className="text-xs font-extrabold block">Official PK</span>
+              <span className="text-[9px] font-extrabold opacity-90">15 · 30 min + Date &amp; Time</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 1V1 PK TAB */}
+        {pkTab === '1v1' ? (
+          <div className="flex-1 flex flex-col justify-between pt-2 min-h-0 space-y-2">
+            <div className="space-y-1 shrink-0">
+              <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                Duration
+              </span>
+              <div className="grid grid-cols-4 gap-1.5">
+                {([3, 5, 10, 15] as PkDurationOption[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => onChange1v1Mins(m)}
+                    className={`py-1.5 rounded-xl font-mono-tabular text-[10px] font-extrabold transition cursor-pointer ${
+                      pk1v1Mins === m ? 'option-card-active' : 'option-card'
+                    }`}
+                  >
+                    {m} min
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSend1v1ByOpponentId(opponentId1v1);
+              }}
+              className="space-y-1 shrink-0"
+            >
+              <label
+                htmlFor="opponentId1v1Input"
+                className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+              >
+                Opponent ID (6 Digits or UID) · 1V1 Request
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  id="opponentId1v1Input"
+                  type="text"
+                  value={opponentId1v1}
+                  onChange={(e) => setOpponentId1v1(e.target.value)}
+                  placeholder="123456"
+                  className="w-[140px] shrink-0 rounded-xl option-card px-2.5 py-2 text-xs font-mono-tabular font-extrabold tracking-wider text-center text-[#1B0F29] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  disabled={sendingPkInvite || Boolean(outgoingWaitingPk)}
+                  className="flex-1 min-w-0 px-5 py-2 rounded-xl pill-gradient-active text-xs font-extrabold uppercase tracking-wider text-center cursor-pointer disabled:opacity-50"
+                >
+                  {sendingPkInvite ? 'Sending...' : 'Send'}
+                </button>
+              </div>
+            </form>
+
+            {pendingInvites.length > 0 && (
+              <div className="space-y-1 shrink-0">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                  Pending PK Requests ({pendingInvites.length})
+                </span>
+                {pendingInvites.slice(0, 2).map((inv) => {
+                  const isIncoming = inv.toUid === userUid;
+                  return (
+                    <div
+                      key={inv.inviteId}
+                      className="p-2 rounded-2xl option-card flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-extrabold truncate">
+                          {isIncoming ? `From ${inv.fromName}` : `To ${inv.toName}`}
+                        </p>
+                        <p className="text-[9px] font-mono-tabular font-bold text-[#574170]">
+                          {inv.pkMode === 'official_1v1' ? 'Official PK' : '1V1 PK'} ·{' '}
+                          {inv.durationMin}m{inv.scheduledLabel ? ` · ${inv.scheduledLabel}` : ''}
+                        </p>
+                      </div>
+                      {isIncoming ? (
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onDeclineInvite(inv)}
+                            className="px-2.5 py-1 rounded-full option-card text-[9.5px] font-extrabold cursor-pointer"
+                          >
+                            Reject
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onAcceptInvite(inv)}
+                            className="px-3 py-1 rounded-full pill-gradient-active text-[9.5px] font-extrabold cursor-pointer"
+                          >
+                            Accept
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-full option-card text-[9px] font-extrabold">
+                          Waiting...
+                        </span>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between shrink-0">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#574170]">
+                Live Hosts ({pkCandidates.length})
+              </span>
+              <span className="text-[9px] font-bold text-[#574170]">Tap Play</span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto no-scrollbar space-y-1.5">
+              {pkCandidates.length === 0 ? (
+                <div className="rounded-2xl option-card p-4 text-center space-y-1">
+                  <Radio className="w-4 h-4 text-[#574170] mx-auto" />
+                  <p className="text-[11px] font-extrabold text-[#1B0F29]">
+                    No Other Live Hosts Right Now
+                  </p>
+                  <p className="text-[10px] font-bold text-[#574170]">
+                    Enter a creator&apos;s 6-digit MEEi ID or UID above to send a PK request.
+                  </p>
+                </div>
+              ) : (
+                pkCandidates.map((cand) => {
+                  const alreadyInPk =
+                    isPkActive && pkParticipants.some((p) => p.uid === cand.uid && p.joined);
+                  return (
+                    <div
+                      key={cand.uid}
+                      className="p-2 rounded-2xl option-card flex items-center justify-between gap-2.5"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <StudioAvatar
+                          src={cand.avatar}
+                          alt={cand.name}
+                          fallbackLabel={cand.name}
+                          className="w-8 h-8 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">
+                            {cand.name}
+                          </p>
+                          <p className="text-[9px] font-mono-tabular font-bold text-[#574170] truncate">
+                            ID: {cand.publicId} · {cand.viewerCount || 1} live
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={sendingPkInvite || alreadyInPk}
+                        onClick={() => onSend1v1ToCandidate(cand)}
+                        className="px-3.5 py-1.5 rounded-full pill-gradient-active text-[10px] font-extrabold shrink-0 cursor-pointer disabled:opacity-50"
+                      >
+                        {alreadyInPk ? 'In PK' : 'Play'}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        ) : (
+          /* OFFICIAL PK TAB (15 / 30 min + Opponent ID + PK Date + PK Time + Send Request) */
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              onSendOfficialPk({
+                opponentId: officialOpponentId,
+                pkDate: officialDate,
+                pkTime: officialTime,
+                selectedHostUid: selectedOfficialHostUid || pkCandidates[0]?.uid || '',
+              });
+            }}
+            className="flex-1 flex flex-col justify-between pt-2 space-y-2.5 overflow-y-auto no-scrollbar"
+          >
+            <div className="space-y-2.5">
+              <div className="space-y-1">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                  Duration (15 or 30 min)
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {([15, 30] as const).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => onChangeOfficialMins(m)}
+                      className={`py-2 rounded-xl font-mono-tabular text-[10.5px] font-extrabold transition cursor-pointer ${
+                        pkOfficialMins === m ? 'option-card-active' : 'option-card'
+                      }`}
+                    >
+                      {m} min
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="officialOpponentIdInput"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                  >
+                    Opponent Creator ID
+                  </label>
+                  <input
+                    id="officialOpponentIdInput"
+                    type="text"
+                    value={officialOpponentId}
+                    onChange={(e) => setOfficialOpponentId(e.target.value)}
+                    placeholder="123456 or UID"
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-xs font-mono-tabular font-extrabold tracking-wider text-[#1B0F29] focus:outline-none"
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <label
+                    htmlFor="officialPkHostSelect"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                  >
+                    Live Host (Opt)
+                  </label>
+                  <select
+                    id="officialPkHostSelect"
+                    value={selectedOfficialHostUid}
+                    onChange={(e) => setSelectedOfficialHostUid(e.target.value)}
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-extrabold text-[#1B0F29] bg-[#EFE8F8] focus:outline-none"
+                  >
+                    <option value="">Use Opponent ID</option>
+                    {pkCandidates.map((h) => (
+                      <option key={h.uid} value={h.uid}>
+                        {h.name} (ID: {h.publicId})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label
+                    htmlFor="officialPkDate"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                  >
+                    PK Date
+                  </label>
+                  <input
+                    id="officialPkDate"
+                    type="date"
+                    value={officialDate}
+                    onChange={(e) => setOfficialDate(e.target.value)}
+                    required
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-mono-tabular font-bold text-[#1B0F29] focus:outline-none"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor="officialPkTime"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                  >
+                    PK Time
+                  </label>
+                  <input
+                    id="officialPkTime"
+                    type="time"
+                    value={officialTime}
+                    onChange={(e) => setOfficialTime(e.target.value)}
+                    required
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-mono-tabular font-bold text-[#1B0F29] focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={sendingPkInvite}
+              className="w-full py-2.5 rounded-2xl pill-gradient-active text-xs font-extrabold uppercase tracking-wider cursor-pointer disabled:opacity-50"
+            >
+              {sendingPkInvite ? 'Sending Request...' : 'Send Request'}
+            </button>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   7. VIEWER SHEETS (Menu 8-Action, Quality, Games, Report, Block)
+   ============================================================================ */
+export type ViewerSheetKind =
+  | null
+  | 'menu'
+  | 'quality'
+  | 'games'
+  | 'report'
+  | 'share'
+  | 'block'
+  | 'gift';
+
+interface ViewerMenuSheetProps {
+  open: boolean;
+  onClose: () => void;
+  onOpenSubSheet: (kind: ViewerSheetKind) => void;
+  onOpenEmojis: () => void;
+  onNotInterested: () => void;
+  onMinimize: () => void;
+}
+
+export const StudioViewerMenuSheet: React.FC<ViewerMenuSheetProps> = ({
+  open,
+  onClose,
+  onOpenSubSheet,
+  onOpenEmojis,
+  onNotInterested,
+  onMinimize,
+}) => {
+  if (!open) return null;
+
+  const actions = [
+    { id: 'games', label: 'Games', icon: Gamepad2, onClick: () => onOpenSubSheet('games') },
+    { id: 'report', label: 'Report', icon: Flag, onClick: () => onOpenSubSheet('report') },
+    { id: 'emojis', label: 'Emojis', icon: Smile, onClick: onOpenEmojis },
+    { id: 'share', label: 'Share', icon: Share2, onClick: () => onOpenSubSheet('share') },
+    {
+      id: 'quality',
+      label: 'Live Quality',
+      icon: SlidersHorizontal,
+      onClick: () => onOpenSubSheet('quality'),
+    },
+    { id: 'notint', label: 'Not Interested', icon: Ban, onClick: onNotInterested },
+    { id: 'block', label: 'Block', icon: UserX, onClick: () => onOpenSubSheet('block') },
+    { id: 'min', label: 'Minimize', icon: Minimize2, onClick: onMinimize },
+  ];
+
+  return (
+    <div
+      onClick={onClose}
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
+      >
+        <div className="w-10 h-1 rounded-full bg-[#574170]/25 mx-auto -mt-1" />
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Viewer Menu
+            </h3>
+            <p className="text-[10px] font-bold text-[#574170]">
+              Games, quality, minimize, reactions &amp; actions
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Viewer Menu"
+            className="w-8 h-8 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="grid grid-cols-4 gap-2 pt-1">
+          {actions.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={item.onClick}
+                className="option-card py-2.5 px-1.5 rounded-2xl flex flex-col items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <span className="w-9 h-9 rounded-xl pill-gradient-active flex items-center justify-center">
+                  <Icon className="w-3.5 h-3.5" />
+                </span>
+                <span className="text-[9.5px] font-extrabold text-[#1B0F29] leading-tight text-center">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const StudioViewerQualitySheet: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  selectedQualityId: string;
+  onSelectQuality: (id: string, label: string) => void;
+}> = ({ open, onClose, selectedQualityId, onSelectQuality }) => {
+  if (!open) return null;
+  return (
+    <div
+      onClick={onClose}
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Live Quality
+            </h3>
+            <p className="text-[10px] font-bold text-[#574170]">
+              Choose stream resolution &amp; clarity
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {VIEWER_QUALITY_PRESETS.map((q) => {
+            const active = q.id === selectedQualityId;
+            return (
+              <button
+                key={q.id}
+                type="button"
+                onClick={() => onSelectQuality(q.id, q.label)}
+                className={`p-3 rounded-2xl text-left transition cursor-pointer ${
+                  active ? 'option-card-active' : 'option-card'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-extrabold">{q.label}</span>
+                  {active && <Check className="w-3 h-3" />}
+                </div>
+                <p className="text-[9.5px] font-bold opacity-85 mt-0.5">{q.desc}</p>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const StudioViewerGamesSheet: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  onLaunchGame: (game: 'ludo' | 'chess') => void;
+}> = ({ open, onClose, onLaunchGame }) => {
+  if (!open) return null;
+  return (
+    <div
+      onClick={onClose}
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-2.5 max-h-[68%] overflow-y-auto no-scrollbar"
+      >
+        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Live Games
+            </h3>
+            <p className="text-[10px] font-bold text-[#574170]">
+              Launch LUDO or CHESS during the live stream
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="p-3 rounded-2xl option-card flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl pill-gradient-active flex items-center justify-center shrink-0">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="9" height="9" rx="2" fill="#FAF7F2" />
+                <rect x="13" y="2" width="9" height="9" rx="2" fill="#E6D37E" />
+                <rect x="2" y="13" width="9" height="9" rx="2" fill="#E6D37E" />
+                <rect x="13" y="13" width="9" height="9" rx="2" fill="#FAF7F2" />
+                <circle cx="12" cy="12" r="2.6" fill="#1B0F29" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold tracking-wide text-[#1B0F29] uppercase truncate">
+                LUDO
+              </p>
+              <p className="text-[10px] font-bold text-[#574170] truncate">
+                Roll dice, race tokens &amp; win rewards
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onLaunchGame('ludo')}
+            className="px-4 py-2 rounded-2xl pill-gradient-active text-xs font-extrabold shrink-0 cursor-pointer"
+          >
+            Play
+          </button>
+        </div>
+
+        <div className="p-3 rounded-2xl option-card flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="w-10 h-10 rounded-xl pill-gradient-active flex items-center justify-center shrink-0">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path
+                  d="M8 20H16M10 20L11 14L8.5 11.5C7.5 10.5 8 8.5 9.5 8L10.5 5L13 6.5L15 5L15.5 8.5C17 9.5 16.5 12 15 13L14.5 14L15.5 20"
+                  stroke="#FAF7F2"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <circle cx="11.2" cy="9.2" r="1" fill="#E6D37E" />
+              </svg>
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold tracking-wide text-[#1B0F29] uppercase truncate">
+                CHESS
+              </p>
+              <p className="text-[10px] font-bold text-[#574170] truncate">
+                Tactical board challenge during live
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onLaunchGame('chess')}
+            className="px-4 py-2 rounded-2xl pill-gradient-active text-xs font-extrabold shrink-0 cursor-pointer"
+          >
+            Play
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export const StudioViewerReportSheet: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  hostName: string;
+  onSubmitReport: (reason: string) => void;
+}> = ({ open, onClose, hostName, onSubmitReport }) => {
+  const [selected, setSelected] = useState<string>(STREAM_REPORT_REASONS[0]);
+  if (!open) return null;
+  return (
+    <div
+      onClick={onClose}
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Report Live Stream
+            </h3>
+            <p className="text-[10px] font-bold text-[#574170]">
+              Select a reason to report {hostName}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          {STREAM_REPORT_REASONS.map((reason) => (
+            <button
+              key={reason}
+              type="button"
+              onClick={() => setSelected(reason)}
+              className={`p-2.5 rounded-2xl text-left text-[11px] font-extrabold transition cursor-pointer ${
+                selected === reason ? 'option-card-active' : 'option-card'
+              }`}
+            >
+              {reason}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => onSubmitReport(selected)}
+          className="w-full py-2.5 rounded-2xl pill-gradient-active text-xs font-extrabold uppercase tracking-wider cursor-pointer"
+        >
+          Submit Report
+        </button>
+      </div>
+    </div>
+  );
+};
+
+export const StudioViewerBlockSheet: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  hostName: string;
+  onConfirmBlock: () => void;
+}> = ({ open, onClose, hostName, onConfirmBlock }) => {
+  if (!open) return null;
+  return (
+    <div
+      onClick={onClose}
+      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
+      >
+        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              Block Creator
+            </h3>
+            <p className="text-[10px] font-bold text-[#574170]">
+              {hostName} will no longer appear in your live feed
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <button
+            type="button"
+            onClick={onClose}
+            className="py-2.5 rounded-2xl option-card text-xs font-extrabold cursor-pointer"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={onConfirmBlock}
+            className="py-2.5 rounded-2xl pill-gradient-active text-xs font-extrabold cursor-pointer"
+          >
+            Block User
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   8. ALL VIEWERS MODAL
+   ============================================================================ */
+interface ViewersModalProps {
+  open: boolean;
+  onClose: () => void;
+  viewersTotal: number;
+  allViewers: StudioPersonProfile[];
+  followedUids: string[];
+  onToggleFollowViewer: (v: StudioPersonProfile) => void;
+}
+
+export const StudioViewersModal: React.FC<ViewersModalProps> = ({
+  open,
+  onClose,
+  viewersTotal,
+  allViewers,
+  followedUids,
+  onToggleFollowViewer,
+}) => {
+  if (!open) return null;
+  const visible = allViewers.filter((v) => !v.blocked);
+
+  return (
+    <div
+      onClick={onClose}
+      className="absolute inset-0 z-50 bg-[#12081F]/50 backdrop-blur-sm flex items-end"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="cs-sheet-enter w-full h-[62%] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
+      >
+        <div className="flex items-center justify-between pb-2.5 border-b border-[#574170]/15 shrink-0">
+          <div>
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              All Viewers
+            </h3>
+            <p className="text-[10px] font-mono-tabular font-bold text-[#574170]">
+              {viewersTotal.toLocaleString()} watching
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close Viewers"
+            className="w-8 h-8 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-[#574170]/10 py-1">
+          {visible.length === 0 ? (
+            <div className="rounded-2xl option-card p-5 mt-3 text-center space-y-1">
+              <Users className="w-5 h-5 text-[#574170] mx-auto" />
+              <p className="text-xs font-extrabold text-[#1B0F29]">Waiting for Viewers</p>
+              <p className="text-[10.5px] font-bold text-[#574170]">
+                Share your live link so viewers can join your live stream.
+              </p>
+            </div>
+          ) : (
+            visible.map((v) => {
+              const isFollowed = followedUids.includes(v.uid);
+              return (
+                <div key={v.id} className="py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <StudioAvatar
+                      src={v.avatar}
+                      alt={v.name}
+                      fallbackLabel={v.name}
+                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <span className="text-xs font-extrabold text-[#1B0F29] truncate block">
+                        {v.name}
+                      </span>
+                      <span className="text-[9.5px] font-mono-tabular font-bold text-[#574170]">
+                        ID: {v.userId} · {v.idLevel}
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onToggleFollowViewer(v)}
+                    className={`px-3.5 py-1.5 rounded-full text-[10px] font-extrabold shrink-0 cursor-pointer ${
+                      isFollowed
+                        ? 'option-card border-[#6C9BF2] text-[#574170]'
+                        : 'pill-gradient-active'
+                    }`}
+                  >
+                    {isFollowed ? 'Following' : 'Follow'}
+                  </button>
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   9. OFFICIAL PK & 1V1 PK REQUEST POP-UP WINDOW
+      Displays: "Official PK Request" (or "1V1 PK Request"), Date/Time,
+      Accept | Reject | Send Message
+   ============================================================================ */
+export interface PkPopupData {
+  inviteId?: string | null;
+  type: '1v1' | 'official';
+  badgeLabel: string;
+  challengerName: string;
+  challengerAvatar: string;
+  challengerUid: string;
+  challengerPublicId: string;
+  opponentName: string;
+  opponentUid: string;
+  opponentPublicId: string;
+  opponentAvatar: string;
+  opponentPhoto: string;
+  durationMin: number;
+  scheduledLabel?: string;
+}
+
+interface PkRequestPopupModalProps {
+  popup: PkPopupData | null;
+  onAccept: (popup: PkPopupData) => void;
+  onReject: (popup: PkPopupData) => void;
+  onSendMessage: (popup: PkPopupData, text: string) => void;
+}
+
+export const StudioPkRequestPopupModal: React.FC<PkRequestPopupModalProps> = ({
+  popup,
+  onAccept,
+  onReject,
+  onSendMessage,
+}) => {
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [replyText, setReplyText] = useState('');
+
+  if (!popup) return null;
+
+  const isOfficial = popup.type === 'official';
+
+  return (
+    <div className="absolute inset-0 z-50 bg-[#12081F]/65 backdrop-blur-md flex items-center justify-center p-5">
+      <div className="cs-sheet-enter w-full max-w-xs rounded-[28px] sheet-surface border-2 border-[#D2C1EA] p-5 space-y-3.5 text-center shadow-2xl">
+        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full option-card text-[9.5px] font-mono-tabular font-extrabold text-[#574170]">
+          <Swords className="w-3 h-3 text-[#6C9BF2]" />
+          <span>{popup.badgeLabel}</span>
+        </span>
+
+        <div className="w-16 h-16 mx-auto rounded-full avatar-gold-ring overflow-hidden bg-[#F7F3FC]">
+          <StudioAvatar
+            src={popup.challengerAvatar}
+            alt={popup.challengerName}
+            fallbackLabel={popup.challengerName}
+            className="w-full h-full rounded-full object-cover"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <h3 className="text-base font-extrabold text-[#1B0F29]">
+            {isOfficial ? 'Official PK Request' : '1V1 PK Request'}
+          </h3>
+          <p className="text-[11.5px] font-bold text-[#574170]">
+            {popup.challengerName} → {popup.opponentName} · {popup.durationMin} min
+          </p>
+          {popup.scheduledLabel && (
+            <p className="inline-block px-2.5 py-1 rounded-full bg-[#EFE8F8] border border-[#6C9BF2]/55 text-[10px] font-mono-tabular font-extrabold text-[#1B0F29]">
+              📅 {popup.scheduledLabel}
+            </p>
+          )}
+        </div>
+
+        {replyOpen && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!replyText.trim()) return;
+              onSendMessage(popup, replyText.trim());
+              setReplyText('');
+              setReplyOpen(false);
+            }}
+            className="flex items-center gap-1.5 pt-1"
+          >
+            <input
+              type="text"
+              value={replyText}
+              onChange={(e) => setReplyText(e.target.value)}
+              placeholder={`Message ${popup.challengerName}...`}
+              autoFocus
+              className="flex-1 min-w-0 rounded-xl option-card px-2.5 py-2 text-xs font-bold text-[#1B0F29] placeholder-[#574170]/70 focus:outline-none text-left"
+            />
+            <button
+              type="submit"
+              className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+              aria-label="Send Quick Reply"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </form>
+        )}
+
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              setReplyOpen(false);
+              onReject(popup);
+            }}
+            className="py-2.5 rounded-2xl option-card text-xs font-extrabold text-[#1B0F29] cursor-pointer"
+          >
+            Reject
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setReplyOpen(false);
+              onAccept(popup);
+            }}
+            className="py-2.5 rounded-2xl pill-gradient-active text-xs font-extrabold cursor-pointer"
+          >
+            Accept
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setReplyOpen((v) => !v)}
+          className="w-full py-2.5 rounded-2xl option-card text-xs font-extrabold text-[#574170] flex items-center justify-center gap-1.5 cursor-pointer"
+        >
+          <MessageCircle className="w-3.5 h-3.5" />
+          <span>{replyOpen ? 'Hide Message Box' : 'Send Message'}</span>
+        </button>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   10. END LIVE STREAM CONFIRMATION & SUMMARY MODAL
+   ============================================================================ */
+interface EndLiveModalProps {
+  open: boolean;
+  ended: boolean;
+  viewersTotal: number;
+  beansTotal: number;
+  onCancel: () => void;
+  onConfirmEnd: () => void;
+  onBackToPreLive: () => void;
+  onExitStudio: () => void;
+}
+
+export const StudioEndLiveModal: React.FC<EndLiveModalProps> = ({
+  open,
+  ended,
+  viewersTotal,
+  beansTotal,
+  onCancel,
+  onConfirmEnd,
+  onBackToPreLive,
+  onExitStudio,
 }) => {
   if (!open) return null;
 
   return (
+    <div className="absolute inset-0 z-50 bg-[#12081F]/65 backdrop-blur-md flex items-center justify-center p-5">
+      <div className="cs-sheet-enter w-full max-w-xs rounded-[28px] sheet-surface border-2 border-[#D2C1EA] p-5 space-y-4 text-center shadow-2xl">
+        <div className="w-12 h-12 mx-auto rounded-2xl pill-gradient-active flex items-center justify-center">
+          <Power className="w-5 h-5" />
+        </div>
+        <div className="space-y-1">
+          <h3 className="text-sm font-extrabold text-[#1B0F29]">
+            {ended ? 'Live Ended' : 'End Live Stream?'}
+          </h3>
+          <p className="text-[11px] font-mono-tabular font-bold text-[#574170]">
+            Viewers: {viewersTotal.toLocaleString()} · Beans: {beansTotal.toLocaleString()}
+          </p>
+        </div>
+
+        {!ended ? (
+          <div className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="py-2.5 rounded-2xl option-card text-xs font-extrabold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              onClick={onConfirmEnd}
+              className="py-2.5 rounded-2xl pill-gradient-active text-xs font-extrabold cursor-pointer"
+            >
+              End Live
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={onBackToPreLive}
+              className="w-full py-2.5 rounded-2xl pill-gradient-active text-xs font-extrabold cursor-pointer"
+            >
+              Back to Pre-Live
+            </button>
+            <button
+              type="button"
+              onClick={onExitStudio}
+              className="w-full py-2 rounded-2xl option-card text-xs font-extrabold cursor-pointer"
+            >
+              Close Studio
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   11. DIAMOND WALLET & STARTER TIER POLICY SHEET
+   ============================================================================ */
+export const StudioDiamondShopModal: React.FC<{
+  open: boolean;
+  onClose: () => void;
+  effectiveDiamonds: number;
+}> = ({ open, onClose, effectiveDiamonds }) => {
+  if (!open) return null;
+
+  return (
     <div
-      className="absolute inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex items-end justify-center"
+      className="absolute inset-0 z-50 bg-[#12081F]/55 backdrop-blur-sm flex items-end justify-center"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full rounded-t-3xl bg-[#FFFFFF] text-[#060606] border-t border-[#D4AF37] p-4 space-y-3 shadow-2xl"
+        className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3 shadow-2xl"
       >
-        <div className="w-10 h-1 rounded-full bg-[#ECEAE4] mx-auto" />
+        <div className="w-10 h-1 rounded-full bg-[#574170]/25 mx-auto" />
         <div className="flex items-center justify-between">
           <div>
-            <span className="px-2 py-0.5 rounded-full bg-[#F8F7F4] border border-[#D4AF37]/75 text-[9px] font-extrabold text-[#9A7214] uppercase">
+            <span className="px-2 py-0.5 rounded-full option-card text-[9px] font-extrabold text-[#574170] uppercase">
               MEEi WALLET · +18% GST
             </span>
-            <h4 className="text-sm font-extrabold text-[#060606] display-tight mt-0.5">
+            <h4 className="text-sm font-extrabold text-[#1B0F29] mt-0.5">
               Balance &amp; Verified Packages
             </h4>
           </div>
@@ -2034,43 +2416,43 @@ export const StudioDiamondShopModal: React.FC<DiamondShopModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close Wallet"
-            className="w-8 h-8 rounded-full bg-[#F8F7F4] text-[#060606] flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
 
-        <div className="rounded-2xl bg-[#060606] border border-[#D4AF37] px-3.5 py-2.5 flex items-center justify-between text-[#FFFDF7]">
-          <span className="text-xs font-bold">Verified Diamond Balance</span>
-          <span className="font-mono-tabular text-sm font-extrabold text-[#F6E27A] flex items-center gap-1.5">
+        <div className="rounded-2xl pill-gradient-active px-3.5 py-2.5 flex items-center justify-between">
+          <span className="text-xs font-extrabold">Verified Diamond Balance</span>
+          <span className="font-mono-tabular text-sm font-extrabold flex items-center gap-1.5">
             <Gem className="w-4 h-4" />
             <span>{effectiveDiamonds.toLocaleString()}</span>
           </span>
         </div>
 
-        <div className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] px-3.5 py-2.5 text-[11px] leading-relaxed">
-          <p className="font-extrabold text-[#060606]">Starter Tier Security Policy</p>
-          <p className="text-[#5A5852] mt-0.5">
-            Unverified top-ups are disabled inside Creator Studio until server-verified Razorpay/IAP
+        <div className="rounded-2xl option-card px-3.5 py-2.5 text-[11px] leading-relaxed">
+          <p className="font-extrabold text-[#1B0F29]">Starter Tier Security Policy</p>
+          <p className="text-[#574170] mt-0.5">
+            Unverified top-ups are disabled inside Creator Studio until server-verified billing
             webhooks are connected. Existing balances and the one-time 2,500 Starter Diamonds remain
             preserved.
           </p>
         </div>
 
-        <div className="space-y-2 max-h-[38vh] overflow-y-auto no-scrollbar">
+        <div className="space-y-2 max-h-[34vh] overflow-y-auto no-scrollbar">
           {DIAMOND_PACKS.map((pack) => {
             const gst = calculateWithGst(pack.baseInr);
             const coins = pack.diamonds + pack.bonusDiamonds;
             return (
               <div
                 key={pack.id}
-                className="rounded-2xl bg-[#F8F7F4] border border-[#ECEAE4] p-2.5 flex items-center justify-between gap-2"
+                className="rounded-2xl option-card p-2.5 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-[#060606] font-mono-tabular">
+                  <div className="text-xs font-extrabold text-[#1B0F29] font-mono-tabular">
                     💎 {coins.toLocaleString()} · {pack.label}
                   </div>
-                  <p className="text-[10px] text-[#5A5852] font-mono-tabular mt-0.5">
+                  <p className="text-[10px] text-[#574170] font-mono-tabular mt-0.5">
                     Service ₹{gst.baseAmount.toLocaleString('en-IN')} + 18% GST ₹
                     {gst.gstAmount.toLocaleString('en-IN')} (Total ₹
                     {gst.totalAmount.toLocaleString('en-IN')})
@@ -2080,7 +2462,7 @@ export const StudioDiamondShopModal: React.FC<DiamondShopModalProps> = ({
                   type="button"
                   disabled
                   title="Server billing webhook required"
-                  className="px-2.5 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#ECEAE4] text-[#5A5852] text-[10px] font-bold shrink-0 cursor-not-allowed"
+                  className="px-2.5 py-1.5 rounded-xl bg-[#F7F3FC] border border-[#D8C9EE] text-[#574170] text-[10px] font-bold shrink-0 cursor-not-allowed"
                 >
                   Billing Req
                 </button>

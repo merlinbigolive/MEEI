@@ -11,8 +11,8 @@ interface CreatorStudioGiftOverlayProps {
 }
 
 /**
- * White & Gold Editorial Big-Screen virtual gift playback overlay for Creator Studio.
- * Plays Admin-configured Lottie JSON, MP4, WebP, or crisp PNG/WebP thumbnails sequentially.
+ * Unified Cyan-Violet & Plum Studio Big-Screen virtual gift playback overlay.
+ * Plays Admin-configured Lottie JSON, MP4, WebP, or crisp gift cards sequentially.
  */
 export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> = ({
   events,
@@ -138,18 +138,18 @@ export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> =
 
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#060606]/45 backdrop-blur-[2px] ${className}`}
+      className={`pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#12081F]/40 backdrop-blur-[2px] ${className}`}
       aria-live="polite"
     >
       {/* Top Celebration Banner */}
-      <div className="absolute top-12 inset-x-4 flex justify-center z-20">
-        <div className="cs-gift-overlay-pop px-4 py-2 rounded-full bg-[#FFFFFF] border border-[#D4AF37] shadow-[0_12px_32px_rgba(6,6,6,0.28)] flex items-center gap-2 max-w-[92%]">
-          <span className="w-6 h-6 rounded-full bg-[#060606] text-[#F6E27A] flex items-center justify-center shrink-0">
+      <div className="absolute top-14 inset-x-4 flex justify-center z-20">
+        <div className="cs-gift-overlay-pop px-4 py-2 rounded-full sheet-surface border-2 border-[#6C9BF2] shadow-2xl flex items-center gap-2 max-w-[92%]">
+          <span className="w-6 h-6 rounded-full pill-gradient-active flex items-center justify-center shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
           </span>
-          <span className="text-xs font-extrabold text-[#060606] truncate">
+          <span className="text-xs font-extrabold text-[#1B0F29] truncate">
             {activeItem.senderName} sent{' '}
-            <span className="text-[#9A7214]">
+            <span className="text-[#574170]">
               {activeItem.giftName} ×{activeItem.qty}
             </span>{' '}
             → {activeItem.hostName}
@@ -171,7 +171,7 @@ export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> =
             muted
             playsInline
             loop
-            className="w-full h-full max-w-[390px] max-h-[620px] object-contain drop-shadow-[0_18px_36px_rgba(212,175,55,0.28)]"
+            className="w-full h-full max-w-[390px] max-h-[620px] object-contain drop-shadow-[0_18px_36px_rgba(42,200,230,0.3)]"
           />
         )}
 
@@ -179,30 +179,32 @@ export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> =
           <img
             src={activeItem.animationUrl}
             alt={activeItem.giftName}
-            className="w-full h-full max-w-[380px] max-h-[540px] object-contain cs-gift-overlay-pop drop-shadow-[0_18px_36px_rgba(212,175,55,0.28)]"
+            className="w-full h-full max-w-[380px] max-h-[540px] object-contain cs-gift-overlay-pop drop-shadow-[0_18px_36px_rgba(148,114,232,0.3)]"
           />
         )}
 
         {(!hasAnimUrl || activeItem.animationType === 'none') && activeItem.thumbnailUrl && (
-          <div className="flex flex-col items-center gap-3 cs-gift-overlay-pop">
-            <div className="p-4 rounded-3xl bg-[#FFFFFF]/95 border border-[#D4AF37] shadow-[0_18px_40px_rgba(6,6,6,0.3)]">
-              <img
-                src={activeItem.thumbnailUrl}
-                alt={activeItem.giftName}
-                className="w-40 h-40 object-contain rounded-2xl"
-              />
-            </div>
+          <div className="flex flex-col items-center gap-2 gift-float-pop px-6 py-4 rounded-3xl sheet-surface border-2 border-[#6C9BF2]">
+            <img
+              src={activeItem.thumbnailUrl}
+              alt={activeItem.giftName}
+              className="w-36 h-36 object-contain rounded-2xl"
+            />
+            <span className="text-xs font-extrabold text-[#1B0F29]">{activeItem.giftName}</span>
+            <span className="text-[10px] font-mono-tabular font-extrabold text-[#574170]">
+              💎 {activeItem.diamondsSpent.toLocaleString()}
+            </span>
           </div>
         )}
       </div>
 
       {/* Bottom Reward Chip */}
-      <div className="absolute bottom-14 inset-x-4 flex justify-center z-20">
-        <div className="font-mono-tabular px-4 py-1.5 rounded-full bg-[#060606] border border-[#D4AF37] text-[#F6E27A] text-xs font-extrabold shadow-xl flex items-center gap-1.5">
+      <div className="absolute bottom-20 inset-x-4 flex justify-center z-20">
+        <div className="font-mono-tabular px-4 py-1.5 rounded-full pill-gradient-active text-xs font-extrabold shadow-xl flex items-center gap-1.5">
           <Gem className="w-3.5 h-3.5" />
           <span>{activeItem.diamondsSpent.toLocaleString()}</span>
-          <span className="text-white/35">·</span>
-          <span className="text-white">+{activeItem.beansEarned.toLocaleString()} Beans</span>
+          <span className="opacity-65">·</span>
+          <span>+{activeItem.beansEarned.toLocaleString()} Beans</span>
         </div>
       </div>
     </div>

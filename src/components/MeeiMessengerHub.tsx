@@ -142,6 +142,8 @@ interface MeeiMessengerHubProps {
   onConsumedDirectCreatorTrigger?: () => void;
   initialBoxTab?: ImBoxTab | null;
   onConsumedBoxTab?: () => void;
+  initialPeerChat?: { uid: string; displayName: string; photoURL?: string } | null;
+  onConsumedInitialPeerChat?: () => void;
   followedUids?: string[];
   onToggleFollow?: (targetUid: string, nextFollow: boolean) => void;
   systemNotifications?: SystemNotificationRecord[];
@@ -272,6 +274,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   onConsumedDirectCreatorTrigger,
   initialBoxTab = null,
   onConsumedBoxTab,
+  initialPeerChat = null,
+  onConsumedInitialPeerChat,
   followedUids = [],
   onToggleFollow,
   systemNotifications = [],
@@ -1221,6 +1225,25 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       onShowToast('Unable to open chat right now');
     }
   };
+
+  useEffect(() => {
+    if (!initialPeerChat || !initialPeerChat.uid) return;
+    if (user && !initialPeerChat.uid.startsWith('cand_') && !initialPeerChat.uid.startsWith('pk_')) {
+      void openRealPeerChat({
+        peerUid: initialPeerChat.uid,
+        fullName: initialPeerChat.displayName,
+        shortName: initialPeerChat.displayName.split(' ')[0] || initialPeerChat.displayName,
+        avatar: initialPeerChat.photoURL || getFallbackAvatar(initialPeerChat.displayName),
+        online: true,
+        lastTime: 'Live',
+      });
+    } else {
+      setActiveBoxTab('inbox');
+      setScreen('home');
+    }
+    onConsumedInitialPeerChat?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialPeerChat, user?.uid]);
 
   const openShowcaseChat = (contact: ShowcaseContact) => {
     setActiveConv({

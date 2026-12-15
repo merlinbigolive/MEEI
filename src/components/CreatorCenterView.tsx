@@ -29,7 +29,7 @@ import {
   Wallet,
   XCircle,
 } from 'lucide-react';
-import { CreatorAppState } from '../types/creator';
+import { CreatorAppState, UserWalletRecord } from '../types/creator';
 import { THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
 import { DIAMOND_PACKS, calculateWithGst } from '../utils/pricing';
 import {
@@ -64,6 +64,9 @@ interface CreatorCenterViewProps {
     note: string
   ) => Promise<PremiumApplicationRecord | null>;
   onOpenCreatorStudio?: () => void;
+  openedFromStudio?: boolean;
+  onReturnToStudio?: () => void;
+  userWallet?: UserWalletRecord;
   onShowToast: (msg: string) => void;
   saWalletCredits?: SaWalletCreditRecord[];
   userModeration?: SaModerationRecord | null;
@@ -288,6 +291,9 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
   existingApplications,
   onSubmitPremiumApplication,
   onOpenCreatorStudio,
+  openedFromStudio = false,
+  onReturnToStudio,
+  userWallet,
   onShowToast,
   saWalletCredits = [],
   userModeration = null,
@@ -353,6 +359,8 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
   const creditedBeansTotal = mySaCredits
     .filter((c) => c.creditKind === 'BEANS_SALARY')
     .reduce((sum, c) => sum + c.amount, 0);
+  const liveBeansBalance = Math.max(0, userWallet?.beansBalance ?? 0);
+  const totalBeansBalance = liveBeansBalance + creditedBeansTotal;
   const approvedSalaryTotal = mySaCredits
     .filter((c) => c.creditKind === 'SALARY_APPROVAL')
     .reduce((sum, c) => sum + c.amount, 0);
@@ -362,6 +370,10 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
   const creditedDiamonds = mySaCredits
     .filter((c) => c.creditKind === 'DIAMONDS')
     .reduce((sum, c) => sum + c.amount, 0);
+  const totalDiamondsBalance = Math.max(
+    userWallet?.diamondBalance ?? 0,
+    creditedDiamonds
+  );
 
   const renderStatusText = (
     status: 'PENDING' | 'APPROVED' | 'PAID' | 'REJECTED'
@@ -452,13 +464,21 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
             type="button"
             onClick={
               activeScreen === 'HOME'
-                ? onBackToProfile
+                ? openedFromStudio && onReturnToStudio
+                  ? onReturnToStudio
+                  : onBackToProfile
                 : () => setActiveScreen('HOME')
             }
             className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-full bg-[#241E1A] border border-white/10 text-xs font-semibold text-[#FBF6EF] hover:bg-[#2D2520] transition-colors"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
-            <span>{activeScreen === 'HOME' ? 'Profile' : 'Home'}</span>
+            <span>
+              {activeScreen === 'HOME'
+                ? openedFromStudio && onReturnToStudio
+                  ? 'Studio'
+                  : 'Profile'
+                : 'Home'}
+            </span>
           </button>
 
           <div className="min-w-0 text-center">
@@ -633,10 +653,10 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                     Beans Balance
                   </p>
                   <p className="text-base font-extrabold text-[#FFF0B8] tabular-nums mt-0.5">
-                    {creditedBeansTotal.toLocaleString()} Beans
+                    {totalBeansBalance.toLocaleString()} Beans
                   </p>
                   <p className="text-[10px] text-[#9E9387] tabular-nums">
-                    Ref ₹{(creditedBeansTotal * APPROVED_BEAN_REFERENCE_RATE_INR).toFixed(2)} · 💎 {creditedDiamonds.toLocaleString()}
+                    Ref ₹{(totalBeansBalance * APPROVED_BEAN_REFERENCE_RATE_INR).toFixed(2)} · 💎 {totalDiamondsBalance.toLocaleString()}
                   </p>
                 </div>
               </button>
@@ -725,7 +745,7 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
               </div>
               {renderProgress('Valid Streaming Days', 14, 20, 'days')}
               {renderProgress('Eligible Live Hours', 26.5, 40, 'hrs')}
-              {renderProgress('Monthly Gift Beans', 0, 10000, 'Beans')}
+              {renderProgress('Monthly Gift Beans', liveBeansBalance, 10000, 'Beans')}
             </section>
 
             {/* Modules Directory */}
@@ -816,22 +836,22 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                   Beans Wallet Summary
                 </p>
                 <h2 className="text-xl font-extrabold text-[#FBF6EF] tabular-nums mt-0.5">
-                  0 Beans
+                  {totalBeansBalance.toLocaleString()} Beans
                 </h2>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="p-2.5 rounded-xl bg-[#171311] border border-white/10">
                   <p className="text-[10px] text-[#9E9387]">
-                    Pending Settlement
+                    Live Studio Gifts
                   </p>
                   <p className="text-xs font-bold text-[#FBF6EF] tabular-nums mt-0.5">
-                    0 Beans
+                    {liveBeansBalance.toLocaleString()} Beans
                   </p>
                 </div>
                 <div className="p-2.5 rounded-xl bg-[#171311] border border-white/10">
-                  <p className="text-[10px] text-[#9E9387]">Lifetime Earned</p>
+                  <p className="text-[10px] text-[#9E9387]">Diamonds Wallet</p>
                   <p className="text-xs font-bold text-[#FBF6EF] tabular-nums mt-0.5">
-                    0 Beans
+                    💎 {totalDiamondsBalance.toLocaleString()}
                   </p>
                 </div>
               </div>

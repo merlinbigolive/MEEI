@@ -1044,6 +1044,8 @@ export const MeeiGamesHub: React.FC<{
   user?: User | null;
   playerName?: string;
   userPrivacy?: UserPrivacySettings;
+  initialGame?: GameType | null;
+  onConsumedInitialGame?: () => void;
   onOpenStrangerChat?: (peer: { uid: string; displayName: string; photoURL?: string }) => void;
   onShowToast: (msg: string) => void;
 }> = ({
@@ -1051,6 +1053,8 @@ export const MeeiGamesHub: React.FC<{
   user = null,
   playerName = 'You',
   userPrivacy = getDefaultUserPrivacySettings(),
+  initialGame = null,
+  onConsumedInitialGame,
   onOpenStrangerChat,
   onShowToast,
 }) => {
@@ -1467,6 +1471,13 @@ export const MeeiGamesHub: React.FC<{
     setView('game');
     onShowToast(`Started ${gameType.toUpperCase()} vs Bot`);
   };
+
+  useEffect(() => {
+    if (!initialGame) return;
+    launchLocalMatch(initialGame);
+    onConsumedInitialGame?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialGame]);
 
   const cancelMatchmaking = async () => {
     if (isOnlineMode && activeMatchId && onlineMatch?.hostUid === activeUid) {
@@ -2809,6 +2820,15 @@ export const MeeiGamesHub: React.FC<{
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
+              {!isOnlineMode && (
+                <button
+                  type="button"
+                  onClick={() => startOnlineMatchmaking(selectedGame)}
+                  className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white"
+                >
+                  Play Online
+                </button>
+              )}
               {isOnlineMode && activeMatchId && (
                 <button
                   type="button"

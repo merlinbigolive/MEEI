@@ -9,7 +9,7 @@ interface StudioAvatarProps {
 }
 
 /**
- * Editorial Obsidian + Gold avatar fallback renderer strictly for Creator Studio.
+ * Plum-Violet & Lavender monogram avatar fallback renderer for Unified Creator Studio.
  * Guarantees zero broken images and zero external placeholder URLs.
  */
 export const StudioAvatar: React.FC<StudioAvatarProps> = ({
@@ -27,7 +27,7 @@ export const StudioAvatar: React.FC<StudioAvatarProps> = ({
       <div
         role="img"
         aria-label={alt}
-        className={`flex items-center justify-center bg-[#0E0E12] text-[#F6E27A] select-none ${className}`}
+        className={`flex items-center justify-center bg-gradient-to-br from-[#F7F3FC] to-[#DFD2F2] text-[#1B0F29] select-none ${className}`}
       >
         {initial ? (
           <span className="font-extrabold text-[0.95em] leading-none">{initial}</span>
