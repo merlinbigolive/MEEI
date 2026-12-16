@@ -30,9 +30,12 @@ import {
   XCircle,
 } from 'lucide-react';
 import { CreatorAppState, UserWalletRecord } from '../types/creator';
-import { THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
+import { MeeiThemeKey, THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
 import { DIAMOND_PACKS, calculateWithGst } from '../utils/pricing';
 import {
+  CREATOR_VIDEO_CALL_SLOTS,
+  CreatorVideoCallSlotId,
+  normalizeCreatorVideoCallSlot,
   PremiumApplicationRecord,
   SaModerationRecord,
   SaWalletCreditRecord,
@@ -61,8 +64,11 @@ interface CreatorCenterViewProps {
   existingApplications: PremiumApplicationRecord[];
   onSubmitPremiumApplication: (
     category: string,
-    note: string
+    note: string,
+    videoCallSlot: CreatorVideoCallSlotId
   ) => Promise<PremiumApplicationRecord | null>;
+  creatorVideoCallSlot?: string;
+  onUpdateCreatorVideoCallSlot?: (slot: CreatorVideoCallSlotId) => Promise<void> | void;
   onOpenCreatorStudio?: () => void;
   openedFromStudio?: boolean;
   onReturnToStudio?: () => void;
@@ -75,7 +81,7 @@ interface CreatorCenterViewProps {
   onOpenAdminPanel?: () => void;
   onOpenSvipPanel?: () => void;
   themeKey?: string;
-  onChangeThemeKey?: (key: 'espresso' | 'ivory' | 'sapphire') => void;
+  onChangeThemeKey?: (key: MeeiThemeKey) => void;
   onPurchaseDiamonds?: (pack: {
     id: string;
     coins: number;
@@ -290,6 +296,8 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
   onBackToProfile,
   existingApplications,
   onSubmitPremiumApplication,
+  creatorVideoCallSlot,
+  onUpdateCreatorVideoCallSlot,
   onOpenCreatorStudio,
   openedFromStudio = false,
   onReturnToStudio,
@@ -327,6 +335,18 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
     meeiPublicId || (user?.uid ? user.uid.slice(0, 8).toUpperCase() : 'IN-MEEI01');
 
   const latestApplication = existingApplications[0] || null;
+  const resolvedCreatorSlot: CreatorVideoCallSlotId =
+    normalizeCreatorVideoCallSlot(latestApplication?.videoCallSlot) ||
+    normalizeCreatorVideoCallSlot(creatorVideoCallSlot) ||
+    normalizeCreatorVideoCallSlot(profile.videoCallSlot) ||
+    '1-4 PM';
+  const [selectedVideoCallSlot, setSelectedVideoCallSlot] =
+    useState<CreatorVideoCallSlotId>(resolvedCreatorSlot);
+  const [savingSlotUpdate, setSavingSlotUpdate] = useState(false);
+
+  useEffect(() => {
+    setSelectedVideoCallSlot(resolvedCreatorSlot);
+  }, [resolvedCreatorSlot]);
 
   const generateUniqueReferralLink = useCallback(() => {
     const cleanId = publicUserId.replace(/[^A-Z0-9]/gi, '').slice(0, 8) || 'MEEI';
@@ -442,23 +462,37 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
     try {
       const saved = await onSubmitPremiumApplication(
         premiumCategory,
-        premiumNote
+        premiumNote,
+        selectedVideoCallSlot
       );
       if (saved) {
-        onShowToast('Premium application submitted for review');
+        await onUpdateCreatorVideoCallSlot?.(selectedVideoCallSlot);
+        onShowToast(
+          `Premium application submitted · Call window: ${selectedVideoCallSlot}`
+        );
       }
     } finally {
       setSubmittingPremium(false);
     }
   };
 
+  const isGalaLight = activeThemeKey === 'gala';
+
   return (
     <div
-      className="relative w-full h-full flex flex-col overflow-hidden text-[#FBF6EF]"
-      style={{ backgroundColor: '#171311' }}
+      className="relative w-full h-full flex flex-col overflow-hidden"
+      style={{ backgroundColor: theme.canvasBg, color: theme.textPrimary }}
     >
       {/* Top Creator Center Header + Profile Link */}
-      <div className="shrink-0 px-3.5 pt-10 pb-2 bg-[#171311] border-b border-white/10 space-y-2">
+      <div
+        className="shrink-0 px-3.5 pt-10 pb-2 border-b space-y-2"
+        style={{
+          background: isGalaLight
+            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 66%, #FFFDF7 100%)'
+            : '#171311',
+          borderColor: theme.borderSubtle,
+        }}
+      >
         <div className="flex items-center justify-between gap-2">
           <button
             type="button"
@@ -469,7 +503,12 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                   : onBackToProfile
                 : () => setActiveScreen('HOME')
             }
-            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-full bg-[#241E1A] border border-white/10 text-xs font-semibold text-[#FBF6EF] hover:bg-[#2D2520] transition-colors"
+            style={{
+              backgroundColor: theme.elevBg,
+              borderColor: theme.borderSubtle,
+              color: theme.textPrimary,
+            }}
+            className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-full border text-xs font-semibold hover:opacity-90 transition-opacity"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>
@@ -482,13 +521,19 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
           </button>
 
           <div className="min-w-0 text-center">
-            <h1 className="font-serif text-sm font-bold text-[#FBF6EF] truncate">
+            <h1
+              className="font-serif text-sm font-bold truncate"
+              style={{ color: theme.textPrimary }}
+            >
               Creator Center
             </h1>
           </div>
 
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#D8CFC4] shrink-0">
-            <Lock className="w-3 h-3 text-[#E6B84C]" />
+          <span
+            className="inline-flex items-center gap-1 text-[10px] font-semibold shrink-0"
+            style={{ color: theme.textSecondary }}
+          >
+            <Lock className="w-3 h-3" style={{ color: theme.accentColor }} />
             <span>Synced</span>
           </span>
         </div>
@@ -502,10 +547,17 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveScreen(tab.id)}
-                className={`px-3 py-1.5 rounded-full text-[10.5px] font-bold whitespace-nowrap shrink-0 transition-all min-h-[32px] ${
+                style={
                   active
-                    ? 'golden-shine-btn'
-                    : 'bg-[#241E1A] border border-white/10 text-[#D8CFC4] hover:bg-[#2D2520]'
+                    ? undefined
+                    : {
+                        backgroundColor: theme.cardBg,
+                        borderColor: theme.borderSubtle,
+                        color: theme.textSecondary,
+                      }
+                }
+                className={`px-3 py-1.5 rounded-full text-[10.5px] font-bold whitespace-nowrap shrink-0 transition-all min-h-[32px] ${
+                  active ? 'golden-shine-btn' : 'border hover:opacity-85'
                 }`}
               >
                 {tab.label}
@@ -530,7 +582,13 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
         {activeScreen === 'HOME' && (
           <>
             {/* Connected User Profile Summary */}
-            <section className="p-3.5 rounded-2xl bg-[#2D2520] border border-white/10 space-y-3">
+            <section
+              style={{
+                backgroundColor: theme.cardBg,
+                borderColor: theme.borderSubtle,
+              }}
+              className="p-3.5 rounded-2xl border space-y-3"
+            >
               <div className="flex items-center gap-3">
                 <div className="w-14 h-14 rounded-full overflow-hidden border-2 border-[#E6B84C] shrink-0">
                   <ResilientImage
@@ -542,30 +600,36 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <h2 className="text-base font-bold text-[#FBF6EF] truncate">
+                    <h2
+                      className="text-base font-bold truncate"
+                      style={{ color: theme.textPrimary }}
+                    >
                       {connectedName}
                     </h2>
                     {profile.verified && (
                       <BadgeCheck className="w-4 h-4 text-[#2D8CFF] shrink-0" />
                     )}
                   </div>
-                  <p className="text-[11px] text-[#D8CFC4] truncate">
+                  <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
                     {connectedHandle} · ID #{publicUserId}
                   </p>
                   {user?.email && (
-                    <p className="text-[10.5px] text-[#9E9387] truncate">
+                    <p className="text-[10.5px] truncate" style={{ color: theme.textMuted }}>
                       {user.email}
                     </p>
                   )}
                 </div>
               </div>
 
-              <div className="pt-2.5 border-t border-white/10 flex items-center justify-between gap-2">
+              <div
+                style={{ borderColor: theme.borderSubtle }}
+                className="pt-2.5 border-t flex items-center justify-between gap-2"
+              >
                 <div>
-                  <p className="text-[10px] font-semibold text-[#9E9387]">
+                  <p className="text-[10px] font-semibold" style={{ color: theme.textMuted }}>
                     Membership &amp; Theme
                   </p>
-                  <p className="text-xs font-bold text-[#FBF6EF]">
+                  <p className="text-xs font-bold" style={{ color: theme.textPrimary }}>
                     {isVipSubscribed
                       ? 'Golden VIP Active'
                       : 'Standard Creator'}{' '}
@@ -590,14 +654,22 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                 )}
               </div>
 
-              <div className="pt-2 border-t border-white/10 flex flex-wrap gap-1.5">
+              <div
+                style={{ borderColor: theme.borderSubtle }}
+                className="pt-2 border-t flex flex-wrap gap-1.5"
+              >
                 {onOpenSvipPanel && (
                   <button
                     type="button"
                     onClick={onOpenSvipPanel}
-                    className="flex-1 min-h-[38px] rounded-xl bg-[#241E1A] border border-[#E6B84C]/40 px-3 py-1.5 text-[11px] font-bold text-[#FFF0B8] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                    style={{
+                      backgroundColor: theme.elevBg,
+                      borderColor: theme.borderSubtle,
+                      color: theme.textPrimary,
+                    }}
+                    className="flex-1 min-h-[38px] rounded-xl border px-3 py-1.5 text-[11px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
-                    <Crown className="w-3.5 h-3.5" />
+                    <Crown className="w-3.5 h-3.5" style={{ color: theme.accentColor }} />
                     <span>Open SVIP Panel</span>
                   </button>
                 )}
@@ -1115,15 +1187,73 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
               </h3>
 
               {latestApplication ? (
-                <div className="p-3 rounded-xl bg-[#171311] border border-[#E6B84C]/40 space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-bold text-[#FFF0B8]">
-                    <Clock className="w-4 h-4 shrink-0" />
-                    <span>Status: {latestApplication.status}</span>
+                <div className="space-y-3">
+                  <div className="p-3 rounded-xl bg-[#171311] border border-[#E6B84C]/40 space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#FFF0B8]">
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>Status: {latestApplication.status}</span>
+                    </div>
+                    <p className="text-[11px] text-[#D8CFC4]">
+                      Category: {latestApplication.category} · ID:{' '}
+                      {latestApplication.id}
+                    </p>
+                    <p className="text-[11px] font-semibold text-amber-200">
+                      VIP Video Call Window: {resolvedCreatorSlot} (4-Hour Receive Window)
+                    </p>
                   </div>
-                  <p className="text-[11px] text-[#D8CFC4]">
-                    Category: {latestApplication.category} · ID:{' '}
-                    {latestApplication.id}
-                  </p>
+
+                  <div className="p-3 rounded-xl bg-[#171311] border border-white/10 space-y-2.5">
+                    <div>
+                      <p className="text-[11px] font-bold text-[#FBF6EF]">
+                        Your 4-Hour Video Call Availability Slot
+                      </p>
+                      <p className="text-[10px] text-[#9E9387] mt-0.5">
+                        You can receive VIP video calls only during your selected 4-hour window.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {CREATOR_VIDEO_CALL_SLOTS.map((slot) => {
+                        const active = selectedVideoCallSlot === slot.id;
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            onClick={() => setSelectedVideoCallSlot(slot.id)}
+                            className={`px-2 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#E6B84C]/20 border-[#E6B84C] text-[#FFF0B8]'
+                                : 'bg-[#241E1A] border-white/10 text-[#D8CFC4] hover:border-white/25'
+                            }`}
+                          >
+                            <p className="text-[11px] font-extrabold leading-tight">
+                              {slot.label}
+                            </p>
+                            <p className="text-[9px] text-[#9E9387] mt-0.5">
+                              4h window
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingSlotUpdate}
+                      onClick={async () => {
+                        setSavingSlotUpdate(true);
+                        try {
+                          await onUpdateCreatorVideoCallSlot?.(selectedVideoCallSlot);
+                          onShowToast(`Creator video call schedule set to ${selectedVideoCallSlot}`);
+                        } finally {
+                          setSavingSlotUpdate(false);
+                        }
+                      }}
+                      className="w-full min-h-[38px] rounded-xl bg-[#2D2520] hover:bg-[#3A2F28] border border-[#E6B84C]/45 text-xs font-bold text-[#FFF0B8] disabled:opacity-60 cursor-pointer"
+                    >
+                      {savingSlotUpdate
+                        ? 'Saving Schedule...'
+                        : `Save Call Slot (${selectedVideoCallSlot})`}
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <form onSubmit={handlePremiumSubmit} className="space-y-3">
@@ -1138,6 +1268,38 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                       onChange={(e) => setPremiumCategory(e.target.value)}
                       className="w-full px-3 py-2 rounded-xl bg-[#171311] border border-white/10 text-xs text-[#FBF6EF] outline-none focus:border-[#E6B84C]"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-[#D8CFC4] mb-1">
+                      Select Your 4-Hour Video Call Availability Slot
+                    </label>
+                    <p className="text-[10px] text-[#9E9387] mb-2">
+                      You will receive VIP Creator Video Calls only during your chosen 4-hour time slot.
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {CREATOR_VIDEO_CALL_SLOTS.map((slot) => {
+                        const active = selectedVideoCallSlot === slot.id;
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            onClick={() => setSelectedVideoCallSlot(slot.id)}
+                            className={`px-2 py-2 rounded-xl border text-center transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#E6B84C]/20 border-[#E6B84C] text-[#FFF0B8]'
+                                : 'bg-[#171311] border-white/10 text-[#D8CFC4] hover:border-white/25'
+                            }`}
+                          >
+                            <p className="text-[11px] font-extrabold leading-tight">
+                              {slot.label}
+                            </p>
+                            <p className="text-[9px] text-[#9E9387] mt-0.5">
+                              {slot.windowLabel}
+                            </p>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div>
                     <label className="block text-[11px] font-semibold text-[#D8CFC4] mb-1">
@@ -1158,7 +1320,7 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                   >
                     {submittingPremium
                       ? 'Submitting Request...'
-                      : 'Apply for Premium Creator'}
+                      : `Apply for Premium Creator (${selectedVideoCallSlot})`}
                   </button>
                 </form>
               )}
@@ -1338,32 +1500,39 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
             <section className="space-y-2">
               {[
                 {
-                  title: 'VIP User ID Privilege (2x / Month)',
+                  title: '1. VIP User ID Privilege (1 Time / Month)',
                   req: 'Golden VIP · Own Country Only',
-                  desc: 'Change your User ID twice every month — switch between own country User IDs only.',
+                  desc: 'Change your User ID Once In a every month — switch between own country User IDs only.',
                   icon: Sparkles,
                   unlocked: isVipSubscribed,
                 },
                 {
-                  title: '10 Mins/Day Creator Video Call + Top-Up',
-                  req: 'Golden VIP · ₹100 / 20 Mins Extra',
-                  desc: 'Get 10 mins/day video call with subscribed creator. After 10 mins finish, buy 20 extra mins for ₹100.',
+                  title: '2. Total 30Mins/Month Creator Video Call',
+                  req: 'Golden VIP · ₹100 / 30 Mins Extra',
+                  desc: 'Video call subscribed creator 30mins monthly. After 30 mins finish, buy 30 extra mins for ₹100.',
                   icon: Video,
                   unlocked: isVipSubscribed,
                 },
                 {
-                  title: 'VIP Golden Shine Badge on Profile',
+                  title: '3. VIP Golden Shine Badge on Profile',
                   req: 'Golden VIP Membership',
-                  desc: 'Displays glowing VIP Golden Shine badge beside your profile name and inside Direct Inbox.',
+                  desc: 'Glowing Golden Shine VIP badge displayed right on your profile & chats.',
                   icon: Crown,
                   unlocked: isVipSubscribed,
                 },
                 {
-                  title: 'Direct Inbox Message Access',
+                  title: '4. Direct Inbox Message Access',
                   req: 'Golden VIP Membership',
-                  desc: 'Send private direct inbox messages directly with priority delivery.',
+                  desc: 'Send private direct inbox messages anytime with priority creator access.',
                   icon: UserCheck,
                   unlocked: isVipSubscribed,
+                },
+                {
+                  title: `5. Available Call Window: ${resolvedCreatorSlot}`,
+                  req: '4-Hour Creator Video Call Schedule',
+                  desc: `Creator receives VIP video calls only during their chosen 4-hour slot (${resolvedCreatorSlot}), selected during Premium Creator application.`,
+                  icon: Clock,
+                  unlocked: true,
                 },
                 {
                   title: 'Creator Center Performance View',

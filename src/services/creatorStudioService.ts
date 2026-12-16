@@ -26,6 +26,7 @@ import {
   UserWalletRecord,
   VirtualGiftAnimationType,
   VirtualGiftRecord,
+  VirtualGiftSize,
 } from '../types/creator';
 
 export const STARTER_DIAMOND_ALLOCATION = 2500;
@@ -39,6 +40,7 @@ export interface CreatorStudioGiftTransactionRecord {
   hostName: string;
   giftId: string;
   giftName: string;
+  giftSize?: VirtualGiftSize;
   thumbnailUrl: string;
   animationUrl?: string;
   animationType: VirtualGiftAnimationType;
@@ -65,6 +67,7 @@ export interface CreatorStudioRoomGiftEventRecord {
   hostName: string;
   giftId: string;
   giftName: string;
+  giftSize?: VirtualGiftSize;
   thumbnailUrl: string;
   animationUrl?: string;
   animationType: VirtualGiftAnimationType;
@@ -131,6 +134,7 @@ export function toRoomGiftOverlayEvent(
     hostName: ev.hostName,
     giftId: ev.giftId,
     giftName: ev.giftName,
+    giftSize: ev.giftSize,
     thumbnailUrl: ev.thumbnailUrl,
     animationUrl: ev.animationUrl,
     animationType: ev.animationType,
@@ -381,9 +385,14 @@ export async function sendCreatorStudioGiftTransaction(params: {
             : undefined;
         const rawAnimType = String(gData.animationType || params.gift.animationType || 'none');
         const animType: VirtualGiftAnimationType =
-          rawAnimType === 'lottie' || rawAnimType === 'mp4' || rawAnimType === 'webp'
+          rawAnimType === 'lottie' ||
+          rawAnimType === 'mp4' ||
+          rawAnimType === 'webp' ||
+          rawAnimType === 'gif'
             ? rawAnimType
             : 'none';
+        const giftSize: VirtualGiftSize =
+          gData.giftSize === 'small' || params.gift.giftSize === 'small' ? 'small' : 'big';
         const durationSeconds = Math.max(
           1,
           Math.min(30, Math.trunc(Number(gData.durationSeconds ?? params.gift.durationSeconds ?? 5)))
@@ -407,6 +416,7 @@ export async function sendCreatorStudioGiftTransaction(params: {
           hostName: authHostName,
           giftId: cleanGiftId,
           giftName: cleanGiftName,
+          giftSize,
           thumbnailUrl: cleanThumb,
           ...(rawAnimUrl ? { animationUrl: rawAnimUrl } : {}),
           animationType: animType,
@@ -433,6 +443,7 @@ export async function sendCreatorStudioGiftTransaction(params: {
           hostName: authHostName,
           giftId: cleanGiftId,
           giftName: cleanGiftName,
+          giftSize,
           thumbnailUrl: cleanThumb,
           ...(rawAnimUrl ? { animationUrl: rawAnimUrl } : {}),
           animationType: animType,
@@ -488,7 +499,9 @@ function mapDocToStudioGiftEvent(
 ): CreatorStudioRoomGiftEventRecord {
   const animRaw = String(data.animationType || 'none');
   const animationType: VirtualGiftAnimationType =
-    animRaw === 'lottie' || animRaw === 'mp4' || animRaw === 'webp' ? animRaw : 'none';
+    animRaw === 'lottie' || animRaw === 'mp4' || animRaw === 'webp' || animRaw === 'gif'
+      ? animRaw
+      : 'none';
   return {
     eventId: String(data.eventId || id),
     txId: String(data.txId || ''),
@@ -500,6 +513,7 @@ function mapDocToStudioGiftEvent(
     hostName: String(data.hostName || 'Host'),
     giftId: String(data.giftId || ''),
     giftName: String(data.giftName || 'Gift'),
+    giftSize: data.giftSize === 'small' ? 'small' : 'big',
     thumbnailUrl: String(data.thumbnailUrl || ''),
     animationUrl: typeof data.animationUrl === 'string' ? data.animationUrl : undefined,
     animationType,

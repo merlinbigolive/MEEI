@@ -25,7 +25,10 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || (request.auth.token.firebase.sign_in_provider == 'phone' && request.auth.token.phone_number != null)
+      );
     }
 
     function isOwner(userId) {
@@ -122,6 +125,7 @@ service cloud.firestore {
           'subscriptionEnabled',
           'subscriptionLabel',
           'subscriptionMonthlyPrice',
+          'videoCallSlot',
           'updatedAt'
         ])
         && data.ownerId is string
@@ -142,6 +146,7 @@ service cloud.firestore {
         && (data.subscriptionMonthlyPrice is int || data.subscriptionMonthlyPrice is float)
         && data.subscriptionMonthlyPrice >= 1
         && data.subscriptionMonthlyPrice <= 999
+        && (!('videoCallSlot' in data) || data.videoCallSlot in ['9-1 PM', '1-4 PM', '4-8 PM', '8-12 AM', '12-4 AM', '4-8 AM'])
         && data.updatedAt is timestamp;
     }
 
@@ -228,6 +233,7 @@ service cloud.firestore {
           'subscriptionEnabled',
           'subscriptionLabel',
           'subscriptionMonthlyPrice',
+          'videoCallSlot',
           'updatedAt'
         ]);
 
@@ -274,6 +280,7 @@ service cloud.firestore {
           'applicantUid',
           'creatorName',
           'category',
+          'videoCallSlot',
           'note',
           'status',
           'createdAt'
@@ -286,6 +293,7 @@ service cloud.firestore {
         && data.category is string
         && data.category.size() >= 1
         && data.category.size() <= 80
+        && (!('videoCallSlot' in data) || data.videoCallSlot in ['9-1 PM', '1-4 PM', '4-8 PM', '8-12 AM', '12-4 AM', '4-8 AM'])
         && (!('note' in data) || (data.note is string && data.note.size() <= 400))
         && data.status in ['PENDING_ADMIN_APPROVAL', 'APPROVED', 'REJECTED']
         && data.createdAt is timestamp;
@@ -597,7 +605,7 @@ service cloud.firestore {
 
     function isValidChatDirectoryUser(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'isOnline', 'isDirectoryListed', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'isOnline', 'isDirectoryListed', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'isOnline', 'isDirectoryListed', 'videoCallSlot', 'updatedAt'])
         && data.uid is string
         && data.uid == userId
         && data.uid == request.auth.uid
@@ -607,6 +615,7 @@ service cloud.firestore {
         && (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 500))
         && data.isOnline is bool
         && data.isDirectoryListed == true
+        && (!('videoCallSlot' in data) || data.videoCallSlot in ['9-1 PM', '1-4 PM', '4-8 PM', '8-12 AM', '12-4 AM', '4-8 AM'])
         && data.updatedAt is timestamp;
     }
 
@@ -632,6 +641,7 @@ service cloud.firestore {
           'photoURL',
           'isOnline',
           'isDirectoryListed',
+          'videoCallSlot',
           'updatedAt'
         ]);
 
@@ -1511,6 +1521,8 @@ service cloud.firestore {
           'idChangesUsedThisMonth',
           'videoCallDayKey',
           'dailyVideoSecondsUsedToday',
+          'videoCallMonthKey',
+          'monthlyVideoSecondsUsedThisMonth',
           'extraVideoSecondsBalance',
           'totalTopUpInr',
           'svipPoints',
@@ -1534,12 +1546,14 @@ service cloud.firestore {
         && data.idChangeMonthKey.size() == 7
         && data.idChangesUsedThisMonth is int
         && data.idChangesUsedThisMonth >= 0
-        && data.idChangesUsedThisMonth <= 2
+        && data.idChangesUsedThisMonth <= 1
         && data.videoCallDayKey is string
         && data.videoCallDayKey.size() == 10
         && data.dailyVideoSecondsUsedToday is int
         && data.dailyVideoSecondsUsedToday >= 0
-        && data.dailyVideoSecondsUsedToday <= 600
+        && data.dailyVideoSecondsUsedToday <= 1800
+        && (!('videoCallMonthKey' in data) || (data.videoCallMonthKey is string && data.videoCallMonthKey.size() == 7))
+        && (!('monthlyVideoSecondsUsedThisMonth' in data) || (data.monthlyVideoSecondsUsedThisMonth is int && data.monthlyVideoSecondsUsedThisMonth >= 0 && data.monthlyVideoSecondsUsedThisMonth <= 1800))
         && data.extraVideoSecondsBalance is int
         && data.extraVideoSecondsBalance >= 0
         && data.extraVideoSecondsBalance <= 360000
@@ -1579,6 +1593,8 @@ service cloud.firestore {
           'idChangesUsedThisMonth',
           'videoCallDayKey',
           'dailyVideoSecondsUsedToday',
+          'videoCallMonthKey',
+          'monthlyVideoSecondsUsedThisMonth',
           'extraVideoSecondsBalance',
           'totalTopUpInr',
           'svipPoints',
@@ -1982,6 +1998,10 @@ service cloud.firestore {
           'mediaSizeBytes',
           'mediaDurationSec',
           'mediaKey',
+          'mediaUrl',
+          'mediaStoragePath',
+          'aspectRatio',
+          'isActive',
           'previewDataUrl',
           'scopeType',
           'countries',
@@ -2020,13 +2040,17 @@ service cloud.firestore {
         && data.mediaFileName.size() <= 140
         && (data.mediaSizeBytes is int || data.mediaSizeBytes is float)
         && data.mediaSizeBytes >= 1
-        && data.mediaSizeBytes <= 5242880
+        && data.mediaSizeBytes <= 31457280
         && (data.mediaDurationSec is int || data.mediaDurationSec is float)
         && data.mediaDurationSec >= 0
-        && data.mediaDurationSec <= 10
+        && data.mediaDurationSec <= 30
         && data.mediaKey is string
         && data.mediaKey.size() >= 1
         && data.mediaKey.size() <= 140
+        && (!('mediaUrl' in data) || (data.mediaUrl is string && data.mediaUrl.size() <= 1500))
+        && (!('mediaStoragePath' in data) || (data.mediaStoragePath is string && data.mediaStoragePath.size() <= 500))
+        && (!('aspectRatio' in data) || data.aspectRatio in ['9:16'])
+        && (!('isActive' in data) || data.isActive is bool)
         && (!('previewDataUrl' in data) || (data.previewDataUrl is string && data.previewDataUrl.size() <= 450000))
         && data.scopeType in ['own_country', 'countries', 'global']
         && data.countries is list
@@ -2086,14 +2110,18 @@ service cloud.firestore {
         && incoming().ownerUid == existing().ownerUid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'status',
-          'slotNumber',
-          'adminNote',
-          'reviewedByEmail',
-          'updatedAtMs',
-          'updatedAt'
-        ]);
+        && (
+          isMainAdmin()
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'slotNumber',
+            'isActive',
+            'adminNote',
+            'reviewedByEmail',
+            'updatedAtMs',
+            'updatedAt'
+          ])
+        );
 
       allow delete: if isValidId(adId) && isMainAdmin();
     }
@@ -2120,6 +2148,7 @@ service cloud.firestore {
           'giftId',
           'name',
           'category',
+          'giftSize',
           'diamondPrice',
           'beansReward',
           'thumbnailUrl',
@@ -2142,6 +2171,7 @@ service cloud.firestore {
         && data.name.size() >= 1
         && data.name.size() <= 80
         && data.category in ['Big Screen', 'Luxury', 'SVIP', 'Event']
+        && (!('giftSize' in data) || data.giftSize in ['small', 'big'])
         && data.diamondPrice is int
         && data.diamondPrice >= 0
         && data.diamondPrice <= 1000000
@@ -2154,7 +2184,7 @@ service cloud.firestore {
         && (!('thumbnailPath' in data) || (data.thumbnailPath is string && data.thumbnailPath.size() <= 500))
         && (!('animationUrl' in data) || (data.animationUrl is string && data.animationUrl.size() <= 1500))
         && (!('animationPath' in data) || (data.animationPath is string && data.animationPath.size() <= 500))
-        && data.animationType in ['lottie', 'mp4', 'webp', 'none']
+        && data.animationType in ['lottie', 'mp4', 'webp', 'gif', 'none']
         && data.durationSeconds is int
         && data.durationSeconds >= 2
         && data.durationSeconds <= 20
@@ -2264,13 +2294,18 @@ service cloud.firestore {
 
     match /roomGiftEvents/{eventId} {
       allow get: if isValidId(eventId) && isSignedIn();
-      allow list: if isSignedIn() && resource.data.eventId is string;
+      allow list: if isSignedIn();
 
       allow create: if isValidId(eventId)
         && isVerified()
         && incoming().eventId is string
         && incoming().eventId == eventId
+        && incoming().roomId is string
+        && incoming().roomId.size() >= 1
+        && incoming().roomId.size() <= 128
         && incoming().senderUid == request.auth.uid
+        && incoming().giftId is string
+        && isValidId(incoming().giftId)
         && incoming().qty is int
         && incoming().qty >= 1
         && incoming().qty <= 999
@@ -3504,6 +3539,7 @@ service cloud.firestore {
           'hostName',
           'giftId',
           'giftName',
+          'giftSize',
           'thumbnailUrl',
           'animationUrl',
           'animationType',
@@ -3533,10 +3569,11 @@ service cloud.firestore {
         && data.giftName is string
         && data.giftName.size() >= 1
         && data.giftName.size() <= 80
+        && (!('giftSize' in data) || data.giftSize in ['small', 'big'])
         && data.thumbnailUrl is string
         && data.thumbnailUrl.size() <= 1500
         && (!('animationUrl' in data) || (data.animationUrl is string && data.animationUrl.size() <= 1500))
-        && data.animationType in ['lottie', 'mp4', 'webp', 'none']
+        && data.animationType in ['lottie', 'mp4', 'webp', 'gif', 'none']
         && data.durationSeconds is int
         && data.durationSeconds >= 1
         && data.durationSeconds <= 30
@@ -3590,6 +3627,7 @@ service cloud.firestore {
           'hostName',
           'giftId',
           'giftName',
+          'giftSize',
           'thumbnailUrl',
           'animationUrl',
           'animationType',
@@ -3619,10 +3657,11 @@ service cloud.firestore {
         && data.giftName is string
         && data.giftName.size() >= 1
         && data.giftName.size() <= 80
+        && (!('giftSize' in data) || data.giftSize in ['small', 'big'])
         && data.thumbnailUrl is string
         && data.thumbnailUrl.size() <= 1500
         && (!('animationUrl' in data) || (data.animationUrl is string && data.animationUrl.size() <= 1500))
-        && data.animationType in ['lottie', 'mp4', 'webp', 'none']
+        && data.animationType in ['lottie', 'mp4', 'webp', 'gif', 'none']
         && data.durationSeconds is int
         && data.durationSeconds >= 1
         && data.durationSeconds <= 30

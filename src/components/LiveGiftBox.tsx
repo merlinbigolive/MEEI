@@ -41,6 +41,7 @@ export const LiveGiftBox: React.FC<LiveGiftBoxProps> = ({
   onSendGift,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'All' | VirtualGiftCategory>('All');
+  const [sizeFilter, setSizeFilter] = useState<'all' | 'small' | 'big'>('all');
   const [selectedGiftId, setSelectedGiftId] = useState<string>('');
   const [qty, setQty] = useState<number>(1);
   const [customQtyOpen, setCustomQtyOpen] = useState(false);
@@ -52,12 +53,16 @@ export const LiveGiftBox: React.FC<LiveGiftBoxProps> = ({
   );
 
   const filteredGifts = useMemo(() => {
-    const list =
+    const byCategory =
       selectedCategory === 'All'
         ? activeGifts
         : activeGifts.filter((g) => g.category === selectedCategory);
-    return [...list].sort((a, b) => a.sortOrder - b.sortOrder || b.updatedAtMs - a.updatedAtMs);
-  }, [activeGifts, selectedCategory]);
+    const bySize =
+      sizeFilter === 'all'
+        ? byCategory
+        : byCategory.filter((g) => (g.giftSize || 'big') === sizeFilter);
+    return [...bySize].sort((a, b) => a.sortOrder - b.sortOrder || b.updatedAtMs - a.updatedAtMs);
+  }, [activeGifts, selectedCategory, sizeFilter]);
 
   const selectedGift = useMemo(
     () => filteredGifts.find((g) => g.giftId === selectedGiftId) || filteredGifts[0] || null,
@@ -101,8 +106,8 @@ export const LiveGiftBox: React.FC<LiveGiftBoxProps> = ({
               </p>
               <p className="text-[10.5px] font-bold truncate" style={{ color: theme.textMuted }}>
                 {selectedGift
-                  ? `${selectedGift.name} · 💎 ${selectedGift.diamondPrice.toLocaleString()} · +${selectedGift.beansReward.toLocaleString()} Beans`
-                  : 'Big-Screen Luxury Gifts managed by Main Admin'}
+                  ? `${selectedGift.name} (${selectedGift.giftSize === 'small' ? 'Small' : 'Big'}) · 💎 ${selectedGift.diamondPrice.toLocaleString()}`
+                  : 'Small & Big-Screen Gifts managed by Main Admin'}
               </p>
             </div>
           </div>
@@ -131,29 +136,57 @@ export const LiveGiftBox: React.FC<LiveGiftBoxProps> = ({
           </div>
         </div>
 
-        {/* Category Filter Bar */}
+        {/* Category + Gift Size Filter Bar */}
         <div
           style={{ borderColor: theme.borderSubtle }}
-          className="flex items-center gap-1.5 px-3 py-2 border-b overflow-x-auto no-scrollbar"
+          className="px-3 py-2 border-b space-y-1.5"
         >
-          {GIFT_CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                style={{
-                  backgroundColor: active ? theme.accentColor : theme.elevBg,
-                  color: active ? theme.ctaText : theme.textSecondary,
-                  borderColor: active ? theme.accentColor : theme.borderSubtle,
-                }}
-                className="shrink-0 px-3 py-1 rounded-full text-[11px] font-extrabold border transition cursor-pointer"
-              >
-                {cat}
-              </button>
-            );
-          })}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {GIFT_CATEGORIES.map((cat) => {
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  style={{
+                    backgroundColor: active ? theme.accentColor : theme.elevBg,
+                    color: active ? theme.ctaText : theme.textSecondary,
+                    borderColor: active ? theme.accentColor : theme.borderSubtle,
+                  }}
+                  className="shrink-0 px-3 py-1 rounded-full text-[11px] font-extrabold border transition cursor-pointer"
+                >
+                  {cat}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'All Gifts' },
+                { id: 'small', label: 'Small (Chote)' },
+                { id: 'big', label: 'Big Screen' },
+              ] as const
+            ).map((opt) => {
+              const active = sizeFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSizeFilter(opt.id)}
+                  style={{
+                    backgroundColor: active ? theme.cardBg : 'transparent',
+                    color: active ? theme.accentColor : theme.textMuted,
+                    borderColor: active ? theme.accentColor : theme.borderSubtle,
+                  }}
+                  className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold border transition cursor-pointer"
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Gift Grid */}
@@ -168,13 +201,14 @@ export const LiveGiftBox: React.FC<LiveGiftBoxProps> = ({
                 No Active Virtual Gifts Yet
               </p>
               <p className="text-[11px] font-semibold" style={{ color: theme.textMuted }}>
-                Main Admin can upload PNG/WebP thumbnails &amp; Lottie/MP4/WebP full-screen animations in Big-Screen Virtual Gift Manager.
+                Main Admin can upload MP4, GIF, WebP, PNG, or Lottie Small &amp; Big gifts in Admin Gift Box.
               </p>
             </div>
           ) : (
             <div className="grid grid-cols-4 gap-2">
               {filteredGifts.map((gift) => {
                 const isSelected = selectedGift?.giftId === gift.giftId;
+                const isSmall = gift.giftSize === 'small';
                 return (
                   <button
                     key={gift.giftId}
@@ -191,8 +225,17 @@ export const LiveGiftBox: React.FC<LiveGiftBoxProps> = ({
                     <span className="absolute top-1 left-1 px-1 py-0.5 rounded bg-amber-500/85 text-[#1A0E07] text-[8px] font-black uppercase">
                       {gift.animationType === 'none' ? 'IMG' : gift.animationType}
                     </span>
+                    <span
+                      className={`absolute top-1 right-1 px-1 py-0.5 rounded text-[7.5px] font-black uppercase ${
+                        isSmall
+                          ? 'bg-emerald-500/85 text-white'
+                          : 'bg-purple-500/85 text-white'
+                      }`}
+                    >
+                      {isSmall ? 'SM' : 'BIG'}
+                    </span>
 
-                    <div className="mt-3 w-11 h-11 rounded-lg overflow-hidden flex items-center justify-center bg-black/15">
+                    <div className="mt-3.5 w-11 h-11 rounded-lg overflow-hidden flex items-center justify-center bg-black/15">
                       <img
                         src={gift.thumbnailUrl}
                         alt={gift.name}

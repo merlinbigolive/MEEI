@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, User } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -49,6 +49,7 @@ import {
   VirtualGiftAnimationType,
   VirtualGiftCategory,
   VirtualGiftRecord,
+  VirtualGiftSize,
 } from './types/creator';
 
 const app = initializeApp(firebaseConfig);
@@ -130,9 +131,15 @@ export async function syncUserProfile(user: {
   displayName: string | null;
   email: string | null;
   photoURL: string | null;
+  phoneNumber?: string | null;
   themeKey?: string;
 }) {
   const path = `users/${user.uid}`;
+  const cleanPhone = (user.phoneNumber || '').replace(/[^0-9+]/g, '');
+  const fallbackName = cleanPhone ? `MEEi ${cleanPhone.slice(-4)}` : 'MEEi Member';
+  const fallbackEmail = cleanPhone
+    ? `${cleanPhone.replace(/\+/g, '') || user.uid.slice(0, 8)}@phone.meei.app`
+    : 'member@gmail.com';
   try {
     const ref = doc(db, 'users', user.uid);
     const snap = await getDocFromServer(ref).catch(() => null);
@@ -140,7 +147,7 @@ export async function syncUserProfile(user: {
       await setDoc(
         ref,
         {
-          displayName: (user.displayName || 'MEEi Member').slice(0, 100),
+          displayName: (user.displayName || fallbackName).slice(0, 100),
           photoURL: (user.photoURL || '').slice(0, 500),
           ...(user.themeKey ? { themeKey: user.themeKey.slice(0, 32) } : {}),
           updatedAt: serverTimestamp(),
@@ -150,8 +157,8 @@ export async function syncUserProfile(user: {
     } else {
       await setDoc(ref, {
         uid: user.uid,
-        displayName: (user.displayName || 'MEEi Member').slice(0, 100),
-        email: (user.email || 'member@gmail.com').slice(0, 180),
+        displayName: (user.displayName || fallbackName).slice(0, 100),
+        email: (user.email || fallbackEmail).slice(0, 180),
         photoURL: (user.photoURL || '').slice(0, 500),
         ...(user.themeKey ? { themeKey: user.themeKey.slice(0, 32) } : {}),
         createdAt: serverTimestamp(),
@@ -219,6 +226,54 @@ export async function fetchUserAppearancePreference(
   }
 }
 
+export type CreatorVideoCallSlotId =
+  | '9-1 PM'
+  | '1-4 PM'
+  | '4-8 PM'
+  | '8-12 AM'
+  | '12-4 AM'
+  | '4-8 AM';
+
+export interface CreatorVideoCallSlotOption {
+  id: CreatorVideoCallSlotId;
+  label: string;
+  startHour: number;
+  endHour: number;
+  windowLabel: string;
+}
+
+export const CREATOR_VIDEO_CALL_SLOTS: CreatorVideoCallSlotOption[] = [
+  { id: '9-1 PM', label: '9-1 PM', startHour: 9, endHour: 13, windowLabel: '9:00 AM – 1:00 PM' },
+  { id: '1-4 PM', label: '1-4 PM', startHour: 13, endHour: 16, windowLabel: '1:00 PM – 4:00 PM' },
+  { id: '4-8 PM', label: '4-8 PM', startHour: 16, endHour: 20, windowLabel: '4:00 PM – 8:00 PM' },
+  { id: '8-12 AM', label: '8-12 AM', startHour: 20, endHour: 24, windowLabel: '8:00 PM – 12:00 AM' },
+  { id: '12-4 AM', label: '12-4 AM', startHour: 0, endHour: 4, windowLabel: '12:00 AM – 4:00 AM' },
+  { id: '4-8 AM', label: '4-8 AM', startHour: 4, endHour: 8, windowLabel: '4:00 AM – 8:00 AM' },
+];
+
+export function normalizeCreatorVideoCallSlot(
+  raw?: string | null
+): CreatorVideoCallSlotId | '' {
+  if (!raw || typeof raw !== 'string') return '';
+  const compact = raw.trim().replace(/\s+/g, ' ').replace(/-\s+/g, '-').toUpperCase();
+  const match = CREATOR_VIDEO_CALL_SLOTS.find(
+    (s) => s.id.toUpperCase() === compact
+  );
+  return match ? match.id : '';
+}
+
+export function isWithinCreatorVideoCallSlot(
+  slotRaw?: string | null,
+  now: Date = new Date()
+): boolean {
+  const normalized = normalizeCreatorVideoCallSlot(slotRaw);
+  if (!normalized) return true;
+  const slot = CREATOR_VIDEO_CALL_SLOTS.find((s) => s.id === normalized);
+  if (!slot) return true;
+  const hour = now.getHours();
+  return hour >= slot.startHour && hour < slot.endHour;
+}
+
 export async function saveCreatorStorefront(
   uid: string,
   state: CreatorAppState
@@ -226,6 +281,7 @@ export async function saveCreatorStorefront(
   const path = `storefronts/${uid}`;
   try {
     const ref = doc(db, 'storefronts', uid);
+    const normalizedSlot = normalizeCreatorVideoCallSlot(state.profile.videoCallSlot);
     await setDoc(
       ref,
       {
@@ -240,6 +296,7 @@ export async function saveCreatorStorefront(
           1,
           Math.min(999, Number(state.profile.subscriptionMonthlyPrice) || 9.99)
         ),
+        ...(normalizedSlot ? { videoCallSlot: normalizedSlot } : {}),
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -338,14 +395,16 @@ export interface PremiumApplicationRecord {
   applicantUid: string;
   creatorName: string;
   category: string;
+  videoCallSlot?: CreatorVideoCallSlotId;
   note: string;
-  status: 'PENDING_ADMIN_APPROVAL';
+  status: 'PENDING_ADMIN_APPROVAL' | 'APPROVED' | 'REJECTED';
 }
 
 export async function submitPremiumApplication(params: {
   applicantUid: string;
   creatorName: string;
   category: string;
+  videoCallSlot: CreatorVideoCallSlotId;
   note: string;
 }): Promise<PremiumApplicationRecord> {
   const appId = `prem_${params.applicantUid.slice(0, 16)}_${Date.now()}`;
@@ -354,10 +413,12 @@ export async function submitPremiumApplication(params: {
     const ref = doc(db, 'premiumApplications', appId);
     const cleanCategory = params.category.trim().slice(0, 80) || 'Travel & Lifestyle';
     const cleanNote = params.note.trim().slice(0, 400);
+    const cleanSlot = normalizeCreatorVideoCallSlot(params.videoCallSlot) || '1-4 PM';
     await setDoc(ref, {
       applicantUid: params.applicantUid,
       creatorName: params.creatorName.trim().slice(0, 80) || 'Creator',
       category: cleanCategory,
+      videoCallSlot: cleanSlot,
       note: cleanNote,
       status: 'PENDING_ADMIN_APPROVAL',
       createdAt: serverTimestamp(),
@@ -367,6 +428,7 @@ export async function submitPremiumApplication(params: {
       applicantUid: params.applicantUid,
       creatorName: params.creatorName,
       category: cleanCategory,
+      videoCallSlot: cleanSlot,
       note: cleanNote,
       status: 'PENDING_ADMIN_APPROVAL',
     };
@@ -388,13 +450,20 @@ export async function fetchPremiumApplications(
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
+      const normalizedSlot = normalizeCreatorVideoCallSlot(
+        typeof data.videoCallSlot === 'string' ? data.videoCallSlot : ''
+      );
       return {
         id: d.id,
         applicantUid: String(data.applicantUid || uid),
         creatorName: String(data.creatorName || ''),
         category: String(data.category || ''),
+        ...(normalizedSlot ? { videoCallSlot: normalizedSlot } : {}),
         note: String(data.note || ''),
-        status: 'PENDING_ADMIN_APPROVAL',
+        status:
+          data.status === 'APPROVED' || data.status === 'REJECTED'
+            ? data.status
+            : 'PENDING_ADMIN_APPROVAL',
       };
     });
   } catch (error) {
@@ -1061,6 +1130,7 @@ export interface ChatDirectoryUserRecord {
   displayName: string;
   photoURL: string;
   isOnline: boolean;
+  videoCallSlot?: CreatorVideoCallSlotId;
   updatedAtMs: number;
 }
 
@@ -1148,9 +1218,11 @@ export async function syncChatDirectoryUser(params: {
   photoURL: string | null;
   isOnline: boolean;
   hideOnlineStatus?: boolean;
+  videoCallSlot?: string | null;
 }): Promise<void> {
   const path = `chatDirectory/${params.uid}`;
   try {
+    const cleanSlot = normalizeCreatorVideoCallSlot(params.videoCallSlot);
     await setDoc(
       doc(db, 'chatDirectory', params.uid),
       {
@@ -1159,6 +1231,7 @@ export async function syncChatDirectoryUser(params: {
         photoURL: (params.photoURL || '').slice(0, 500),
         isOnline: params.hideOnlineStatus ? false : params.isOnline,
         isDirectoryListed: true,
+        ...(cleanSlot ? { videoCallSlot: cleanSlot } : {}),
         updatedAt: serverTimestamp(),
       },
       { merge: true }
@@ -1185,11 +1258,15 @@ export function subscribeToChatDirectory(
         .map((d) => {
           const data = d.data() as Record<string, unknown>;
           const ts = data.updatedAt as { toMillis?: () => number } | undefined;
+          const cleanSlot = normalizeCreatorVideoCallSlot(
+            typeof data.videoCallSlot === 'string' ? data.videoCallSlot : ''
+          );
           return {
             uid: String(data.uid || d.id),
             displayName: String(data.displayName || 'MEEi User'),
             photoURL: String(data.photoURL || ''),
             isOnline: Boolean(data.isOnline),
+            ...(cleanSlot ? { videoCallSlot: cleanSlot } : {}),
             updatedAtMs:
               ts && typeof ts.toMillis === 'function' ? ts.toMillis() : Date.now(),
           };
@@ -2327,9 +2404,11 @@ export const SVIP_COUNTRY_OPTIONS: SvipCountryOption[] = [
   { code: 'IN', label: 'India (Own Country Only)', flag: '🇮🇳', isHomeCountry: true },
 ];
 
-export const DAILY_FREE_VIP_VIDEO_SECONDS = 600; // 10 minutes per day
+export const MONTHLY_VIP_ID_CHANGE_LIMIT = 1; // 1 Time / Month
+export const MONTHLY_FREE_VIP_VIDEO_SECONDS = 1800; // 30 minutes per month
+export const DAILY_FREE_VIP_VIDEO_SECONDS = MONTHLY_FREE_VIP_VIDEO_SECONDS; // Backward-compat alias
 export const EXTRA_VIDEO_PACK_INR = 100; // ₹100
-export const EXTRA_VIDEO_PACK_SECONDS = 1200; // 20 minutes
+export const EXTRA_VIDEO_PACK_SECONDS = 1800; // 30 minutes
 
 export interface VipMemberPerksRecord {
   uid: string;
@@ -2339,6 +2418,8 @@ export interface VipMemberPerksRecord {
   idChangesUsedThisMonth: number;
   videoCallDayKey: string;
   dailyVideoSecondsUsedToday: number;
+  videoCallMonthKey: string;
+  monthlyVideoSecondsUsedThisMonth: number;
   extraVideoSecondsBalance: number;
   totalTopUpInr: number;
   svipPoints?: number;
@@ -2364,6 +2445,8 @@ export function createDefaultVipPerks(uid: string): VipMemberPerksRecord {
     idChangesUsedThisMonth: 0,
     videoCallDayKey: getCurrentDayKey(),
     dailyVideoSecondsUsedToday: 0,
+    videoCallMonthKey: getCurrentMonthKey(),
+    monthlyVideoSecondsUsedThisMonth: 0,
     extraVideoSecondsBalance: 0,
     totalTopUpInr: 0,
     svipPoints: 124500,
@@ -2387,7 +2470,15 @@ function mapDocToVipPerks(uid: string, data: Record<string, unknown>): VipMember
   const curMonth = getCurrentMonthKey();
   const curDay = getCurrentDayKey();
   const savedMonth = String(data.idChangeMonthKey || curMonth);
-  const savedDay = String(data.videoCallDayKey || curDay);
+  const savedVideoMonth = String(data.videoCallMonthKey || '');
+  const monthlyUsedRaw =
+    savedVideoMonth === curMonth
+      ? Number(data.monthlyVideoSecondsUsedThisMonth || 0)
+      : 0;
+  const clampedMonthlyUsed = Math.max(
+    0,
+    Math.min(MONTHLY_FREE_VIP_VIDEO_SECONDS, Math.trunc(monthlyUsedRaw))
+  );
 
   return {
     uid: String(data.uid || uid),
@@ -2396,19 +2487,18 @@ function mapDocToVipPerks(uid: string, data: Record<string, unknown>): VipMember
     idChangeMonthKey: curMonth,
     idChangesUsedThisMonth:
       savedMonth === curMonth
-        ? Math.max(0, Math.min(2, Math.trunc(Number(data.idChangesUsedThisMonth || 0))))
-        : 0,
-    videoCallDayKey: curDay,
-    dailyVideoSecondsUsedToday:
-      savedDay === curDay
         ? Math.max(
             0,
             Math.min(
-              DAILY_FREE_VIP_VIDEO_SECONDS,
-              Math.trunc(Number(data.dailyVideoSecondsUsedToday || 0))
+              MONTHLY_VIP_ID_CHANGE_LIMIT,
+              Math.trunc(Number(data.idChangesUsedThisMonth || 0))
             )
           )
         : 0,
+    videoCallDayKey: curDay,
+    dailyVideoSecondsUsedToday: clampedMonthlyUsed,
+    videoCallMonthKey: curMonth,
+    monthlyVideoSecondsUsedThisMonth: clampedMonthlyUsed,
     extraVideoSecondsBalance: Math.max(
       0,
       Math.trunc(Number(data.extraVideoSecondsBalance || 0))
@@ -2524,8 +2614,8 @@ export async function changeSvipUserId(params: {
 
       const formattedId = `${ownCountry}-${cleanSlug}`.slice(0, 24);
       const used = base.idChangeMonthKey === curMonth ? base.idChangesUsedThisMonth : 0;
-      if (used >= 2) {
-        throw new Error('Monthly limit reached (2/2 VIP User ID changes used this month)');
+      if (used >= MONTHLY_VIP_ID_CHANGE_LIMIT) {
+        throw new Error('Monthly limit reached (1/1 VIP User ID change used this month)');
       }
 
       const nextRecord: VipMemberPerksRecord = {
@@ -2536,6 +2626,8 @@ export async function changeSvipUserId(params: {
         idChangeMonthKey: curMonth,
         idChangesUsedThisMonth: used + 1,
         videoCallDayKey: curDay,
+        videoCallMonthKey: curMonth,
+        dailyVideoSecondsUsedToday: base.monthlyVideoSecondsUsedThisMonth,
       };
 
       if (snap.exists()) {
@@ -2545,6 +2637,9 @@ export async function changeSvipUserId(params: {
           idChangeMonthKey: nextRecord.idChangeMonthKey,
           idChangesUsedThisMonth: nextRecord.idChangesUsedThisMonth,
           videoCallDayKey: nextRecord.videoCallDayKey,
+          videoCallMonthKey: nextRecord.videoCallMonthKey,
+          dailyVideoSecondsUsedToday: nextRecord.dailyVideoSecondsUsedToday,
+          monthlyVideoSecondsUsedThisMonth: nextRecord.monthlyVideoSecondsUsedThisMonth,
           updatedAt: serverTimestamp(),
         });
       } else {
@@ -2578,6 +2673,7 @@ export async function consumeVipVideoCallSeconds(params: {
   const ref = doc(db, 'vipPerks', params.uid);
   const delta = Math.max(1, Math.trunc(params.secondsUsed));
   const curDay = getCurrentDayKey();
+  const curMonth = getCurrentMonthKey();
 
   try {
     return await runTransaction(db, async (tx) => {
@@ -2586,26 +2682,33 @@ export async function consumeVipVideoCallSeconds(params: {
         ? mapDocToVipPerks(params.uid, snap.data() as Record<string, unknown>)
         : createDefaultVipPerks(params.uid);
 
-      const dailyUsed = base.videoCallDayKey === curDay ? base.dailyVideoSecondsUsedToday : 0;
-      const dailyRemaining = Math.max(0, DAILY_FREE_VIP_VIDEO_SECONDS - dailyUsed);
-      const fromDaily = Math.min(dailyRemaining, delta);
-      const overflow = delta - fromDaily;
+      const monthlyUsed =
+        base.videoCallMonthKey === curMonth ? base.monthlyVideoSecondsUsedThisMonth : 0;
+      const monthlyRemaining = Math.max(0, MONTHLY_FREE_VIP_VIDEO_SECONDS - monthlyUsed);
+      const fromMonthly = Math.min(monthlyRemaining, delta);
+      const overflow = delta - fromMonthly;
       const fromExtra = Math.min(base.extraVideoSecondsBalance, overflow);
 
-      const nextDailyUsed = dailyUsed + fromDaily;
+      const nextMonthlyUsed = monthlyUsed + fromMonthly;
       const nextExtra = Math.max(0, base.extraVideoSecondsBalance - fromExtra);
 
       const nextRecord: VipMemberPerksRecord = {
         ...base,
+        idChangesUsedThisMonth: Math.min(MONTHLY_VIP_ID_CHANGE_LIMIT, base.idChangesUsedThisMonth),
         videoCallDayKey: curDay,
-        dailyVideoSecondsUsedToday: nextDailyUsed,
+        dailyVideoSecondsUsedToday: nextMonthlyUsed,
+        videoCallMonthKey: curMonth,
+        monthlyVideoSecondsUsedThisMonth: nextMonthlyUsed,
         extraVideoSecondsBalance: nextExtra,
       };
 
       if (snap.exists()) {
         tx.update(ref, {
+          idChangesUsedThisMonth: nextRecord.idChangesUsedThisMonth,
           videoCallDayKey: curDay,
-          dailyVideoSecondsUsedToday: nextDailyUsed,
+          dailyVideoSecondsUsedToday: nextMonthlyUsed,
+          videoCallMonthKey: curMonth,
+          monthlyVideoSecondsUsedThisMonth: nextMonthlyUsed,
           extraVideoSecondsBalance: nextExtra,
           updatedAt: serverTimestamp(),
         });
@@ -2634,6 +2737,7 @@ export async function buyExtraVideoMinutesPack(params: {
   const addedSeconds = packCount * EXTRA_VIDEO_PACK_SECONDS;
   const addedInr = packCount * EXTRA_VIDEO_PACK_INR;
   const curDay = getCurrentDayKey();
+  const curMonth = getCurrentMonthKey();
 
   try {
     return await runTransaction(db, async (tx) => {
@@ -2646,14 +2750,20 @@ export async function buyExtraVideoMinutesPack(params: {
       const nextTotalInr = Math.min(1000000, base.totalTopUpInr + addedInr);
       const nextRecord: VipMemberPerksRecord = {
         ...base,
+        idChangesUsedThisMonth: Math.min(MONTHLY_VIP_ID_CHANGE_LIMIT, base.idChangesUsedThisMonth),
         videoCallDayKey: curDay,
+        videoCallMonthKey: curMonth,
         extraVideoSecondsBalance: nextExtra,
         totalTopUpInr: nextTotalInr,
       };
 
       if (snap.exists()) {
         tx.update(ref, {
+          idChangesUsedThisMonth: nextRecord.idChangesUsedThisMonth,
           videoCallDayKey: curDay,
+          videoCallMonthKey: curMonth,
+          monthlyVideoSecondsUsedThisMonth: nextRecord.monthlyVideoSecondsUsedThisMonth,
+          dailyVideoSecondsUsedToday: nextRecord.dailyVideoSecondsUsedToday,
           extraVideoSecondsBalance: nextExtra,
           totalTopUpInr: nextTotalInr,
           updatedAt: serverTimestamp(),
@@ -3438,6 +3548,10 @@ export interface OpeningAdRecord {
   mediaSizeBytes: number;
   mediaDurationSec: number;
   mediaKey: string;
+  mediaUrl?: string;
+  mediaStoragePath?: string;
+  aspectRatio?: '9:16';
+  isActive?: boolean;
   previewDataUrl?: string;
   scopeType: OpeningAdScopeType;
   countries: string[];
@@ -3485,6 +3599,13 @@ function mapDocToOpeningAd(id: string, data: Record<string, unknown>): OpeningAd
     mediaSizeBytes: Math.max(1, Number(data.mediaSizeBytes || 0)),
     mediaDurationSec: Math.max(0, Number(data.mediaDurationSec || 0)),
     mediaKey: String(data.mediaKey || id),
+    mediaUrl: typeof data.mediaUrl === 'string' && data.mediaUrl ? data.mediaUrl : undefined,
+    mediaStoragePath:
+      typeof data.mediaStoragePath === 'string' && data.mediaStoragePath
+        ? data.mediaStoragePath
+        : undefined,
+    aspectRatio: '9:16',
+    isActive: data.isActive !== false,
     previewDataUrl: typeof data.previewDataUrl === 'string' ? data.previewDataUrl : undefined,
     scopeType,
     countries: Array.isArray(data.countries) ? data.countries.map(String) : ['IN'],
@@ -3506,6 +3627,37 @@ function mapDocToOpeningAd(id: string, data: Record<string, unknown>): OpeningAd
     reviewedByEmail: typeof data.reviewedByEmail === 'string' ? data.reviewedByEmail : undefined,
     updatedAtMs: Math.trunc(Number(data.updatedAtMs || Date.now())),
   };
+}
+
+export async function uploadOpeningBannerAsset(params: {
+  adminUser: User;
+  adId: string;
+  file: File;
+}): Promise<{ downloadUrl: string; storagePath: string }> {
+  const { adminUser, adId, file } = params;
+  if (!isMainAdminUser(adminUser)) {
+    throw new Error('Only Main Admin can upload App Opening 9:16 video or poster assets.');
+  }
+  const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
+  const storagePath = `opening_banners/${adId}/${Date.now()}_${cleanFileName}`;
+  const fileRef = storageRef(storage, storagePath);
+  const lower = cleanFileName.toLowerCase();
+  const contentType =
+    file.type ||
+    (lower.endsWith('.mp4')
+      ? 'video/mp4'
+      : lower.endsWith('.webm')
+      ? 'video/webm'
+      : lower.endsWith('.mov')
+      ? 'video/quicktime'
+      : lower.endsWith('.webp')
+      ? 'image/webp'
+      : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+      ? 'image/jpeg'
+      : 'image/png');
+  await uploadBytes(fileRef, file, { contentType });
+  const downloadUrl = await getDownloadURL(fileRef);
+  return { downloadUrl, storagePath };
 }
 
 export async function submitOpeningAd(params: {
@@ -3554,9 +3706,11 @@ export async function submitOpeningAd(params: {
     title: (params.title.trim() || 'MEEi Opening Banner Ad').slice(0, 120),
     mediaKind: params.mediaKind,
     mediaFileName: (params.mediaFileName || 'banner.jpg').slice(0, 140),
-    mediaSizeBytes: Math.min(5242880, Math.max(1, Math.trunc(params.mediaSizeBytes))),
-    mediaDurationSec: Math.min(10, Math.max(0, Number(params.mediaDurationSec || 0))),
+    mediaSizeBytes: Math.min(31457280, Math.max(1, Math.trunc(params.mediaSizeBytes))),
+    mediaDurationSec: Math.min(30, Math.max(0, Number(params.mediaDurationSec || 0))),
     mediaKey: params.mediaKey.slice(0, 140),
+    aspectRatio: '9:16',
+    isActive: true,
     scopeType: params.scopeType,
     countries: cleanCountries,
     budgetInr: total,
@@ -3595,12 +3749,15 @@ export async function submitOpeningAd(params: {
 
 export async function publishAdminDirectOpeningAd(params: {
   adminUser: User;
+  adId?: string;
   title: string;
   mediaKind: 'photo' | 'video';
   mediaFileName: string;
   mediaSizeBytes: number;
   mediaDurationSec: number;
   mediaKey: string;
+  mediaUrl?: string;
+  mediaStoragePath?: string;
   previewDataUrl?: string;
   scopeType: OpeningAdScopeType;
   countries: string[];
@@ -3609,12 +3766,16 @@ export async function publishAdminDirectOpeningAd(params: {
   targetProfileUid?: string;
   targetProfilePublicId?: string;
   targetWebsiteUrl?: string;
+  isActive?: boolean;
 }): Promise<OpeningAdRecord> {
   if (!isMainAdminUser(params.adminUser)) {
     throw new Error('Only Main Admin can publish direct full-size App Opening Banners.');
   }
   const cleanSlot = Math.max(1, Math.min(4, Math.trunc(params.slotNumber || 1)));
-  const adId = `opad_admin_slot_${cleanSlot}_${Date.now()}`;
+  const adId = (params.adId || `opad_admin_slot_${cleanSlot}_${Date.now()}`).replace(
+    /[^a-zA-Z0-9_-]/g,
+    '_'
+  );
   const nowMs = Math.trunc(Date.now());
   const cleanCountries = (params.countries.length > 0 ? params.countries : ['GLOBAL'])
     .map((c) => c.trim().toUpperCase().slice(0, 12))
@@ -3628,9 +3789,11 @@ export async function publishAdminDirectOpeningAd(params: {
     title: (params.title.trim() || 'MEEi Official Opening Spotlight').slice(0, 120),
     mediaKind: params.mediaKind,
     mediaFileName: (params.mediaFileName || 'official-banner.jpg').slice(0, 140),
-    mediaSizeBytes: Math.min(5242880, Math.max(1024, Math.trunc(params.mediaSizeBytes || 2048))),
-    mediaDurationSec: Math.min(10, Math.max(0, Number(params.mediaDurationSec || 0))),
+    mediaSizeBytes: Math.min(31457280, Math.max(1024, Math.trunc(params.mediaSizeBytes || 2048))),
+    mediaDurationSec: Math.min(30, Math.max(0, Number(params.mediaDurationSec || 0))),
     mediaKey: params.mediaKey.slice(0, 140),
+    aspectRatio: '9:16',
+    isActive: params.isActive !== false,
     scopeType: params.scopeType,
     countries: cleanCountries,
     budgetInr: 0,
@@ -3654,6 +3817,12 @@ export async function publishAdminDirectOpeningAd(params: {
     updatedAt: serverTimestamp(),
   };
 
+  if (params.mediaUrl && params.mediaUrl.trim()) {
+    payload.mediaUrl = params.mediaUrl.trim().slice(0, 1500);
+  }
+  if (params.mediaStoragePath && params.mediaStoragePath.trim()) {
+    payload.mediaStoragePath = params.mediaStoragePath.trim().slice(0, 500);
+  }
   if (params.destinationType === 'website' && params.targetWebsiteUrl) {
     payload.targetWebsiteUrl = params.targetWebsiteUrl.trim().slice(0, 500);
   }
@@ -3666,6 +3835,25 @@ export async function publishAdminDirectOpeningAd(params: {
     return mapDocToOpeningAd(adId, payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `openingAds/${adId}`);
+  }
+}
+
+export async function toggleOpeningAdActiveByAdmin(
+  adminUser: User,
+  ad: OpeningAdRecord
+): Promise<void> {
+  if (!isMainAdminUser(adminUser)) {
+    throw new Error('Only Main Admin can toggle App Opening media state.');
+  }
+  const path = `openingAds/${ad.adId}`;
+  try {
+    await updateDoc(doc(db, 'openingAds', ad.adId), {
+      isActive: ad.isActive === false,
+      updatedAtMs: Math.trunc(Date.now()),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
 
@@ -3707,6 +3895,7 @@ export function subscribeToApprovedOpeningAds(
       onAds(
         snap.docs
           .map((d) => mapDocToOpeningAd(d.id, d.data() as Record<string, unknown>))
+          .filter((ad) => ad.isActive !== false)
           .sort((a, b) => (a.slotNumber || 9) - (b.slotNumber || 9) || b.updatedAtMs - a.updatedAtMs)
       );
     },
@@ -3802,9 +3991,20 @@ export async function reviewOpeningAdByAdmin(params: {
   }
 }
 
-export async function deleteOpeningAdByAdmin(adminUser: User, adId: string): Promise<void> {
+export async function deleteOpeningAdByAdmin(
+  adminUser: User,
+  adId: string,
+  mediaStoragePath?: string
+): Promise<void> {
   if (!isMainAdminUser(adminUser)) {
     throw new Error('Only Main Admin can delete App Opening Ads.');
+  }
+  if (mediaStoragePath) {
+    try {
+      await deleteObject(storageRef(storage, mediaStoragePath));
+    } catch {
+      // Ignore missing storage asset
+    }
   }
   try {
     await deleteDoc(doc(db, 'openingAds', adId));
@@ -3813,22 +4013,34 @@ export async function deleteOpeningAdByAdmin(adminUser: User, adId: string): Pro
   }
 }
 
-// ---------- BIG-SCREEN VIRTUAL GIFT MANAGER, WALLET & ATOMIC GIFT TRANSACTIONS ----------
+// ---------- BIG-SCREEN & SMALL VIRTUAL GIFT MANAGER, WALLET & ATOMIC GIFT TRANSACTIONS ----------
 function mapDocToVirtualGift(id: string, data: Record<string, unknown>): VirtualGiftRecord {
   const rawCat = String(data.category || 'Big Screen') as VirtualGiftCategory;
   const category: VirtualGiftCategory = ['Big Screen', 'Luxury', 'SVIP', 'Event'].includes(rawCat)
     ? rawCat
     : 'Big Screen';
   const rawAnim = String(data.animationType || 'none') as VirtualGiftAnimationType;
-  const animationType: VirtualGiftAnimationType = ['lottie', 'mp4', 'webp', 'none'].includes(
+  const animationType: VirtualGiftAnimationType = ['lottie', 'mp4', 'webp', 'gif', 'none'].includes(
     rawAnim
   )
     ? rawAnim
     : 'none';
+  const giftSize: VirtualGiftSize =
+    data.giftSize === 'small'
+      ? 'small'
+      : data.giftSize === 'big'
+      ? 'big'
+      : category === 'Big Screen'
+      ? 'big'
+      : Number(data.diamondPrice ?? 100) < 300
+      ? 'small'
+      : 'big';
+
   return {
     giftId: String(data.giftId || id),
     name: String(data.name || 'Royal Gift'),
     category,
+    giftSize,
     diamondPrice: Math.max(0, Math.round(Number(data.diamondPrice ?? 100))),
     beansReward: Math.max(0, Math.round(Number(data.beansReward ?? 50))),
     thumbnailUrl: String(data.thumbnailUrl || ''),
@@ -3858,14 +4070,25 @@ export async function uploadVirtualGiftAsset(params: {
   const cleanFileName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80);
   const storagePath = `virtual_gifts/${giftId}/${slot}_${Date.now()}_${cleanFileName}`;
   const fileRef = storageRef(storage, storagePath);
+  const lower = cleanFileName.toLowerCase();
   const contentType =
     file.type ||
-    (cleanFileName.endsWith('.json')
+    (lower.endsWith('.json')
       ? 'application/json'
-      : cleanFileName.endsWith('.mp4')
+      : lower.endsWith('.mp4')
       ? 'video/mp4'
-      : cleanFileName.endsWith('.webp')
+      : lower.endsWith('.webm')
+      ? 'video/webm'
+      : lower.endsWith('.mov')
+      ? 'video/quicktime'
+      : lower.endsWith('.gif')
+      ? 'image/gif'
+      : lower.endsWith('.webp')
       ? 'image/webp'
+      : lower.endsWith('.svg')
+      ? 'image/svg+xml'
+      : lower.endsWith('.jpg') || lower.endsWith('.jpeg')
+      ? 'image/jpeg'
       : 'image/png');
   await uploadBytes(fileRef, file, { contentType });
   const downloadUrl = await getDownloadURL(fileRef);
@@ -3904,6 +4127,7 @@ export async function saveVirtualGiftByAdmin(
     giftId?: string;
     name: string;
     category: VirtualGiftCategory;
+    giftSize?: VirtualGiftSize;
     diamondPrice: number;
     beansReward: number;
     thumbnailUrl: string;
@@ -3929,11 +4153,13 @@ export async function saveVirtualGiftByAdmin(
   const cleanBeans = Math.max(0, Math.min(2000000, Math.round(Number(input.beansReward) || 0)));
   const cleanDuration = Math.max(2, Math.min(20, Math.round(Number(input.durationSeconds) || 5)));
   const cleanSortOrder = Math.max(0, Math.min(9999, Math.round(Number(input.sortOrder) || 10)));
+  const cleanSize: VirtualGiftSize = input.giftSize === 'small' ? 'small' : 'big';
 
   const payload: Record<string, unknown> = {
     giftId,
     name: (input.name.trim() || 'Royal Gift').slice(0, 80),
     category: input.category,
+    giftSize: cleanSize,
     diamondPrice: cleanPrice,
     beansReward: cleanBeans,
     thumbnailUrl: input.thumbnailUrl.trim().slice(0, 1500),
@@ -4182,6 +4408,7 @@ export async function sendVirtualGiftTransaction(params: {
         hostName: (hostName || 'Live Host').slice(0, 80),
         giftId: liveGift.giftId,
         giftName: liveGift.name,
+        giftSize: liveGift.giftSize || 'big',
         thumbnailUrl: liveGift.thumbnailUrl,
         animationUrl: liveGift.animationUrl,
         animationType: liveGift.animationType,
@@ -4206,6 +4433,7 @@ export async function sendVirtualGiftTransaction(params: {
         hostName: txRecord.hostName,
         giftId: liveGift.giftId,
         giftName: liveGift.name,
+        giftSize: liveGift.giftSize || 'big',
         thumbnailUrl: liveGift.thumbnailUrl,
         animationUrl: liveGift.animationUrl,
         animationType: liveGift.animationType,
@@ -4242,46 +4470,71 @@ export function subscribeToRoomGiftEvents(
 ): Unsubscribe {
   const cleanRoomId = (roomId || 'global_live_house').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
   const path = 'roomGiftEvents';
-  const q = query(collection(db, path), where('roomId', '==', cleanRoomId), limit(30));
-  return onSnapshot(
-    q,
-    (snap) => {
-      const list = snap.docs
-        .map((d) => {
-          const data = d.data() as Record<string, unknown>;
-          return {
-            eventId: String(data.eventId || d.id),
-            roomId: String(data.roomId || cleanRoomId),
-            roomType: data.roomType === 'creator_studio' ? 'creator_studio' : 'live_house',
-            senderUid: String(data.senderUid || ''),
-            senderName: String(data.senderName || 'MEEi Member'),
-            hostUid: String(data.hostUid || ''),
-            hostName: String(data.hostName || 'Host'),
-            giftId: String(data.giftId || ''),
-            giftName: String(data.giftName || 'Gift'),
-            thumbnailUrl: String(data.thumbnailUrl || ''),
-            animationUrl: typeof data.animationUrl === 'string' ? data.animationUrl : undefined,
-            animationType: (['lottie', 'mp4', 'webp', 'none'].includes(String(data.animationType))
-              ? String(data.animationType)
-              : 'none') as VirtualGiftAnimationType,
-            durationSeconds: Math.max(2, Math.min(20, Math.round(Number(data.durationSeconds ?? 5)))),
-            qty: Math.max(1, Math.round(Number(data.qty ?? 1))),
-            diamondsSpent: Math.max(0, Math.round(Number(data.diamondsSpent ?? 0))),
-            beansEarned: Math.max(0, Math.round(Number(data.beansEarned ?? 0))),
-            createdAtMs: Math.trunc(Number(data.createdAtMs || Date.now())),
-          } satisfies RoomGiftEventRecord;
-        })
-        .sort((a, b) => a.createdAtMs - b.createdAtMs);
-      onEvents(list);
-    },
-    (error) => {
-      try {
-        handleFirestoreError(error, OperationType.LIST, path);
-      } catch (wrapped) {
-        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+  let innerUnsub: Unsubscribe | null = null;
+  let disposed = false;
+
+  const attachListener = () => {
+    if (disposed || innerUnsub) return;
+    const q = query(collection(db, path), where('roomId', '==', cleanRoomId), limit(30));
+    innerUnsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            return {
+              eventId: String(data.eventId || d.id),
+              roomId: String(data.roomId || cleanRoomId),
+              roomType: data.roomType === 'creator_studio' ? 'creator_studio' : 'live_house',
+              senderUid: String(data.senderUid || ''),
+              senderName: String(data.senderName || 'MEEi Member'),
+              hostUid: String(data.hostUid || ''),
+              hostName: String(data.hostName || 'Host'),
+              giftId: String(data.giftId || ''),
+              giftName: String(data.giftName || 'Gift'),
+              giftSize: data.giftSize === 'small' ? 'small' : 'big',
+              thumbnailUrl: String(data.thumbnailUrl || ''),
+              animationUrl: typeof data.animationUrl === 'string' ? data.animationUrl : undefined,
+              animationType: (['lottie', 'mp4', 'webp', 'gif', 'none'].includes(String(data.animationType))
+                ? String(data.animationType)
+                : 'none') as VirtualGiftAnimationType,
+              durationSeconds: Math.max(2, Math.min(20, Math.round(Number(data.durationSeconds ?? 5)))),
+              qty: Math.max(1, Math.round(Number(data.qty ?? 1))),
+              diamondsSpent: Math.max(0, Math.round(Number(data.diamondsSpent ?? 0))),
+              beansEarned: Math.max(0, Math.round(Number(data.beansEarned ?? 0))),
+              createdAtMs: Math.trunc(Number(data.createdAtMs || Date.now())),
+            } satisfies RoomGiftEventRecord;
+          })
+          .sort((a, b) => a.createdAtMs - b.createdAtMs);
+        onEvents(list);
+      },
+      (error) => {
+        try {
+          handleFirestoreError(error, OperationType.LIST, path);
+        } catch (wrapped) {
+          onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+        }
       }
+    );
+  };
+
+  const authUnsub = onAuthStateChanged(auth, (currentUser) => {
+    if (disposed) return;
+    if (currentUser) {
+      attachListener();
+    } else {
+      innerUnsub?.();
+      innerUnsub = null;
+      onEvents([]);
     }
-  );
+  });
+
+  return () => {
+    disposed = true;
+    authUnsub();
+    innerUnsub?.();
+    innerUnsub = null;
+  };
 }
 
 // ---------- SVIP PANEL & ADMIN APPROVAL / REFUND QUEUE ----------
@@ -5390,12 +5643,16 @@ export function subscribeToAllPremiumApplicationsForAdmin(
       onApps(
         snap.docs.map((d) => {
           const data = d.data() as Record<string, unknown>;
+          const cleanSlot = normalizeCreatorVideoCallSlot(
+            typeof data.videoCallSlot === 'string' ? data.videoCallSlot : ''
+          );
           return {
             appId: d.id,
             id: d.id,
             applicantUid: String(data.applicantUid || ''),
             creatorName: String(data.creatorName || ''),
             category: String(data.category || ''),
+            ...(cleanSlot ? { videoCallSlot: cleanSlot } : {}),
             note: typeof data.note === 'string' ? data.note : '',
             status: (data.status as PremiumApplicationRecord['status']) || 'PENDING_ADMIN_APPROVAL',
             createdAt: data.createdAt,

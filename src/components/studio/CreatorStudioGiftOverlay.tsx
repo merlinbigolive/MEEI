@@ -54,6 +54,7 @@ export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> =
         hostName: 'Stage Preview',
         giftId: previewGift.giftId,
         giftName: previewGift.name,
+        giftSize: previewGift.giftSize || 'big',
         thumbnailUrl: previewGift.thumbnailUrl,
         animationUrl: previewGift.animationUrl,
         animationType: previewGift.animationType,
@@ -80,7 +81,7 @@ export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> =
       lottieInstanceRef.current = null;
     }
 
-    const durationMs = Math.min(18000, Math.max(2500, (activeItem.durationSeconds || 5) * 1000));
+    const durationMs = Math.min(18000, Math.max(2200, (activeItem.durationSeconds || 5) * 1000));
     let cancelled = false;
 
     if (activeItem.animationType === 'lottie' && activeItem.animationUrl && lottieHostRef.current) {
@@ -135,21 +136,82 @@ export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> =
   if (!activeItem) return null;
 
   const hasAnimUrl = Boolean(activeItem.animationUrl && activeItem.animationType !== 'none');
+  const isImageAnim = activeItem.animationType === 'webp' || activeItem.animationType === 'gif';
+  const isSmallGift = activeItem.giftSize === 'small';
+
+  if (isSmallGift) {
+    return (
+      <div
+        className={`pointer-events-none absolute inset-x-0 top-20 z-50 flex flex-col items-center px-4 ${className}`}
+        aria-live="polite"
+      >
+        <div className="cs-gift-overlay-pop w-full max-w-[248px] rounded-3xl sheet-surface border-2 border-[#E6B84C]/65 shadow-2xl p-3 flex flex-col items-center gap-2">
+          <div className="w-full px-2.5 py-1 rounded-full pill-gradient-active flex items-center justify-center gap-1.5">
+            <Sparkles className="w-3 h-3 shrink-0" />
+            <span className="text-[10.5px] font-extrabold truncate">
+              {activeItem.senderName} → {activeItem.giftName} ×{activeItem.qty}
+            </span>
+          </div>
+
+          <div className="w-28 h-28 rounded-2xl bg-[#120B07] border border-[#E6B84C]/35 flex items-center justify-center overflow-hidden p-1.5">
+            {hasAnimUrl && activeItem.animationType === 'lottie' && (
+              <div ref={lottieHostRef} className="w-full h-full" />
+            )}
+
+            {hasAnimUrl && activeItem.animationType === 'mp4' && (
+              <video
+                key={activeItem.animationUrl}
+                src={activeItem.animationUrl}
+                autoPlay
+                muted
+                playsInline
+                loop
+                className="w-full h-full object-contain rounded-xl"
+              />
+            )}
+
+            {hasAnimUrl && isImageAnim && (
+              <img
+                src={activeItem.animationUrl}
+                alt={activeItem.giftName}
+                className="w-full h-full object-contain rounded-xl"
+              />
+            )}
+
+            {(!hasAnimUrl || activeItem.animationType === 'none') && activeItem.thumbnailUrl && (
+              <img
+                src={activeItem.thumbnailUrl}
+                alt={activeItem.giftName}
+                className="w-full h-full object-contain rounded-xl"
+              />
+            )}
+          </div>
+
+          <div className="font-mono-tabular px-3 py-1 rounded-full pill-gradient-active text-[10px] font-extrabold flex items-center gap-1">
+            <Gem className="w-3 h-3" />
+            <span>{activeItem.diamondsSpent.toLocaleString()}</span>
+            <span className="opacity-65">·</span>
+            <span>+{activeItem.beansEarned.toLocaleString()} Beans</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#12081F]/40 backdrop-blur-[2px] ${className}`}
+      className={`pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center overflow-hidden bg-[#120B07]/45 backdrop-blur-[2px] ${className}`}
       aria-live="polite"
     >
       {/* Top Celebration Banner */}
       <div className="absolute top-14 inset-x-4 flex justify-center z-20">
-        <div className="cs-gift-overlay-pop px-4 py-2 rounded-full sheet-surface border-2 border-[#6C9BF2] shadow-2xl flex items-center gap-2 max-w-[92%]">
+        <div className="cs-gift-overlay-pop px-4 py-2 rounded-full sheet-surface border-2 border-[#E6B84C]/65 shadow-2xl flex items-center gap-2 max-w-[92%]">
           <span className="w-6 h-6 rounded-full pill-gradient-active flex items-center justify-center shrink-0">
             <Sparkles className="w-3.5 h-3.5" />
           </span>
-          <span className="text-xs font-extrabold text-[#1B0F29] truncate">
+          <span className="text-xs font-extrabold text-[#FBF6EF] truncate">
             {activeItem.senderName} sent{' '}
-            <span className="text-[#574170]">
+            <span className="text-[#F6D365]">
               {activeItem.giftName} ×{activeItem.qty}
             </span>{' '}
             → {activeItem.hostName}
@@ -171,27 +233,27 @@ export const CreatorStudioGiftOverlay: React.FC<CreatorStudioGiftOverlayProps> =
             muted
             playsInline
             loop
-            className="w-full h-full max-w-[390px] max-h-[620px] object-contain drop-shadow-[0_18px_36px_rgba(42,200,230,0.3)]"
+            className="w-full h-full max-w-[390px] max-h-[620px] object-contain drop-shadow-[0_18px_36px_rgba(244,201,107,0.3)]"
           />
         )}
 
-        {hasAnimUrl && activeItem.animationType === 'webp' && (
+        {hasAnimUrl && isImageAnim && (
           <img
             src={activeItem.animationUrl}
             alt={activeItem.giftName}
-            className="w-full h-full max-w-[380px] max-h-[540px] object-contain cs-gift-overlay-pop drop-shadow-[0_18px_36px_rgba(148,114,232,0.3)]"
+            className="w-full h-full max-w-[380px] max-h-[540px] object-contain cs-gift-overlay-pop drop-shadow-[0_18px_36px_rgba(212,175,55,0.3)]"
           />
         )}
 
         {(!hasAnimUrl || activeItem.animationType === 'none') && activeItem.thumbnailUrl && (
-          <div className="flex flex-col items-center gap-2 gift-float-pop px-6 py-4 rounded-3xl sheet-surface border-2 border-[#6C9BF2]">
+          <div className="flex flex-col items-center gap-2 gift-float-pop px-6 py-4 rounded-3xl sheet-surface border-2 border-[#E6B84C]/65">
             <img
               src={activeItem.thumbnailUrl}
               alt={activeItem.giftName}
               className="w-36 h-36 object-contain rounded-2xl"
             />
-            <span className="text-xs font-extrabold text-[#1B0F29]">{activeItem.giftName}</span>
-            <span className="text-[10px] font-mono-tabular font-extrabold text-[#574170]">
+            <span className="text-xs font-extrabold text-[#FBF6EF]">{activeItem.giftName}</span>
+            <span className="text-[10px] font-mono-tabular font-extrabold text-[#F6D365]">
               💎 {activeItem.diamondsSpent.toLocaleString()}
             </span>
           </div>

@@ -213,9 +213,9 @@ const DEFAULT_MUSIC_TRACKS: StudioMusicTrack[] = [
 
 const BUBBLE_ICONS = ['❤️', '👍', '💖', '🩷', '💜', '👍🏻'];
 const BUBBLE_GRADIENTS = [
-  'linear-gradient(135deg, rgba(42,200,230,0.92), rgba(108,155,242,0.92))',
-  'linear-gradient(135deg, rgba(108,155,242,0.92), rgba(148,114,232,0.92))',
-  'linear-gradient(135deg, rgba(247,243,252,0.96), rgba(239,232,248,0.96))',
+  'linear-gradient(135deg, rgba(246,211,101,0.94), rgba(212,175,55,0.92))',
+  'linear-gradient(135deg, rgba(212,175,55,0.92), rgba(185,119,41,0.92))',
+  'linear-gradient(135deg, rgba(251,246,239,0.96), rgba(243,229,208,0.96))',
 ];
 
 function mapInitialMode(
@@ -1906,11 +1906,11 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
      ========================================================================= */
   if (activeModeration) {
     return (
-      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#12081F] text-[#FAF7F2]">
+      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#120B07] text-[#FAF7F2]">
         <div className="max-w-xs w-full rounded-[28px] sheet-surface p-6 space-y-4">
-          <Shield className="w-10 h-10 text-[#574170] mx-auto" />
-          <h2 className="text-base font-extrabold text-[#1B0F29]">Studio Access Restricted</h2>
-          <p className="text-xs font-bold text-[#574170]">
+          <Shield className="w-10 h-10 text-[#D6C2AA] mx-auto" />
+          <h2 className="text-base font-extrabold text-[#FBF6EF]">Studio Access Restricted</h2>
+          <p className="text-xs font-bold text-[#D6C2AA]">
             {activeModeration.warningText ||
               `An active moderation hold (${activeModeration.banStatus.replace(/_/g, ' ')}) applies to this account.`}
           </p>
@@ -1928,11 +1928,11 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
   if (isPermanentlyUnder18 || !canAccessLive18Plus) {
     return (
-      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#12081F] text-[#FAF7F2]">
+      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#120B07] text-[#FAF7F2]">
         <div className="max-w-xs w-full rounded-[28px] sheet-surface p-6 space-y-4">
-          <Shield className="w-10 h-10 text-[#574170] mx-auto" />
-          <h2 className="text-base font-extrabold text-[#1B0F29]">18+ Live Studio Safety Gate</h2>
-          <p className="text-xs font-bold text-[#574170]">
+          <Shield className="w-10 h-10 text-[#D6C2AA] mx-auto" />
+          <h2 className="text-base font-extrabold text-[#FBF6EF]">18+ Live Studio Safety Gate</h2>
+          <p className="text-xs font-bold text-[#D6C2AA]">
             {isPermanentlyUnder18
               ? 'Creator Live Studio is restricted for under-18 accounts.'
               : 'Confirm you are 18+ to unlock MEEi Creator Live Studio.'}
@@ -1963,11 +1963,11 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
   if (!privateUnlocked && watchingRoom && watchingRoom.mode === 'private_room') {
     return (
-      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#12081F] text-[#FAF7F2]">
+      <div className="unified-studio-shell relative w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#120B07] text-[#FAF7F2]">
         <div className="max-w-xs w-full rounded-[28px] sheet-surface p-5 space-y-3.5">
-          <Lock className="w-9 h-9 text-[#574170] mx-auto" />
-          <h2 className="text-base font-extrabold text-[#1B0F29]">Private Live Room</h2>
-          <p className="text-xs font-bold text-[#574170]">
+          <Lock className="w-9 h-9 text-[#D6C2AA] mx-auto" />
+          <h2 className="text-base font-extrabold text-[#FBF6EF]">Private Live Room</h2>
+          <p className="text-xs font-bold text-[#D6C2AA]">
             Enter {watchingRoom.hostName}&apos;s passcode or request private room entry.
           </p>
           <input
@@ -1975,7 +1975,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             value={passcodePromptInput}
             onChange={(e) => setPasscodePromptInput(e.target.value)}
             placeholder="Room passcode..."
-            className="w-full rounded-2xl option-card px-3 py-2 text-xs font-mono-tabular font-bold text-center text-[#1B0F29] focus:outline-none"
+            className="w-full rounded-2xl option-card px-3 py-2 text-xs font-mono-tabular font-bold text-center text-[#FBF6EF] focus:outline-none"
           />
           <button
             type="button"
@@ -2020,7 +2020,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-full py-2 rounded-full option-card text-xs font-bold text-[#574170] cursor-pointer"
+            className="w-full py-2 rounded-full option-card text-xs font-bold text-[#D6C2AA] cursor-pointer"
           >
             Close
           </button>
@@ -2051,14 +2051,14 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   return (
     <div
       ref={rootFrameRef}
-      className="unified-studio-shell relative w-full h-full golden-rim-frame bg-[#12081F] text-[#FFFDF7] overflow-hidden flex flex-col select-none"
+      className="unified-studio-shell relative w-full h-full golden-rim-frame bg-[#120B07] text-[#FFFDF7] overflow-hidden flex flex-col select-none"
     >
       {/* =====================================================================
           TOP UNIFIED FLOW BAR (1. Pre-Live | 2. Creator Live | 3. Viewer Live | Exit)
           ===================================================================== */}
       <nav
         aria-label="Unified Studio Flow"
-        className="relative z-40 px-2.5 py-2 bg-[#170E1E]/95 backdrop-blur-md border-b border-white/10 flex items-center gap-1 shrink-0"
+        className="relative z-40 px-2.5 py-2 bg-[#1C120C]/95 backdrop-blur-md border-b border-white/10 flex items-center gap-1 shrink-0"
       >
         <button
           type="button"
@@ -2121,7 +2121,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               const y = Math.max(70, Math.min(rect.height - 90, e.clientY - rect.top));
               setFocusReticle({ x, y, key: Date.now() });
             }}
-            className="absolute inset-0 z-0 overflow-hidden bg-[#170E1E]"
+            className="absolute inset-0 z-0 overflow-hidden bg-[#1C120C]"
           >
             {/* Solo Full-Screen Camera Layer (Hidden only during Creator PK Split-Screen) */}
             {!(flowScreen === 'creator' && pkActive) && (
@@ -2162,9 +2162,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             {/* 50/50 Split-Screen PK Battle Arena (Creator Live PK) */}
             {flowScreen === 'creator' && pkActive && (
               <div className="absolute inset-0 flex flex-col pt-24 pb-24 px-2.5 gap-2">
-                <div className="relative grid grid-cols-2 gap-1.5 h-[48%] rounded-3xl overflow-hidden border border-[#6C9BF2]/80 shadow-2xl bg-[#170E1E]">
+                <div className="relative grid grid-cols-2 gap-1.5 h-[48%] rounded-3xl overflow-hidden border border-[#E6B84C]/55 shadow-2xl bg-[#1C120C]">
                   {/* Left: Host Live Camera */}
-                  <div className="relative h-full bg-[#1C1222] overflow-hidden">
+                  <div className="relative h-full bg-[#1C120C] overflow-hidden">
                     {realCamReady && cameraEnabled ? (
                       <video
                         ref={(el) => {
@@ -2195,7 +2195,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   </div>
 
                   {/* Right: Opponent Stream */}
-                  <div className="relative h-full bg-[#1C1222] overflow-hidden">
+                  <div className="relative h-full bg-[#1C120C] overflow-hidden">
                     <img
                       src={pkParticipants[1]?.photo || backBackdropUrl}
                       alt={pkParticipants[1]?.name || 'Opponent'}
@@ -2219,17 +2219,17 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   </div>
 
                   {/* Bottom PK Progress Tug-of-War Bar */}
-                  <div className="absolute inset-x-2 bottom-2 h-2.5 rounded-full bg-[#12081F]/85 overflow-hidden border border-white/25 flex">
+                  <div className="absolute inset-x-2 bottom-2 h-2.5 rounded-full bg-[#120B07]/85 overflow-hidden border border-white/25 flex">
                     {(() => {
                       const total = Math.max(1, displayLeftPkScore + displayRightPkScore);
                       const leftPct = Math.round((displayLeftPkScore / total) * 100);
                       return (
                         <>
                           <div
-                            className="h-full bg-gradient-to-r from-[#17E8FF] to-[#6BA5FF] transition-all duration-300"
+                            className="h-full bg-gradient-to-r from-[#F6D365] to-[#D4AF37] transition-all duration-300"
                             style={{ width: `${Math.max(15, Math.min(85, leftPct))}%` }}
                           />
-                          <div className="flex-1 h-full bg-gradient-to-r from-[#A67CFF] to-[#EC4899]" />
+                          <div className="flex-1 h-full bg-gradient-to-r from-[#B97729] to-[#EC4899]" />
                         </>
                       );
                     })()}
@@ -2253,9 +2253,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               <div
                 key={focusReticle.key}
                 style={{ left: `${focusReticle.x}px`, top: `${focusReticle.y}px` }}
-                className="focus-reticle-anim pointer-events-none absolute w-16 h-16 rounded-2xl border-2 border-[#17E8FF] shadow-[0_0_16px_rgba(23,232,255,0.65)]"
+                className="focus-reticle-anim pointer-events-none absolute w-16 h-16 rounded-2xl border-2 border-[#F6D365] shadow-[0_0_16px_rgba(23,232,255,0.65)]"
               >
-                <span className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#0A0A0D]/90 text-[8px] font-mono-tabular font-extrabold text-[#17E8FF]">
+                <span className="absolute -top-4 left-1/2 -translate-x-1/2 px-1.5 py-0.5 rounded bg-[#0A0A0D]/90 text-[8px] font-mono-tabular font-extrabold text-[#F6D365]">
                   AF
                 </span>
               </div>
@@ -2292,7 +2292,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     onClick={handleToggleHostFollow}
                     className={`mt-1 w-full px-3 py-0.5 rounded-full text-[9px] font-extrabold leading-tight tracking-wide text-center transition cursor-pointer ${
                       isHostFollowed
-                        ? 'bg-[#F7F3FC] text-[#574170] border border-[#D8C9EE]'
+                        ? 'bg-[#281910] text-[#D6C2AA] border border-[#E6B84C]/45'
                         : 'pill-gradient-active hover:brightness-105'
                     }`}
                   >
@@ -2305,7 +2305,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 type="button"
                 onClick={() => switchFlowScreen('creator')}
                 aria-label="Go to Creator Live"
-                className="w-9 h-9 rounded-full frosted-hud hover:border-[#17E8FF] flex items-center justify-center text-[#FFFDF7] transition shrink-0 cursor-pointer"
+                className="w-9 h-9 rounded-full frosted-hud hover:border-[#F6D365] flex items-center justify-center text-[#FFFDF7] transition shrink-0 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -2317,11 +2317,11 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleCameraPower}
-                  className="px-3.5 py-1.5 rounded-full frosted-hud hover:border-[#17E8FF] text-[10px] font-extrabold text-[#FFFDF7] flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+                  className="px-3.5 py-1.5 rounded-full frosted-hud hover:border-[#F6D365] text-[10px] font-extrabold text-[#FFFDF7] flex items-center gap-1.5 shadow-lg transition cursor-pointer"
                 >
                   <span
                     className={`w-2 h-2 rounded-full ${
-                      cameraEnabled ? 'bg-[#17E8FF] live-pulse-dot' : 'bg-[#FF8A9B]'
+                      cameraEnabled ? 'bg-[#F6D365] live-pulse-dot' : 'bg-[#FF8A9B]'
                     }`}
                   />
                   <span>{cameraEnabled ? 'Live Camera ON' : 'Live Camera OFF'}</span>
@@ -2342,9 +2342,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   <button
                     type="button"
                     onClick={() => onOpenCreatorCenter(flowScreen)}
-                    className="px-3 py-1.5 rounded-full frosted-hud hover:border-[#17E8FF] text-[10px] font-extrabold text-[#FFFDF7] flex items-center gap-1.5 shadow-lg transition cursor-pointer"
+                    className="px-3 py-1.5 rounded-full frosted-hud hover:border-[#F6D365] text-[10px] font-extrabold text-[#FFFDF7] flex items-center gap-1.5 shadow-lg transition cursor-pointer"
                   >
-                    <Award className="w-3 h-3 text-[#17E8FF]" />
+                    <Award className="w-3 h-3 text-[#F6D365]" />
                     <span>Creator Center</span>
                   </button>
                 )}
@@ -2396,7 +2396,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   <span className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center transition">
                     <Wand2 className="w-3 h-3" />
                   </span>
-                  <span className="text-[8.5px] font-extrabold text-[#17E8FF]">Beauty</span>
+                  <span className="text-[8.5px] font-extrabold text-[#F6D365]">Beauty</span>
                 </button>
 
                 <button
@@ -2416,7 +2416,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     {micMuted ? (
                       <MicOff className="w-3 h-3 text-[#FF8A9B]" />
                     ) : (
-                      <Mic className="w-3 h-3 text-[#17E8FF]" />
+                      <Mic className="w-3 h-3 text-[#F6D365]" />
                     )}
                   </span>
                   <span className="text-[8.5px] font-extrabold text-[#FFFDF7]">Audio</span>
@@ -2427,7 +2427,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               {activePreLiveDrawer === 'optics' && (
                 <div className="pointer-events-auto absolute left-3.5 right-16 top-11 rounded-3xl frosted-hud p-3 space-y-2.5 shadow-2xl">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F6D365]">
                       Optics
                     </span>
                     <button
@@ -2473,7 +2473,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-bold">
                       <span className="text-[#FFFDF7]/80">Exposure EV</span>
-                      <span className="font-mono-tabular text-[#17E8FF]">
+                      <span className="font-mono-tabular text-[#F6D365]">
                         {evVal >= 0 ? '+' : ''}
                         {evVal.toFixed(1)} EV
                       </span>
@@ -2485,7 +2485,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                       step="0.1"
                       value={evVal}
                       onChange={(e) => setEvVal(parseFloat(e.target.value))}
-                      className="w-full accent-[#17E8FF] cursor-pointer"
+                      className="w-full accent-[#F6D365] cursor-pointer"
                     />
                   </div>
                   <button
@@ -2494,7 +2494,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     className="w-full py-1.5 px-3 rounded-full bg-white/10 hover:bg-white/15 border border-white/15 text-[9.5px] font-extrabold flex items-center justify-between cursor-pointer"
                   >
                     <span>3x3 Grid</span>
-                    <span className={grid3x3Enabled ? 'text-[#17E8FF]' : 'text-[#FFFDF7]/65'}>
+                    <span className={grid3x3Enabled ? 'text-[#F6D365]' : 'text-[#FFFDF7]/65'}>
                       {grid3x3Enabled ? 'ON' : 'OFF'}
                     </span>
                   </button>
@@ -2505,7 +2505,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               {activePreLiveDrawer === 'beauty' && (
                 <div className="pointer-events-auto absolute left-3.5 right-16 top-11 rounded-3xl frosted-hud p-3 space-y-2.5 shadow-2xl">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F6D365]">
                       Beauty
                     </span>
                     <button
@@ -2544,7 +2544,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-bold">
                       <span className="text-[#FFFDF7]/80">Brightness</span>
-                      <span className="font-mono-tabular text-[#17E8FF]">{faceBrightness}%</span>
+                      <span className="font-mono-tabular text-[#F6D365]">{faceBrightness}%</span>
                     </div>
                     <input
                       type="range"
@@ -2553,13 +2553,13 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                       step="1"
                       value={faceBrightness}
                       onChange={(e) => setFaceBrightness(parseInt(e.target.value, 10))}
-                      className="w-full accent-[#17E8FF] cursor-pointer"
+                      className="w-full accent-[#F6D365] cursor-pointer"
                     />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-bold">
                       <span className="text-[#FFFDF7]/80">Contrast</span>
-                      <span className="font-mono-tabular text-[#17E8FF]">{contrastPop}%</span>
+                      <span className="font-mono-tabular text-[#F6D365]">{contrastPop}%</span>
                     </div>
                     <input
                       type="range"
@@ -2568,13 +2568,13 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                       step="1"
                       value={contrastPop}
                       onChange={(e) => setContrastPop(parseInt(e.target.value, 10))}
-                      className="w-full accent-[#17E8FF] cursor-pointer"
+                      className="w-full accent-[#F6D365] cursor-pointer"
                     />
                   </div>
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-bold">
                       <span className="text-[#FFFDF7]/80">Vibrance</span>
-                      <span className="font-mono-tabular text-[#17E8FF]">{vibrance}%</span>
+                      <span className="font-mono-tabular text-[#F6D365]">{vibrance}%</span>
                     </div>
                     <input
                       type="range"
@@ -2583,7 +2583,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                       step="1"
                       value={vibrance}
                       onChange={(e) => setVibrance(parseInt(e.target.value, 10))}
-                      className="w-full accent-[#17E8FF] cursor-pointer"
+                      className="w-full accent-[#F6D365] cursor-pointer"
                     />
                   </div>
                 </div>
@@ -2593,7 +2593,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               {activePreLiveDrawer === 'audio' && (
                 <div className="pointer-events-auto absolute left-3.5 right-16 top-11 rounded-3xl frosted-hud p-3 space-y-2.5 shadow-2xl">
                   <div className="flex items-center justify-between">
-                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F6D365]">
                       Audio
                     </span>
                     <button
@@ -2610,13 +2610,13 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         className="flex items-end gap-0.5 h-3.5"
                         style={{ opacity: micMuted ? 0.2 : 1 }}
                       >
-                        <span className="w-1 bg-[#17E8FF] rounded-full eq-bar-1" />
-                        <span className="w-1 bg-[#6BA5FF] rounded-full eq-bar-2" />
-                        <span className="w-1 bg-[#A67CFF] rounded-full eq-bar-3" />
+                        <span className="w-1 bg-[#F6D365] rounded-full eq-bar-1" />
+                        <span className="w-1 bg-[#D4AF37] rounded-full eq-bar-2" />
+                        <span className="w-1 bg-[#B97729] rounded-full eq-bar-3" />
                       </span>
                       <span className="text-[10px] font-extrabold">
                         Mic:{' '}
-                        <span className={micMuted ? 'text-[#FF8A9B]' : 'text-[#17E8FF]'}>
+                        <span className={micMuted ? 'text-[#FF8A9B]' : 'text-[#F6D365]'}>
                           {micMuted ? 'MIC OFF' : 'MIC ON'}
                         </span>
                       </span>
@@ -2632,7 +2632,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-[10px] font-bold">
                       <span className="text-[#FFFDF7]/80">Mic Gain</span>
-                      <span className="font-mono-tabular text-[#17E8FF]">{micGain}%</span>
+                      <span className="font-mono-tabular text-[#F6D365]">{micGain}%</span>
                     </div>
                     <input
                       type="range"
@@ -2640,7 +2640,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                       max="100"
                       value={micGain}
                       onChange={(e) => setMicGain(parseInt(e.target.value, 10))}
-                      className="w-full accent-[#17E8FF] cursor-pointer"
+                      className="w-full accent-[#F6D365] cursor-pointer"
                     />
                   </div>
                 </div>
@@ -2663,7 +2663,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     <button
                       type="button"
                       onClick={() => coverInputRef.current?.click()}
-                      className="relative w-16 h-20 rounded-2xl border border-dashed border-[#17E8FF]/80 bg-white/5 hover:bg-white/10 overflow-hidden flex flex-col items-center justify-center text-center p-1.5 transition cursor-pointer"
+                      className="relative w-16 h-20 rounded-2xl border border-dashed border-[#F6D365]/80 bg-white/5 hover:bg-white/10 overflow-hidden flex flex-col items-center justify-center text-center p-1.5 transition cursor-pointer"
                       title="Upload custom cover image"
                     >
                       {customCoverUrl ? (
@@ -2673,13 +2673,13 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                             alt="Custom Cover"
                             className="w-full h-full object-cover"
                           />
-                          <span className="absolute inset-x-0 bottom-0 bg-[#140724]/90 text-[#17E8FF] text-[7px] font-extrabold py-0.5 text-center uppercase">
+                          <span className="absolute inset-x-0 bottom-0 bg-[#1C120C]/90 text-[#F6D365] text-[7px] font-extrabold py-0.5 text-center uppercase">
                             CHANGE COVER
                           </span>
                         </>
                       ) : (
                         <div className="flex flex-col items-center justify-center gap-1">
-                          <Upload className="w-4 h-4 text-[#17E8FF]" />
+                          <Upload className="w-4 h-4 text-[#F6D365]" />
                           <span className="text-[7.5px] font-extrabold uppercase tracking-wider text-[#FFFDF7] leading-tight">
                             UPLOAD COVER
                           </span>
@@ -2705,7 +2705,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-center justify-between">
-                      <span className="text-[9px] font-extrabold text-[#17E8FF] uppercase tracking-wider">
+                      <span className="text-[9px] font-extrabold text-[#F6D365] uppercase tracking-wider">
                         Room Setup
                       </span>
                       <span className="text-[9px] font-mono-tabular font-bold text-[#FFFDF7]/65">
@@ -2718,7 +2718,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                       value={roomTitle}
                       onChange={(e) => setRoomTitle(e.target.value)}
                       placeholder="Enter live room title..."
-                      className="w-full rounded-full bg-white/10 border border-white/15 focus:border-[#17E8FF] px-3 py-1.5 text-xs font-bold text-[#FFFDF7] placeholder-white/45 focus:outline-none"
+                      className="w-full rounded-full bg-white/10 border border-white/15 focus:border-[#F6D365] px-3 py-1.5 text-xs font-bold text-[#FFFDF7] placeholder-white/45 focus:outline-none"
                     />
                     <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pt-0.5">
                       {STUDIO_CATEGORIES.map((tag) => (
@@ -2761,14 +2761,14 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   className={`px-3.5 py-2.5 rounded-full border flex flex-col items-center justify-center shrink-0 shadow-lg transition min-w-[76px] cursor-pointer ${
                     micMuted
                       ? 'bg-[#1F1115] hover:bg-[#2C161D] text-[#FF8A9B] border-[#FF8A9B]/50'
-                      : 'bg-[#FFFFFF] hover:bg-[#FAF5FF] text-[#140724] border-white/80'
+                      : 'golden-shine-btn text-[#1A0E07] border-[#FFF0A8]/80'
                   }`}
                 >
                   <span className="flex items-center gap-1">
                     {micMuted ? (
                       <MicOff className="w-3.5 h-3.5 text-[#FF8A9B]" />
                     ) : (
-                      <Mic className="w-3.5 h-3.5 text-[#140724]" />
+                      <Mic className="w-3.5 h-3.5 text-[#1A0E07]" />
                     )}
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
@@ -2793,12 +2793,12 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
             {/* 3-2-1 Go Live Countdown Overlay */}
             {countdownDigit !== null && (
-              <div className="absolute inset-0 z-50 bg-[#12081F]/92 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
+              <div className="absolute inset-0 z-50 bg-[#120B07]/92 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center">
                 <div className="space-y-3">
-                  <span className="px-3.5 py-1 rounded-full bg-white/10 border border-[#17E8FF]/60 text-[#17E8FF] text-[10px] font-extrabold uppercase tracking-widest">
+                  <span className="px-3.5 py-1 rounded-full bg-white/10 border border-[#F6D365]/60 text-[#F6D365] text-[10px] font-extrabold uppercase tracking-widest">
                     GOING LIVE IN
                   </span>
-                  <div className="text-7xl font-extrabold font-mono-tabular text-[#17E8FF]">
+                  <div className="text-7xl font-extrabold font-mono-tabular text-[#F6D365]">
                     {countdownDigit}
                   </div>
                   <p className="text-xs font-bold text-[#FFFDF7]/85">
@@ -2826,7 +2826,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     fallbackLabel={effectiveName}
                     className="w-full h-full rounded-full object-cover"
                   />
-                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#2AC8E6] ring-2 ring-[#1C1222]" />
+                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#F4C96B] ring-2 ring-[#1C120C]" />
                 </div>
                 <div className="min-w-0 flex flex-col items-stretch">
                   <span className="text-xs font-extrabold text-[#FAF7F2] leading-tight truncate max-w-[122px]">
@@ -2837,7 +2837,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     onClick={handleToggleHostFollow}
                     className={`mt-1 w-full px-3 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide leading-tight text-center cursor-pointer ${
                       isHostFollowed
-                        ? 'bg-[#F7F3FC] text-[#574170] border border-[#D8C9EE]'
+                        ? 'bg-[#281910] text-[#D6C2AA] border border-[#E6B84C]/45'
                         : 'pill-gradient-active'
                     }`}
                   >
@@ -2860,7 +2860,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         src={v.avatar}
                         alt={v.name}
                         fallbackLabel={v.name}
-                        className="w-7 h-7 rounded-full object-cover ring-2 ring-[#D8C9EE]"
+                        className="w-7 h-7 rounded-full object-cover ring-2 ring-[#E6B84C]/45"
                       />
                     ))}
                   </button>
@@ -2871,7 +2871,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   onClick={() => setViewersModalOpen(true)}
                   className="btn-crisp-white px-2.5 py-1.5 rounded-full text-[10.5px] font-mono-tabular font-extrabold flex items-center gap-1 cursor-pointer"
                 >
-                  <Eye className="w-3 h-3 text-[#574170]" />
+                  <Eye className="w-3 h-3 text-[#D6C2AA]" />
                   <span>{viewersTotalCount.toLocaleString()}</span>
                 </button>
 
@@ -2889,7 +2889,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             {/* Live Room Info Strip + Viewer View Switcher + Music Chip */}
             <div className="px-3.5 pt-0.5 flex items-center justify-between gap-2 pointer-events-none">
               <div className="pointer-events-auto frosted-hud px-2.5 py-1 rounded-full text-[9.5px] font-extrabold text-[#FAF7F2] flex items-center gap-1.5 max-w-[215px] truncate">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#17E8FF] live-pulse-dot shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F6D365] live-pulse-dot shrink-0" />
                 <span className="truncate">
                   {displayRoomTitle} · {activeCategory}
                 </span>
@@ -2912,7 +2912,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   onClick={() => setCreatorSheet('music')}
                   className="pointer-events-auto frosted-hud hover:bg-white/15 px-3 py-1 rounded-full text-[10px] font-extrabold text-[#FAF7F2] flex items-center gap-1.5 max-w-[225px] cursor-pointer"
                 >
-                  <Music className="w-3 h-3 text-[#2AC8E6]" />
+                  <Music className="w-3 h-3 text-[#F4C96B]" />
                   <span className="truncate">{activeTrack.title}</span>
                 </button>
               </div>
@@ -2920,15 +2920,15 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
             {/* Creator Active Guest PIP Card */}
             {creatorActiveGuest && (
-              <div className="absolute right-3.5 top-24 z-20 w-24 h-32 rounded-2xl overflow-hidden border-2 border-[#D8C9EE] shadow-xl bg-[#F7F3FC]">
+              <div className="absolute right-3.5 top-24 z-20 w-24 h-32 rounded-2xl overflow-hidden border-2 border-[#E6B84C]/45 shadow-xl bg-[#281910]">
                 <StudioAvatar
                   src={creatorActiveGuest.avatar}
                   alt={creatorActiveGuest.name}
                   fallbackLabel={creatorActiveGuest.name}
                   className="w-full h-full object-cover"
                 />
-                <div className="absolute inset-x-0 bottom-0 bg-[#F7F3FC]/95 border-t border-[#6C9BF2]/40 p-1.5 flex items-center justify-between">
-                  <span className="text-[9px] font-extrabold text-[#1B0F29] truncate">
+                <div className="absolute inset-x-0 bottom-0 bg-[#281910]/95 border-t border-[#E6B84C]/40 p-1.5 flex items-center justify-between">
+                  <span className="text-[9px] font-extrabold text-[#FBF6EF] truncate">
                     {creatorActiveGuest.name.split(' ')[0]}
                   </span>
                   <button
@@ -2977,12 +2977,12 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   >
                     {m.highlight ? (
                       <>
-                        <span className="font-extrabold text-[#574170] mr-1">{m.sender}:</span>
+                        <span className="font-extrabold text-[#D6C2AA] mr-1">{m.sender}:</span>
                         <span>{m.text}</span>
                       </>
                     ) : (
                       <>
-                        <span className="font-extrabold text-[#2AC8E6] mr-1.5">{m.sender}</span>
+                        <span className="font-extrabold text-[#F4C96B] mr-1.5">{m.sender}</span>
                         <span className="font-semibold text-[#FAF7F2]">{m.text}</span>
                       </>
                     )}
@@ -2991,15 +2991,15 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               </div>
 
               {creatorEmojiOpen && (
-                <div className="rounded-2xl p-2.5 sheet-surface border border-[#D2C1EA] shadow-2xl">
-                  <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#574170]/15">
-                    <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                <div className="rounded-2xl p-2.5 sheet-surface border border-[#E6B84C]/40 shadow-2xl">
+                  <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#D6C2AA]/15">
+                    <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]">
                       Quick Emojis
                     </span>
                     <button
                       type="button"
                       onClick={() => setCreatorEmojiOpen(false)}
-                      className="text-xs font-extrabold text-[#1B0F29] cursor-pointer"
+                      className="text-xs font-extrabold text-[#FBF6EF] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -3010,7 +3010,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         key={emoji}
                         type="button"
                         onClick={() => setCreatorCommentInput((v) => v + emoji)}
-                        className="p-1 rounded-lg hover:bg-[#EFE8F8] text-base leading-none transition cursor-pointer"
+                        className="p-1 rounded-lg hover:bg-[#281910] text-base leading-none transition cursor-pointer"
                       >
                         {emoji}
                       </button>
@@ -3059,7 +3059,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   {(typeof messengerUnreadCount === 'number'
                     ? messengerUnreadCount
                     : unreadInboxCount) > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#2AC8E6] ring-2 ring-[#F7F3FC]" />
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F4C96B] ring-2 ring-[#281910]" />
                   )}
                 </button>
 
@@ -3067,11 +3067,11 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   type="button"
                   onClick={() => setCreatorSheet((s) => (s === 'guest' ? null : 'guest'))}
                   aria-label="Guest Live"
-                  className="relative w-9 h-9 rounded-2xl btn-crisp-white text-[#574170] flex items-center justify-center shrink-0 cursor-pointer"
+                  className="relative w-9 h-9 rounded-2xl btn-crisp-white text-[#D6C2AA] flex items-center justify-center shrink-0 cursor-pointer"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   {joinRequests.length > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#17E8FF] ring-2 ring-[#F7F3FC]" />
+                    <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#F6D365] ring-2 ring-[#281910]" />
                   )}
                 </button>
 
@@ -3126,7 +3126,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 }
                 setHeartsLikesTotal((c) => c + 1);
               }}
-              className="absolute inset-0 z-0 overflow-hidden bg-[#1E1328]"
+              className="absolute inset-0 z-0 overflow-hidden bg-[#120B07]"
             >
               <img
                 src={viewerStageImgSrc}
@@ -3134,8 +3134,8 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 className="camera-stage-feed"
                 style={{ filter: activeQuality.filterCss }}
               />
-              <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#170E1E]/40 to-transparent" />
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#170E1E]/60 via-[#170E1E]/22 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#1C120C]/40 to-transparent" />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#1C120C]/60 via-[#1C120C]/22 to-transparent" />
             </div>
 
             {/* Bubbles + Tap Ripples Overlay */}
@@ -3185,7 +3185,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     fallbackLabel={hostNameForScreen}
                     className="w-full h-full rounded-full object-cover"
                   />
-                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#2AC8E6] ring-2 ring-[#1C1222]" />
+                  <span className="absolute bottom-0 right-0 w-2.5 h-2.5 rounded-full bg-[#F4C96B] ring-2 ring-[#1C120C]" />
                 </div>
                 <div className="min-w-0 flex flex-col items-stretch">
                   <span className="text-xs font-extrabold text-[#FAF7F2] leading-tight truncate max-w-[122px]">
@@ -3196,7 +3196,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     onClick={handleToggleHostFollow}
                     className={`mt-1 w-full px-3 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide leading-tight text-center cursor-pointer ${
                       isHostFollowed
-                        ? 'bg-[#F7F3FC] text-[#574170] border border-[#D8C9EE]'
+                        ? 'bg-[#281910] text-[#D6C2AA] border border-[#E6B84C]/45'
                         : 'pill-gradient-active'
                     }`}
                   >
@@ -3219,7 +3219,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         src={v.avatar}
                         alt={v.name}
                         fallbackLabel={v.name}
-                        className="w-7 h-7 rounded-full object-cover ring-2 ring-[#D8C9EE]"
+                        className="w-7 h-7 rounded-full object-cover ring-2 ring-[#E6B84C]/45"
                       />
                     ))}
                   </button>
@@ -3230,7 +3230,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   onClick={() => setViewersModalOpen(true)}
                   className="btn-crisp-white px-2.5 py-1.5 rounded-full text-[10.5px] font-mono-tabular font-extrabold flex items-center gap-1 cursor-pointer"
                 >
-                  <Eye className="w-3 h-3 text-[#574170]" />
+                  <Eye className="w-3 h-3 text-[#D6C2AA]" />
                   <span>{viewersTotalCount.toLocaleString()}</span>
                 </button>
 
@@ -3248,7 +3248,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             {/* Quality, Room Badge & Heart/Like Counter Strip */}
             <div className="relative z-20 px-3.5 pt-0.5 flex items-center justify-between gap-1.5 pointer-events-none">
               <div className="frosted-hud px-2.5 py-1 rounded-full text-[9.5px] font-mono-tabular font-extrabold text-[#FAF7F2] flex items-center gap-1.5 truncate max-w-[205px]">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#2AC8E6] live-pulse-dot shrink-0" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F4C96B] live-pulse-dot shrink-0" />
                 <span>{activeQuality.label}</span>
                 <span className="opacity-60">·</span>
                 <span className="font-sans truncate">
@@ -3277,7 +3277,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 <div className="pointer-events-auto guest-pip-window w-32 h-40 rounded-2xl overflow-hidden flex flex-col justify-between">
                   <div
                     onClick={(e) => void handleTapGuestPipToggleCam(e)}
-                    className="relative flex-1 w-full h-full overflow-hidden cursor-pointer bg-[#170E1E]"
+                    className="relative flex-1 w-full h-full overflow-hidden cursor-pointer bg-[#1C120C]"
                     title="Tap to toggle Guest Camera ON/OFF"
                   >
                     {viewerGuestCamOn ? (
@@ -3315,7 +3315,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                           fallbackLabel={effectiveName}
                           className="absolute inset-0 w-full h-full object-cover"
                         />
-                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#170E1E]/25">
+                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#1C120C]/25">
                           <span className="voice-ring-wave" />
                           <span className="voice-eq-pill relative z-10">
                             <span className="voice-eq-bar" />
@@ -3328,8 +3328,8 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                       </>
                     )}
                   </div>
-                  <div className="relative z-10 bg-[#F7F3FC]/95 border-t border-[#6C9BF2]/45 px-2 py-1 flex items-center justify-between gap-1 shrink-0">
-                    <span className="text-[9px] font-extrabold text-[#1B0F29] truncate">
+                  <div className="relative z-10 bg-[#281910]/95 border-t border-[#E6B84C]/45 px-2 py-1 flex items-center justify-between gap-1 shrink-0">
+                    <span className="text-[9px] font-extrabold text-[#FBF6EF] truncate">
                       You (Guest)
                     </span>
                     <button
@@ -3358,14 +3358,14 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 }}
                 className="minimized-live-card absolute left-3.5 top-24 z-[35] w-32 rounded-2xl overflow-hidden cursor-pointer"
               >
-                <div className="relative w-full h-36 bg-[#170E1E] overflow-hidden">
+                <div className="relative w-full h-36 bg-[#1C120C] overflow-hidden">
                   <img
                     src={viewerStageImgSrc}
                     alt="Minimized Live"
                     className="w-full h-full object-cover object-top"
                     style={{ opacity: miniPaused ? 0.55 : 1 }}
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#170E1E]/85 via-transparent to-[#170E1E]/45" />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#1C120C]/85 via-transparent to-[#1C120C]/45" />
                   <div className="absolute inset-x-1.5 top-1.5 flex items-center justify-between gap-1 z-10">
                     <span className="px-1.5 py-0.5 rounded-full pill-gradient-active text-[8px] font-mono-tabular font-extrabold flex items-center gap-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#FAF7F2] live-pulse-dot" />
@@ -3381,7 +3381,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                           onShowToast('Expanded live stream');
                         }}
                         aria-label="Expand"
-                        className="w-5 h-5 rounded-full btn-crisp-white flex items-center justify-center text-[#1B0F29] cursor-pointer"
+                        className="w-5 h-5 rounded-full btn-crisp-white flex items-center justify-center text-[#FBF6EF] cursor-pointer"
                       >
                         <Maximize2 className="w-2.5 h-2.5" />
                       </button>
@@ -3412,7 +3412,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         });
                       }}
                       aria-label="Play Pause"
-                      className="w-5 h-5 rounded-full btn-crisp-white flex items-center justify-center text-[#1B0F29] shrink-0 cursor-pointer"
+                      className="w-5 h-5 rounded-full btn-crisp-white flex items-center justify-center text-[#FBF6EF] shrink-0 cursor-pointer"
                     >
                       {miniPaused ? <Play className="w-2.5 h-2.5" /> : <Pause className="w-2.5 h-2.5" />}
                     </button>
@@ -3470,12 +3470,12 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   >
                     {m.highlight ? (
                       <>
-                        <span className="font-extrabold text-[#574170] mr-1">{m.sender}:</span>
+                        <span className="font-extrabold text-[#D6C2AA] mr-1">{m.sender}:</span>
                         <span>{m.text}</span>
                       </>
                     ) : (
                       <>
-                        <span className="font-extrabold text-[#2AC8E6] mr-1.5">{m.sender}</span>
+                        <span className="font-extrabold text-[#F4C96B] mr-1.5">{m.sender}</span>
                         <span className="font-semibold text-[#FAF7F2]">{m.text}</span>
                       </>
                     )}
@@ -3484,15 +3484,15 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               </div>
 
               {viewerEmojiOpen && (
-                <div className="rounded-2xl p-2.5 sheet-surface border border-[#D2C1EA] shadow-2xl">
-                  <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#574170]/15">
-                    <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                <div className="rounded-2xl p-2.5 sheet-surface border border-[#E6B84C]/40 shadow-2xl">
+                  <div className="flex items-center justify-between px-1 pb-1.5 border-b border-[#D6C2AA]/15">
+                    <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]">
                       Emojis
                     </span>
                     <button
                       type="button"
                       onClick={() => setViewerEmojiOpen(false)}
-                      className="text-xs font-extrabold text-[#1B0F29] cursor-pointer"
+                      className="text-xs font-extrabold text-[#FBF6EF] cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -3503,7 +3503,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                         key={emoji}
                         type="button"
                         onClick={() => setViewerCommentInput((v) => v + emoji)}
-                        className="p-1 rounded-lg hover:bg-[#EFE8F8] text-base leading-none transition cursor-pointer"
+                        className="p-1 rounded-lg hover:bg-[#281910] text-base leading-none transition cursor-pointer"
                       >
                         {emoji}
                       </button>
@@ -3550,7 +3550,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 cursor-pointer ${
                     viewerJoinedLive
                       ? 'pill-gradient-active'
-                      : 'btn-crisp-white text-[#574170]'
+                      : 'btn-crisp-white text-[#D6C2AA]'
                   }`}
                 >
                   <UserPlus className="w-3.5 h-3.5" />

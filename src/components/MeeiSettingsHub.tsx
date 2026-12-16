@@ -28,7 +28,7 @@ import {
   MessageNotificationSettings,
   UserPrivacySettings,
 } from '../types/creator';
-import { THEME_PRESETS } from '../data/defaults';
+import { MeeiThemeKey, THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
 import { MeeiPrivacyPage } from './MeeiPrivacyPage';
 import { MeeiPoliciesPage } from './MeeiPoliciesPage';
 import { MeeiJobsPage } from './MeeiJobsPage';
@@ -48,7 +48,7 @@ interface MeeiSettingsHubProps {
   themeKey: string;
   appearanceMode: AppearanceMode;
   onChangeAppearanceMode: (mode: AppearanceMode) => void;
-  onChangeThemeKey: (key: 'espresso' | 'ivory' | 'sapphire') => void;
+  onChangeThemeKey: (key: MeeiThemeKey) => void;
   user: User | null;
   profile: CreatorProfile;
   meeiPublicId: string;
@@ -445,11 +445,11 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
                     <span>App Theme</span>
                   </span>
                   <span className="text-[11px] font-bold" style={{ color: theme.textMuted }}>
-                    {THEME_PRESETS[themeKey]?.name || THEME_PRESETS.espresso.name}
+                    {THEME_PRESETS[resolveMeeiThemeKey(themeKey)].name}
                   </span>
                 </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {(['espresso', 'ivory', 'sapphire'] as const).map((k) => {
+                <div className="grid grid-cols-2 gap-2">
+                  {(['espresso', 'gala'] as const).map((k) => {
                     const preset = THEME_PRESETS[k];
                     const selected = themeKey === k;
                     return (
@@ -462,7 +462,7 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
                           borderColor: selected ? theme.accentColor : theme.borderSubtle,
                           color: theme.textPrimary,
                         }}
-                        className="p-2 rounded-xl border text-left transition-all cursor-pointer"
+                        className="p-2.5 rounded-xl border text-left transition-all cursor-pointer"
                       >
                         <div className="flex items-center gap-1.5 mb-1">
                           <span
@@ -475,11 +475,7 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
                           />
                         </div>
                         <span className="block text-[11px] font-extrabold truncate">
-                          {k === 'espresso'
-                            ? 'Espresso'
-                            : k === 'ivory'
-                            ? 'Ivory White'
-                            : 'Sapphire'}
+                          {preset.name}
                         </span>
                       </button>
                     );
@@ -610,7 +606,7 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
             >
               <p className="text-xs font-extrabold">MEEi Style Palette</p>
               <div className="space-y-2">
-                {(['espresso', 'ivory', 'sapphire'] as const).map((k) => {
+                {(['espresso', 'gala'] as const).map((k) => {
                   const preset = THEME_PRESETS[k];
                   const active = themeKey === k;
                   return (
@@ -626,11 +622,11 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
                     >
                       <div className="flex items-center gap-2.5">
                         <span
-                          className="w-6 h-6 rounded-full border border-white/25"
+                          className="w-6 h-6 rounded-full border border-black/20"
                           style={{ backgroundColor: preset.canvasBg }}
                         />
                         <span
-                          className="w-4 h-4 rounded-full border border-white/25"
+                          className="w-4 h-4 rounded-full border border-black/20"
                           style={{ backgroundColor: preset.accentColor }}
                         />
                         <span className="text-xs font-bold">{preset.name}</span>

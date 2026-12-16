@@ -857,14 +857,14 @@ export const MeeiLiveView: React.FC<MeeiLiveViewProps> = ({
     onShowToast(`Sent ${gift.name} ×${cleanQty} → ${targetName}`);
   };
 
-  // Theme-adaptive editorial tokens (matches White/Gold HTML in Light/Ivory & cohesive dark contrast in Espresso/Sapphire)
+  // Theme-adaptive editorial tokens (Gala Gold Light screenshot palette vs Espresso Gold Shine)
   const canvasBg = isLightMode ? '#FFFFFF' : theme.canvasBg;
-  const surfaceBg = isLightMode ? '#F8F7F4' : theme.elevBg;
-  const cardBg = isLightMode ? '#FFFFFF' : theme.cardBg;
-  const borderCol = isLightMode ? '#ECEAE4' : theme.borderSubtle;
-  const inkPrimary = isLightMode ? '#060606' : theme.textPrimary;
-  const inkMuted = isLightMode ? '#5A5852' : theme.textMuted;
-  const goldAccent = isLightMode ? '#9A7214' : '#F6E27A';
+  const surfaceBg = isLightMode ? '#FFF6DB' : theme.elevBg;
+  const cardBg = isLightMode ? '#FFFDF7' : theme.cardBg;
+  const borderCol = isLightMode ? 'rgba(208, 152, 24, 0.28)' : theme.borderSubtle;
+  const inkPrimary = isLightMode ? '#1A1308' : theme.textPrimary;
+  const inkMuted = isLightMode ? '#8D6D2C' : theme.textMuted;
+  const goldAccent = isLightMode ? '#C4880A' : '#F6E27A';
 
   return (
     <div
@@ -879,10 +879,15 @@ export const MeeiLiveView: React.FC<MeeiLiveViewProps> = ({
            (Zero Go Live button above stage; SA button strictly for Main Admin)
            =================================================================== */}
       <header
-        style={{ backgroundColor: cardBg, borderColor: borderCol }}
+        style={{
+          background: isLightMode
+            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 66%, #FFFDF7 100%)'
+            : cardBg,
+          borderColor: borderCol,
+        }}
         className="px-3 py-2.5 border-b flex items-center justify-between gap-1.5 shrink-0 z-20"
       >
-        <div className="relative flex items-center gap-1 min-w-0">
+        <div className="relative flex items-center gap-1.5 min-w-0">
           <button
             type="button"
             onClick={() => {
@@ -895,15 +900,10 @@ export const MeeiLiveView: React.FC<MeeiLiveViewProps> = ({
                 return next;
               });
             }}
-            style={{
-              backgroundColor: surfaceBg,
-              borderColor: 'rgba(212, 175, 55, 0.75)',
-              color: inkPrimary,
-            }}
-            className="px-2.5 py-1.5 rounded-full border text-[10.5px] font-extrabold tracking-wide flex items-center gap-1.5 truncate transition cursor-pointer"
+            className="golden-shine-btn px-2.5 py-1.5 rounded-full border border-[#FFE596]/85 text-[10px] sm:text-[10.5px] font-extrabold tracking-wide flex items-center gap-1.5 whitespace-nowrap shrink-0 hover:scale-[1.02] active:scale-[0.98] transition-transform cursor-pointer min-h-[30px]"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-[#D4AF37] shrink-0" />
-            <span className="truncate">GLOBAL LIVE HOUSE</span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#1A0E07] shrink-0" />
+            <span>GLOBAL LIVE HOUSE</span>
           </button>
 
           <button

@@ -43,6 +43,7 @@ export interface CreatorProfile {
   bannerUrl: string;
   avatarUrl: string;
   url: string;
+  videoCallSlot?: string;
 }
 
 export interface SocialLink {
@@ -252,12 +253,15 @@ export interface JobApplicationRecord {
 
 export type VirtualGiftCategory = 'Big Screen' | 'Luxury' | 'SVIP' | 'Event';
 
-export type VirtualGiftAnimationType = 'lottie' | 'mp4' | 'webp' | 'none';
+export type VirtualGiftAnimationType = 'lottie' | 'mp4' | 'webp' | 'gif' | 'none';
+
+export type VirtualGiftSize = 'small' | 'big';
 
 export interface VirtualGiftRecord {
   giftId: string;
   name: string;
   category: VirtualGiftCategory;
+  giftSize?: VirtualGiftSize;
   diamondPrice: number;
   beansReward: number;
   thumbnailUrl: string;
@@ -288,6 +292,7 @@ export interface GiftTransactionRecord {
   hostName: string;
   giftId: string;
   giftName: string;
+  giftSize?: VirtualGiftSize;
   thumbnailUrl: string;
   animationUrl?: string;
   animationType: VirtualGiftAnimationType;
@@ -312,6 +317,7 @@ export interface RoomGiftEventRecord {
   hostName: string;
   giftId: string;
   giftName: string;
+  giftSize?: VirtualGiftSize;
   thumbnailUrl: string;
   animationUrl?: string;
   animationType: VirtualGiftAnimationType;

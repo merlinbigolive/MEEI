@@ -500,7 +500,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
         </div>
       )}
       <span
-        className="absolute top-0.5 left-0.5 px-1 rounded text-[7.5px] leading-tight bg-slate-950/75 text-white font-bold"
+        className="absolute top-0.5 left-0.5 px-1 rounded text-[7.5px] leading-tight bg-[#120B07]/85 text-[#FBF6EF] font-bold"
         title={isMine ? 'India' : 'Global'}
       >
         {isMine ? '🇮🇳' : '🌐'}
@@ -548,7 +548,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
   );
 
   const crownBadge = (
-    <div className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-slate-950/70 border border-amber-400/50 text-white text-[10px] font-black">
+    <div className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#120B07]/80 border border-amber-400/50 text-[#FBF6EF] text-[10px] font-black">
       <Crown className="w-3 h-3 text-amber-400 fill-amber-400" />
       <span className="tabular-nums">{homeCount}</span>
     </div>
@@ -569,7 +569,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
             <button
               type="button"
               onClick={onShowChat}
-              className="px-2 py-0.5 rounded-full bg-white text-slate-950 text-[10px] font-black shadow-md border border-slate-900 active:scale-95"
+              className="px-2 py-0.5 rounded-full golden-shine-btn text-[#1A0E07] text-[10px] font-black shadow-md border border-[#FFF0A8]/50 active:scale-95"
               title="Jump to chat"
             >
               •••
@@ -607,7 +607,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
             position === 'top' ? '-bottom-2.5' : '-bottom-2.5'
           } ${
             align === 'left' ? 'right-2' : 'left-2'
-          } w-5 h-5 rounded-full bg-slate-950 border border-amber-400 flex items-center justify-center text-[10px] shadow`}
+          } w-5 h-5 rounded-full bg-[#120B07] border border-amber-400 flex items-center justify-center text-[10px] shadow`}
           aria-hidden="true"
         >
           🎁
@@ -2167,7 +2167,7 @@ export const MeeiGamesHub: React.FC<{
                 text: `Join my ${selectedGame?.toUpperCase() || 'Game'} room! Code: ${activeMatchId}`,
               }).catch(() => {});
             }}
-            className="px-2 py-1 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-400/30 text-[10px] font-bold shrink-0"
+            className="px-2 py-1 rounded-lg bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35 text-[10px] font-bold shrink-0"
           >
             Post Code
           </button>
@@ -2185,7 +2185,7 @@ export const MeeiGamesHub: React.FC<{
           <button
             type="button"
             onClick={() => ensureSignedInUser()}
-            className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white text-[11px] font-bold"
+            className="px-3.5 py-1.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[11px] font-bold"
           >
             Join Public Chat
           </button>
@@ -2249,7 +2249,7 @@ export const MeeiGamesHub: React.FC<{
             <button
               type="submit"
               aria-label="Send public chat"
-              className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white text-xs font-bold flex items-center justify-center shrink-0"
+              className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
             >
               <Send className="w-3.5 h-3.5" />
             </button>
@@ -2286,7 +2286,7 @@ export const MeeiGamesHub: React.FC<{
         }}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-[#FF3B6B] via-[#8B5CF6] to-[#22D3EE] flex items-center justify-center text-white font-extrabold text-xs shadow-sm shrink-0">
+          <div className="w-7 h-7 rounded-lg golden-shine-btn flex items-center justify-center text-[#1A0E07] font-extrabold text-xs shadow-sm shrink-0">
             M
           </div>
           <div className="min-w-0">
@@ -2426,15 +2426,15 @@ export const MeeiGamesHub: React.FC<{
             }}
             className="border overflow-hidden shadow-xl"
           >
-            <div className="relative h-44 w-full bg-gradient-to-br from-[#2B123C] via-[#17213B] to-[#0E2930] p-4 flex items-center justify-between overflow-hidden">
+            <div className="relative h-44 w-full bg-gradient-to-br from-[#281910] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between overflow-hidden">
               <div className="z-10 space-y-1.5 max-w-[64%]">
-                <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-rose-200">
+                <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-[#F4C96B]">
                   4 Players · ONLINE &amp; FREE
                 </span>
-                <h2 className="text-2xl font-black tracking-tight text-white">
+                <h2 className="text-2xl font-black tracking-tight text-[#FBF6EF]">
                   LUDO
                 </h2>
-                <p className="text-xs font-semibold text-slate-100/90 leading-snug">
+                <p className="text-xs font-semibold text-[#F3E5D0]/90 leading-snug">
                   Classic 4-color token race with real-time online opponents &amp; live chat.
                 </p>
               </div>
@@ -2490,7 +2490,7 @@ export const MeeiGamesHub: React.FC<{
                 type="button"
                 disabled={isConnecting}
                 onClick={() => startOnlineMatchmaking('ludo')}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#E11D48] text-white text-[13px] font-extrabold shadow-md active:scale-95 transition-transform min-h-[46px] flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="flex-1 px-4 py-2.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[13px] font-extrabold shadow-md active:scale-95 transition-transform min-h-[46px] flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 <Users className="w-4 h-4" />
                 <span>{isConnecting && selectedGame === 'ludo' ? 'Matching…' : 'Play Ludo Online'}</span>
@@ -2507,15 +2507,15 @@ export const MeeiGamesHub: React.FC<{
             }}
             className="border overflow-hidden shadow-xl"
           >
-            <div className="relative h-44 w-full bg-gradient-to-br from-[#131D38] via-[#1E293B] to-[#271B45] p-4 flex items-center justify-between overflow-hidden">
+            <div className="relative h-44 w-full bg-gradient-to-br from-[#24160E] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between overflow-hidden">
               <div className="z-10 space-y-1.5 max-w-[64%]">
-                <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-sky-200">
+                <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-[#F4C96B]">
                   2 Players · ONLINE &amp; FREE
                 </span>
-                <h2 className="text-2xl font-black tracking-tight text-white">
+                <h2 className="text-2xl font-black tracking-tight text-[#FBF6EF]">
                   CHESS
                 </h2>
-                <p className="text-xs font-semibold text-slate-100/90 leading-snug">
+                <p className="text-xs font-semibold text-[#F3E5D0]/90 leading-snug">
                   Live 1v1 ranked rules: castling, en passant, promotion &amp; checkmate.
                 </p>
               </div>
@@ -2542,10 +2542,10 @@ export const MeeiGamesHub: React.FC<{
             <div className="px-4 pt-3.5 space-y-2">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="font-bold inline-flex items-center gap-1.5" style={{ color: theme.textSecondary }}>
-                  <Clock className="w-3.5 h-3.5 text-sky-400" />
+                  <Clock className="w-3.5 h-3.5 text-[#F4C96B]" />
                   <span>Select Match Clock (Global Matching)</span>
                 </span>
-                <span className="font-mono font-extrabold text-sky-400">
+                <span className="font-mono font-extrabold text-[#F4C96B]">
                   {Math.round(selectedChessTimeSec / 60)} min
                 </span>
               </div>
@@ -2555,11 +2555,19 @@ export const MeeiGamesHub: React.FC<{
                     key={opt.sec}
                     type="button"
                     onClick={() => setSelectedChessTimeSec(opt.sec)}
-                    style={{
-                      backgroundColor: selectedChessTimeSec === opt.sec ? '#6366F1' : theme.elevBg,
-                      color: selectedChessTimeSec === opt.sec ? '#FFFFFF' : theme.textPrimary,
-                      borderColor: selectedChessTimeSec === opt.sec ? '#818CF8' : theme.borderSubtle,
-                    }}
+                    style={
+                      selectedChessTimeSec === opt.sec
+                        ? {
+                            backgroundColor: '#F4C96B',
+                            color: '#1A0E07',
+                            borderColor: '#FFF0A8',
+                          }
+                        : {
+                            backgroundColor: theme.elevBg,
+                            color: theme.textPrimary,
+                            borderColor: theme.borderSubtle,
+                          }
+                    }
                     className="py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition-colors"
                   >
                     {opt.label}
@@ -2584,7 +2592,7 @@ export const MeeiGamesHub: React.FC<{
                 type="button"
                 disabled={isConnecting}
                 onClick={() => startOnlineMatchmaking('chess')}
-                className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#6366F1] to-[#8B5CF6] text-white text-[13px] font-extrabold shadow-md active:scale-95 transition-transform min-h-[46px] flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="flex-1 px-4 py-2.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[13px] font-extrabold shadow-md active:scale-95 transition-transform min-h-[46px] flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
                 <Users className="w-4 h-4" />
                 <span>
@@ -2607,7 +2615,7 @@ export const MeeiGamesHub: React.FC<{
             className="border p-3 space-y-2"
           >
             <div className="flex items-center gap-1.5">
-              <Hash className="w-3.5 h-3.5 text-sky-400" />
+              <Hash className="w-3.5 h-3.5 text-[#F4C96B]" />
               <p className="text-xs font-bold" style={{ color: theme.textPrimary }}>
                 Join Friend&apos;s Room Code
               </p>
@@ -2628,7 +2636,7 @@ export const MeeiGamesHub: React.FC<{
               <button
                 type="submit"
                 disabled={isConnecting}
-                className="h-10 px-4 rounded-xl bg-sky-500 text-white text-xs font-bold shrink-0 disabled:opacity-60"
+                className="h-10 px-4 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold shrink-0 disabled:opacity-60"
               >
                 Join
               </button>
@@ -2691,7 +2699,7 @@ export const MeeiGamesHub: React.FC<{
                 <button
                   type="button"
                   onClick={handleCopyRoomCode}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white text-stone-950 text-[11px] font-bold shrink-0"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg golden-shine-btn text-[#1A0E07] text-[11px] font-bold shrink-0"
                 >
                   {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
                   <span>{copiedCode ? 'Copied' : 'Copy Code'}</span>
@@ -2759,7 +2767,7 @@ export const MeeiGamesHub: React.FC<{
                 <button
                   type="button"
                   onClick={() => fillMatchWithBotsAndStart(activeMatchId)}
-                  className="w-full py-2.5 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white text-xs font-bold min-h-[42px] flex items-center justify-center gap-1.5"
+                  className="w-full py-2.5 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold min-h-[42px] flex items-center justify-center gap-1.5"
                 >
                   <Bot className="w-4 h-4" />
                   <span>Start Now with Bots</span>
@@ -2824,7 +2832,7 @@ export const MeeiGamesHub: React.FC<{
                 <button
                   type="button"
                   onClick={() => startOnlineMatchmaking(selectedGame)}
-                  className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white"
+                  className="px-2.5 py-1 rounded-full text-[10px] font-extrabold golden-shine-btn text-[#1A0E07]"
                 >
                   Play Online
                 </button>
@@ -2833,7 +2841,7 @@ export const MeeiGamesHub: React.FC<{
                 <button
                   type="button"
                   onClick={handleCopyRoomCode}
-                  className="px-2 py-1 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-300 border border-sky-400/30"
+                  className="px-2 py-1 rounded-full text-[10px] font-bold bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35"
                 >
                   {copiedCode ? 'Copied' : 'Code'}
                 </button>
@@ -3166,7 +3174,7 @@ export const MeeiGamesHub: React.FC<{
                     rollLudoDice();
                   }}
                   disabled={ludo.rollingAnim || ludo.gameOver}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#089C44] to-[#188AE2] text-white text-[11px] font-extrabold shrink-0 active:scale-95 transition-transform"
+                  className="px-3 py-1.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[11px] font-extrabold shrink-0 active:scale-95 transition-transform"
                 >
                   {ludo.rollingAnim ? 'Rolling…' : ludo.diceValue ? `Rolled ${ludo.diceValue}` : 'Roll Dice'}
                 </button>
@@ -3301,7 +3309,7 @@ export const MeeiGamesHub: React.FC<{
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10.5px] font-semibold text-sky-400">
+                  <span className="text-[10.5px] font-semibold text-[#F4C96B]">
                     {chess.gameOver
                       ? chess.resultText
                       : `${chess.turn === 'w' ? 'White' : 'Black'} move`}
@@ -3484,7 +3492,7 @@ export const MeeiGamesHub: React.FC<{
                     }
                   }
                 }}
-                className="py-2 px-2.5 rounded-xl bg-sky-500/15 text-sky-300 border border-sky-400/30 text-[11px] font-semibold min-h-[36px]"
+                className="py-2 px-2.5 rounded-xl bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35 text-[11px] font-semibold min-h-[36px]"
               >
                 {selectedGame === 'chess' ? 'Claim Draw' : 'Pass Turn'}
               </button>
@@ -3589,7 +3597,7 @@ export const MeeiGamesHub: React.FC<{
                   <button
                     type="submit"
                     aria-label="Send chat"
-                    className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white text-xs font-bold flex items-center justify-center shrink-0"
+                    className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
                   </button>
@@ -3606,7 +3614,7 @@ export const MeeiGamesHub: React.FC<{
                 <button
                   type="button"
                   onClick={() => ensureSignedInUser()}
-                  className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white text-[11px] font-bold"
+                  className="px-3 py-1.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[11px] font-bold"
                 >
                   Sign In to Public Chat
                 </button>
@@ -3653,7 +3661,7 @@ export const MeeiGamesHub: React.FC<{
                   <button
                     type="submit"
                     aria-label="Send public chat"
-                    className="h-9 px-3 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white text-xs font-bold flex items-center justify-center shrink-0"
+                    className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
                   >
                     <Send className="w-3.5 h-3.5" />
                   </button>
@@ -3735,7 +3743,7 @@ export const MeeiGamesHub: React.FC<{
                   if (isOnlineMode) startOnlineMatchmaking(selectedGame);
                   else launchLocalMatch(selectedGame);
                 }}
-                className="py-2 rounded-xl bg-gradient-to-r from-[#FF3B6B] to-[#8B5CF6] text-white text-xs font-bold"
+                className="py-2 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold"
               >
                 {isOnlineMode ? 'Play Again' : 'Rematch'}
               </button>

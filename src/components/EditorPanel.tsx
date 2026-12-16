@@ -56,18 +56,18 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
     state;
 
   const inputClass =
-    'w-full rounded-xl border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-950 px-3 py-2.5 text-sm text-stone-900 dark:text-stone-100 outline-none focus:border-stone-900 dark:focus:border-stone-300 transition-colors';
+    'w-full rounded-xl border border-stone-200 dark:border-[#E6B84C]/25 bg-stone-50 dark:bg-[#120B07] px-3 py-2.5 text-sm text-stone-900 dark:text-[#FBF6EF] outline-none focus:border-stone-900 dark:focus:border-[#F4C96B] transition-colors';
 
   const labelClass =
-    'block text-xs font-semibold text-stone-600 dark:text-stone-400 mb-1.5';
+    'block text-xs font-semibold text-stone-600 dark:text-[#D6C2AA] mb-1.5';
 
   const cardClass =
-    'rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-4';
+    'rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] p-5 space-y-4';
 
   return (
     <div className="flex flex-col h-full">
       {/* Sub-Navigation Bar */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shrink-0">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-stone-200 dark:border-[#E6B84C]/20 bg-white dark:bg-[#160D08] shrink-0">
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
           {SECTIONS.map((sec) => {
             const isActive = sec.id === activeSection;
@@ -78,8 +78,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 onClick={() => onSelectSection(sec.id)}
                 className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[40px] ${
                   isActive
-                    ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-950'
-                    : 'text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 hover:text-stone-900 dark:hover:text-stone-100'
+                    ? 'bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] font-bold'
+                    : 'text-stone-600 dark:text-[#D6C2AA] hover:bg-stone-100 dark:hover:bg-[#281910] hover:text-stone-900 dark:hover:text-[#FBF6EF]'
                 }`}
               >
                 {sec.icon}
@@ -113,7 +113,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 </p>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {Object.entries(THEME_PRESETS).map(([key, preset]) => {
                   const selected = state.themeKey === key;
                   return (
@@ -129,8 +129,8 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       }
                       className={`p-3 rounded-xl border text-left transition-all min-h-[72px] ${
                         selected
-                          ? 'border-stone-900 dark:border-amber-400 bg-stone-100 dark:bg-stone-800 ring-1 ring-amber-500/40'
-                          : 'border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 hover:border-stone-400 dark:hover:border-stone-600'
+                          ? 'border-stone-900 dark:border-[#F4C96B] bg-stone-100 dark:bg-[#281910] ring-1 ring-[#F4C96B]/45'
+                          : 'border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] hover:border-stone-400 dark:hover:border-[#E6B84C]/50'
                       }`}
                     >
                       <div className="flex items-center gap-1.5 mb-2">
@@ -162,7 +162,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 cursor-pointer min-h-[56px]">
+                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] cursor-pointer min-h-[56px]">
                   <div>
                     <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block">
                       Canvas Background
@@ -184,7 +184,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 cursor-pointer min-h-[56px]">
+                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] cursor-pointer min-h-[56px]">
                   <div>
                     <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block">
                       Card Surface
@@ -206,7 +206,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                   />
                 </label>
 
-                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 cursor-pointer min-h-[56px]">
+                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] cursor-pointer min-h-[56px]">
                   <div>
                     <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block">
                       Accent Color
@@ -229,7 +229,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 </label>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950">
+              <div className="p-3.5 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07]">
                 <div className="flex items-center justify-between text-xs font-semibold mb-2">
                   <span className="text-stone-900 dark:text-stone-100">
                     Corner Radius Scale
@@ -475,12 +475,12 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-              <div className="p-3.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 space-y-2.5">
+              <div className="p-3.5 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
                     Cover / Banner Photo
                   </label>
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity min-h-[32px]">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity min-h-[32px]">
                     <Upload className="w-3 h-3" />
                     <span>Upload Cover</span>
                     <input
@@ -535,12 +535,12 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 space-y-2.5">
+              <div className="p-3.5 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
                     Profile Photo
                   </label>
-                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity min-h-[32px]">
+                  <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity min-h-[32px]">
                     <Upload className="w-3 h-3" />
                     <span>Upload Photo</span>
                     <input
@@ -682,7 +682,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               {quickHub.map((cat, index) => (
                 <div
                   key={cat.id}
-                  className="p-3.5 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 space-y-2.5"
+                  className="p-3.5 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] space-y-2.5"
                 >
                   <div>
                     <label className={labelClass}>Card Title</label>
@@ -867,7 +867,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       ],
                     }))
                   }
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px]"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] text-xs font-semibold whitespace-nowrap shrink-0 min-h-[40px]"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Add Item</span>
@@ -878,7 +878,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 {products.map((prod, index) => (
                   <div
                     key={prod.id}
-                    className="p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 flex flex-col sm:flex-row sm:items-center gap-2.5"
+                    className="p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] flex flex-col sm:flex-row sm:items-center gap-2.5"
                   >
                     <input
                       type="text"
@@ -987,7 +987,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 {posts.map((post, index) => (
                   <div
                     key={post.id}
-                    className="p-3 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 flex flex-col sm:flex-row sm:items-center gap-2.5"
+                    className="p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] flex flex-col sm:flex-row sm:items-center gap-2.5"
                   >
                     <input
                       type="text"

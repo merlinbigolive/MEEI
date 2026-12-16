@@ -15,6 +15,7 @@ import {
 import {
   DEFAULT_CREATOR_STATE,
   GENERATED_IMAGES,
+  MeeiThemeKey,
   THEME_PRESETS,
   resolveMeeiThemeKey,
 } from './data/defaults';
@@ -55,6 +56,7 @@ import {
   CountryAdminMessageRecord,
   createSystemNotification,
   createVipSubscription,
+  CreatorVideoCallSlotId,
   creditWalletDiamonds,
   DEFAULT_ADMIN_BANNER,
   DEFAULT_LEGAL_POLICIES,
@@ -187,12 +189,25 @@ function mergeWithDefaults(parsed: Partial<CreatorAppState>): CreatorAppState {
   const resolvedThemeKey = resolveMeeiThemeKey(storedTheme || parsed.themeKey);
   const presetTheme = THEME_PRESETS[resolvedThemeKey] || DEFAULT_CREATOR_STATE.theme;
 
+  const shouldUpgradeLegacyPreset =
+    (resolvedThemeKey === 'espresso' &&
+      (!parsed.theme ||
+        parsed.theme.canvasBg === '#120F0D' ||
+        parsed.theme.canvasBg === '#120B07' ||
+        parsed.theme.canvasBg === '#0A0F1E')) ||
+    (resolvedThemeKey === 'gala' &&
+      (!parsed.theme ||
+        parsed.theme.canvasBg === '#FAF7F2' ||
+        parsed.themeKey !== 'gala'));
+
   return {
     themeKey: resolvedThemeKey,
-    theme: {
-      ...presetTheme,
-      ...(parsed.theme && parsed.themeKey === resolvedThemeKey ? parsed.theme : {}),
-    },
+    theme: shouldUpgradeLegacyPreset
+      ? { ...presetTheme }
+      : {
+          ...presetTheme,
+          ...(parsed.theme && parsed.themeKey === resolvedThemeKey ? parsed.theme : {}),
+        },
     profile: {
       ...DEFAULT_CREATOR_STATE.profile,
       ...(parsed.profile || {}),
@@ -232,7 +247,7 @@ export default function App() {
   });
 
   const [showOpeningIntro, setShowOpeningIntro] = useState(true);
-  const [introInitialStage, setIntroInitialStage] = useState<'video' | 'login'>('video');
+  const [introInitialStage, setIntroInitialStage] = useState<'splash' | 'login'>('splash');
   const [user, setUser] = useState<User | null>(null);
   const [isVipSubscribed, setIsVipSubscribed] = useState(false);
   const [isSubscribing, setIsSubscribing] = useState(false);
@@ -379,7 +394,7 @@ export default function App() {
       id: 'sys_vip_info_2',
       category: 'vip',
       title: 'Own Country VIP User ID Policy',
-      body: 'Golden VIP members can update their User ID 2 times/month within their own country only.',
+      body: 'Golden VIP members can update their User ID 1 time/month within their own country only.',
       timeLabel: 'Today',
       read: true,
     },
@@ -713,6 +728,7 @@ export default function App() {
           displayName: firebaseUser.displayName,
           photoURL: firebaseUser.photoURL,
           isOnline: true,
+          videoCallSlot: state.profile.videoCallSlot,
         }).catch(() => {});
         try {
           const [subs, apps, savedThemeKey, savedAppearance] = await Promise.all([
@@ -723,6 +739,15 @@ export default function App() {
           ]);
           setIsVipSubscribed(subs.some((s) => s.status === 'active'));
           setPremiumApplications(apps);
+          if (apps[0]?.videoCallSlot) {
+            setState((prev) => ({
+              ...prev,
+              profile: {
+                ...prev.profile,
+                videoCallSlot: apps[0].videoCallSlot,
+              },
+            }));
+          }
           if (savedAppearance) {
             setAppearanceMode(savedAppearance);
             try {
@@ -787,7 +812,7 @@ export default function App() {
     };
   }, []);
 
-  // Sync hideOnlineStatus flag to chat directory when privacy updates
+  // Sync hideOnlineStatus & creator videoCallSlot to chat directory
   useEffect(() => {
     if (!user) return;
     syncChatDirectoryUser({
@@ -796,8 +821,9 @@ export default function App() {
       photoURL: user.photoURL,
       isOnline: !userPrivacy.hideOnlineStatus,
       hideOnlineStatus: userPrivacy.hideOnlineStatus,
+      videoCallSlot: state.profile.videoCallSlot,
     }).catch(() => {});
-  }, [user, userPrivacy.hideOnlineStatus]);
+  }, [user, userPrivacy.hideOnlineStatus, state.profile.videoCallSlot]);
 
   // Scoped Grievance Tickets + Main Admin Jobs & Resumes live subscriptions
   useEffect(() => {
@@ -985,21 +1011,26 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [toastMessage]);
 
-  const handleChangeThemeKey = (key: 'espresso' | 'ivory' | 'sapphire') => {
+  const handleChangeThemeKey = (key: MeeiThemeKey) => {
     const resolved = resolveMeeiThemeKey(key);
     const preset = THEME_PRESETS[resolved];
+    const nextAppearance: AppearanceMode = resolved === 'gala' ? 'light' : 'dark';
     setState((prev) => ({
       ...prev,
       themeKey: resolved,
       theme: { ...preset },
     }));
+    setAppearanceMode(nextAppearance);
+    setStudioDark(resolved !== 'gala');
     try {
       localStorage.setItem(THEME_STORAGE_KEY, resolved);
+      localStorage.setItem(APPEARANCE_STORAGE_KEY, nextAppearance);
     } catch {
       // Ignore
     }
     if (auth.currentUser) {
       saveUserThemePreference(auth.currentUser.uid, resolved).catch(() => {});
+      saveUserAppearancePreference(auth.currentUser.uid, nextAppearance).catch(() => {});
     }
     showToast(`Theme switched to ${preset.name}`);
   };
@@ -1013,11 +1044,7 @@ export default function App() {
     }
     const targetDark = mode === 'system' ? osPrefersDark : mode === 'dark';
     setStudioDark(targetDark);
-    const nextThemeKey: 'espresso' | 'ivory' | 'sapphire' = targetDark
-      ? state.themeKey === 'sapphire'
-        ? 'sapphire'
-        : 'espresso'
-      : 'ivory';
+    const nextThemeKey: MeeiThemeKey = targetDark ? 'espresso' : 'gala';
     const preset = THEME_PRESETS[nextThemeKey];
     setState((prev) => ({
       ...prev,
@@ -1037,8 +1064,8 @@ export default function App() {
       mode === 'system'
         ? 'Appearance synced with Device System'
         : mode === 'light'
-          ? 'Light Mode active'
-          : 'Dark Mode active'
+          ? 'Gala Gold Light Mode active'
+          : 'Espresso Gold Dark Mode active'
     );
   };
 
@@ -1287,7 +1314,7 @@ export default function App() {
           recipientUid: activeUser.uid,
           category: 'vip',
           title: 'Golden VIP Activated',
-          body: `Paid $${priceUsd.toFixed(2)} (incl. 18% GST). Golden Shine badge, own-country User ID (2x/mo), 10m/day Video Call & Main Inbox access are active.`,
+          body: `Paid $${priceUsd.toFixed(2)} (incl. 18% GST). Golden Shine badge, own-country User ID (1x/mo), 30m/month Video Call & Direct Inbox access are active.`,
         }).catch(() => {});
         showToast(`Golden VIP ${tier} active ($${priceUsd.toFixed(2)} incl. 18% GST)!`);
       }
@@ -1316,14 +1343,15 @@ export default function App() {
         customSlug,
       });
       setVipPerks(updated);
+      const remaining = Math.max(0, 1 - updated.idChangesUsedThisMonth);
       createSystemNotification({
         recipientUid: auth.currentUser.uid,
         category: 'id_change',
         title: 'VIP User ID Updated',
-        body: `Your User ID changed to ${updated.customMeeiId} (${2 - updated.idChangesUsedThisMonth} changes left this month).`,
+        body: `Your User ID changed to ${updated.customMeeiId} (${remaining} change left this month).`,
       }).catch(() => {});
       showToast(
-        `VIP User ID updated to ${updated.customMeeiId} (${2 - updated.idChangesUsedThisMonth} changes left this month)`
+        `VIP User ID updated to ${updated.customMeeiId} (${remaining} change left this month)`
       );
       return true;
     } catch (error) {
@@ -1346,10 +1374,10 @@ export default function App() {
       createSystemNotification({
         recipientUid: activeUser.uid,
         category: 'video_pack',
-        title: '+20 Mins Video Call Credited',
-        body: `₹${gst.baseAmount} + ₹${gst.gstAmount} (18% GST) = ₹${gst.totalAmount.toFixed(2)} paid for +20 extra Creator Video Call minutes.`,
+        title: '+30 Mins Video Call Credited',
+        body: `₹${gst.baseAmount} + ₹${gst.gstAmount} (18% GST) = ₹${gst.totalAmount.toFixed(2)} paid for +30 extra Creator Video Call minutes.`,
       }).catch(() => {});
-      showToast(`Added +20 mins Video Call (₹${gst.totalAmount.toFixed(2)} incl. 18% GST)`);
+      showToast(`Added +30 mins Video Call (₹${gst.totalAmount.toFixed(2)} incl. 18% GST)`);
     } catch {
       showToast('Unable to add extra video minutes right now');
     }
@@ -1514,9 +1542,33 @@ export default function App() {
     showToast('Request declined');
   };
 
+  const handleUpdateCreatorVideoCallSlot = async (
+    slot: CreatorVideoCallSlotId
+  ): Promise<void> => {
+    setState((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        videoCallSlot: slot,
+      },
+    }));
+    const activeUser = auth.currentUser;
+    if (activeUser) {
+      await syncChatDirectoryUser({
+        uid: activeUser.uid,
+        displayName: activeUser.displayName,
+        photoURL: activeUser.photoURL,
+        isOnline: !userPrivacy.hideOnlineStatus,
+        hideOnlineStatus: userPrivacy.hideOnlineStatus,
+        videoCallSlot: slot,
+      }).catch(() => {});
+    }
+  };
+
   const handleSubmitPremiumApplication = async (
     category: string,
-    note: string
+    note: string,
+    videoCallSlot: CreatorVideoCallSlotId
   ): Promise<PremiumApplicationRecord | null> => {
     try {
       let activeUser = auth.currentUser;
@@ -1537,9 +1589,11 @@ export default function App() {
         applicantUid: activeUser.uid,
         creatorName: state.profile.name,
         category,
+        videoCallSlot,
         note,
       });
       setPremiumApplications((prev) => [record, ...prev]);
+      await handleUpdateCreatorVideoCallSlot(videoCallSlot);
       return record;
     } catch {
       showToast('Sign in with Gmail to submit Premium application');
@@ -1830,7 +1884,7 @@ export default function App() {
   const totalBagCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-stone-50 dark:bg-stone-950 text-stone-900 dark:text-stone-100 transition-colors">
+    <div className="min-h-screen flex flex-col bg-stone-50 dark:bg-[#120B07] text-stone-900 dark:text-[#FBF6EF] transition-colors">
       {showOpeningIntro && (
         <OpeningSplashLogin
           initialStage={introInitialStage}
@@ -1851,7 +1905,7 @@ export default function App() {
       )}
 
       {/* Three-Zone Top Bar */}
-      <header className="sticky top-0 z-40 h-14 px-4 sm:px-6 bg-white/90 dark:bg-stone-950/90 backdrop-blur-md border-b border-stone-200 dark:border-stone-800 flex items-center justify-between gap-8">
+      <header className="sticky top-0 z-40 h-14 px-4 sm:px-6 bg-white/90 dark:bg-[#160D08]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#E6B84C]/25 flex items-center justify-between gap-8">
         <a
           href="#top"
           onClick={(e) => {
@@ -1859,18 +1913,18 @@ export default function App() {
             setWorkspaceView('studio');
             setMobileTab('preview');
           }}
-          className="font-serif text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap shrink-0"
+          className="font-serif text-lg font-bold tracking-tight text-stone-900 dark:text-[#F6D365] whitespace-nowrap shrink-0"
         >
           MEEi
         </a>
 
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600 dark:text-stone-400">
+        <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-stone-600 dark:text-[#D6C2AA]">
           <button
             type="button"
             onClick={() => setWorkspaceView('studio')}
-            className={`whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-white ${
+            className={`whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-[#FFF5DC] ${
               workspaceView === 'studio'
-                ? 'text-stone-950 dark:text-white underline underline-offset-8 decoration-2'
+                ? 'text-stone-950 dark:text-[#F4C96B] underline underline-offset-8 decoration-2'
                 : ''
             }`}
           >
@@ -1882,16 +1936,16 @@ export default function App() {
               setWorkspaceView('studio');
               setCenterOpenTrigger(true);
             }}
-            className="whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-white"
+            className="whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-[#FFF5DC]"
           >
             Creator Center
           </button>
           <button
             type="button"
             onClick={() => setWorkspaceView('code')}
-            className={`whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-white ${
+            className={`whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-[#FFF5DC] ${
               workspaceView === 'code'
-                ? 'text-stone-950 dark:text-white underline underline-offset-8 decoration-2'
+                ? 'text-stone-950 dark:text-[#F4C96B] underline underline-offset-8 decoration-2'
                 : ''
             }`}
           >
@@ -1903,7 +1957,7 @@ export default function App() {
               setWorkspaceView('studio');
               setCartOpenTrigger(true);
             }}
-            className="whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-white tabular-nums"
+            className="whitespace-nowrap shrink-0 transition-colors hover:text-stone-950 dark:hover:text-[#FFF5DC] tabular-nums"
           >
             Bag ({totalBagCount})
           </button>
@@ -1915,16 +1969,16 @@ export default function App() {
             onClick={() => {
               void downloadCompleteSourceZip(showToast);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-stone-900 dark:text-stone-100 text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 dark:border-[#E6B84C]/35 bg-white dark:bg-[#1C120C] text-stone-900 dark:text-[#F3E5D0] text-xs font-semibold hover:bg-stone-100 dark:hover:bg-[#281910] transition-colors whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5" />
+            <Download className="w-3.5 h-3.5 dark:text-[#F4C96B]" />
             <span>Source ZIP</span>
           </button>
 
           <button
             type="button"
             onClick={handleDownloadHtml}
-            className="px-4 py-2 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap shrink-0 min-h-[38px]"
+            className="px-4 py-2 rounded-lg bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:via-[#FFF0A8] dark:to-[#D4AF37] dark:text-[#1A0E07] text-xs font-bold hover:opacity-95 transition-opacity whitespace-nowrap shrink-0 min-h-[38px] dark:shadow-[0_4px_14px_rgba(244,201,107,0.28)]"
           >
             Export HTML
           </button>
@@ -1932,8 +1986,8 @@ export default function App() {
       </header>
 
       {/* Desktop Workspace Toolbar (Below Header) */}
-      <div className="hidden md:flex items-center justify-between px-6 py-2.5 border-b border-stone-200 dark:border-stone-800 bg-stone-100/70 dark:bg-stone-900/60">
-        <p className="text-xs text-stone-600 dark:text-stone-400">
+      <div className="hidden md:flex items-center justify-between px-6 py-2.5 border-b border-stone-200 dark:border-[#E6B84C]/20 bg-stone-100/70 dark:bg-[#1C120C]/90">
+        <p className="text-xs text-stone-600 dark:text-[#D6C2AA]">
           MEEi Social Live Fun · {user?.email ? `Signed in as ${user.email}` : state.theme.name}
         </p>
 
@@ -1942,7 +1996,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => openAdminPanel('sa_hub')}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-300 via-amber-400 to-amber-500 text-stone-950 text-xs font-extrabold shadow-sm hover:brightness-105 transition-all whitespace-nowrap shrink-0 min-h-[38px]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg golden-shine-btn text-xs font-extrabold shadow-sm hover:brightness-105 transition-all whitespace-nowrap shrink-0 min-h-[38px]"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>
@@ -1967,12 +2021,12 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
-              setIntroInitialStage('video');
+              setIntroInitialStage('splash');
               setShowOpeningIntro(true);
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-[#E6B84C]/30 bg-white dark:bg-[#281910] text-xs font-medium text-stone-800 dark:text-[#F3E5D0] hover:bg-stone-50 dark:hover:bg-[#352216] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
           >
-            <Play className="w-3.5 h-3.5" />
+            <Play className="w-3.5 h-3.5 dark:text-[#F4C96B]" />
             <span>Opening Intro</span>
           </button>
 
@@ -1980,9 +2034,9 @@ export default function App() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-[#E6B84C]/30 bg-white dark:bg-[#281910] text-xs font-medium text-stone-800 dark:text-[#F3E5D0] hover:bg-stone-50 dark:hover:bg-[#352216] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3.5 h-3.5 dark:text-[#F4C96B]" />
               <span>Sign out</span>
             </button>
           ) : (
@@ -1992,7 +2046,7 @@ export default function App() {
                 setIntroInitialStage('login');
                 setShowOpeningIntro(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-semibold text-stone-900 dark:text-stone-100 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-[#E6B84C]/30 bg-white dark:bg-[#281910] text-xs font-semibold text-stone-900 dark:text-[#F6D365] hover:bg-stone-50 dark:hover:bg-[#352216] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
             >
               <span>Gmail Sign in</span>
             </button>
@@ -2004,9 +2058,9 @@ export default function App() {
             type="button"
             onClick={() => setStudioDark((prev) => !prev)}
             aria-label="Toggle studio appearance"
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-medium text-stone-800 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-[#E6B84C]/30 bg-white dark:bg-[#281910] text-xs font-medium text-stone-800 dark:text-[#F3E5D0] hover:bg-stone-50 dark:hover:bg-[#352216] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
           >
-            {studioDark ? <Sun className="w-3.5 h-3.5" /> : <Moon className="w-3.5 h-3.5" />}
+            {studioDark ? <Sun className="w-3.5 h-3.5 dark:text-[#F4C96B]" /> : <Moon className="w-3.5 h-3.5" />}
             <span>{studioDark ? 'Light Studio' : 'Dark Studio'}</span>
           </button>
         </div>
@@ -2016,7 +2070,7 @@ export default function App() {
       <main className="hidden md:block flex-1">
         {workspaceView === 'studio' ? (
           <div className="max-w-[1440px] mx-auto grid grid-cols-12 min-h-[calc(100vh-105px)]">
-            <aside className="col-span-6 lg:col-span-7 border-r border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 flex flex-col h-[calc(100vh-105px)]">
+            <aside className="col-span-6 lg:col-span-7 border-r border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] flex flex-col h-[calc(100vh-105px)]">
               <EditorPanel
                 state={state}
                 activeSection={editorSection}
@@ -2028,7 +2082,7 @@ export default function App() {
               />
             </aside>
 
-            <section className="col-span-6 lg:col-span-5 flex items-start justify-center py-6 px-4 bg-stone-100 dark:bg-stone-900/40 overflow-y-auto h-[calc(100vh-105px)]">
+            <section className="col-span-6 lg:col-span-5 flex items-start justify-center py-6 px-4 bg-stone-100 dark:bg-[#0D0704] overflow-y-auto h-[calc(100vh-105px)]">
               <DevicePreviewFrame
                 state={state}
                 platform={platform}
@@ -2057,6 +2111,7 @@ export default function App() {
                 onConsumeVideoSeconds={handleConsumeVideoSeconds}
                 existingApplications={premiumApplications}
                 onSubmitPremiumApplication={handleSubmitPremiumApplication}
+                onUpdateCreatorVideoCallSlot={handleUpdateCreatorVideoCallSlot}
                 onUpdateProfileMedia={(updates) =>
                   setState((prev) => ({
                     ...prev,
@@ -2138,15 +2193,15 @@ export default function App() {
       {/* Mobile Studio Mode Switcher (< 768px) placed below header so MEEi Main App Bottom Nav owns the bottom thumb zone */}
       <nav
         aria-label="Mobile studio mode"
-        className="md:hidden sticky top-14 z-30 bg-white/95 dark:bg-stone-950/95 backdrop-blur-md border-b border-stone-200 dark:border-stone-800 grid grid-cols-4 h-11 shrink-0"
+        className="md:hidden sticky top-14 z-30 bg-white/95 dark:bg-[#160D08]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#E6B84C]/25 grid grid-cols-4 h-11 shrink-0"
       >
         <button
           type="button"
           onClick={() => setMobileTab('preview')}
           className={`flex items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors ${
             mobileTab === 'preview'
-              ? 'text-stone-950 dark:text-white border-stone-950 dark:border-white'
-              : 'text-stone-500 dark:text-stone-400 border-transparent'
+              ? 'text-stone-950 dark:text-[#F4C96B] border-stone-950 dark:border-[#F4C96B]'
+              : 'text-stone-500 dark:text-[#D6C2AA] border-transparent'
           }`}
         >
           <Eye className="w-3.5 h-3.5" />
@@ -2158,8 +2213,8 @@ export default function App() {
           onClick={() => setMobileTab('customize')}
           className={`flex items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors ${
             mobileTab === 'customize'
-              ? 'text-stone-950 dark:text-white border-stone-950 dark:border-white'
-              : 'text-stone-500 dark:text-stone-400 border-transparent'
+              ? 'text-stone-950 dark:text-[#F4C96B] border-stone-950 dark:border-[#F4C96B]'
+              : 'text-stone-500 dark:text-[#D6C2AA] border-transparent'
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
@@ -2171,8 +2226,8 @@ export default function App() {
           onClick={() => setMobileTab('bag')}
           className={`flex items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors tabular-nums ${
             mobileTab === 'bag'
-              ? 'text-stone-950 dark:text-white border-stone-950 dark:border-white'
-              : 'text-stone-500 dark:text-stone-400 border-transparent'
+              ? 'text-stone-950 dark:text-[#F4C96B] border-stone-950 dark:border-[#F4C96B]'
+              : 'text-stone-500 dark:text-[#D6C2AA] border-transparent'
           }`}
         >
           <ShoppingBag className="w-3.5 h-3.5" />
@@ -2184,8 +2239,8 @@ export default function App() {
           onClick={() => setMobileTab('export')}
           className={`flex items-center justify-center gap-1.5 text-xs font-semibold border-b-2 transition-colors ${
             mobileTab === 'export'
-              ? 'text-stone-950 dark:text-white border-stone-950 dark:border-white'
-              : 'text-stone-500 dark:text-stone-400 border-transparent'
+              ? 'text-stone-950 dark:text-[#F4C96B] border-stone-950 dark:border-[#F4C96B]'
+              : 'text-stone-500 dark:text-[#D6C2AA] border-transparent'
           }`}
         >
           <Code2 className="w-3.5 h-3.5" />
@@ -2225,6 +2280,7 @@ export default function App() {
               onConsumeVideoSeconds={handleConsumeVideoSeconds}
               existingApplications={premiumApplications}
               onSubmitPremiumApplication={handleSubmitPremiumApplication}
+              onUpdateCreatorVideoCallSlot={handleUpdateCreatorVideoCallSlot}
               onUpdateProfileMedia={(updates) =>
                 setState((prev) => ({
                   ...prev,
@@ -2312,22 +2368,22 @@ export default function App() {
         {mobileTab === 'bag' && (
           <div className="p-4 space-y-4">
             <div className="flex items-center justify-between">
-              <h2 className="font-serif text-xl font-bold">Shopping Bag</h2>
-              <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+              <h2 className="font-serif text-xl font-bold dark:text-[#FFF5DC]">Shopping Bag</h2>
+              <span className="text-xs text-stone-500 dark:text-[#D6C2AA] tabular-nums">
                 {totalBagCount} items
               </span>
             </div>
 
             {cart.length === 0 ? (
-              <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-8 text-center space-y-3">
-                <ShoppingBag className="w-8 h-8 mx-auto text-stone-400" />
-                <p className="text-sm font-medium text-stone-600 dark:text-stone-300">
+              <div className="rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] p-8 text-center space-y-3">
+                <ShoppingBag className="w-8 h-8 mx-auto text-stone-400 dark:text-[#F4C96B]" />
+                <p className="text-sm font-medium text-stone-600 dark:text-[#F3E5D0]">
                   Your bag is currently empty.
                 </p>
                 <button
                   type="button"
                   onClick={() => setMobileTab('preview')}
-                  className="px-4 py-2.5 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-xs font-semibold min-h-[44px]"
+                  className="px-4 py-2.5 rounded-xl bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] text-xs font-bold min-h-[44px]"
                 >
                   Browse Storefront
                 </button>
@@ -2337,11 +2393,11 @@ export default function App() {
                 {cart.map((item) => (
                   <div
                     key={item.id}
-                    className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-3.5 flex items-center justify-between gap-3"
+                    className="rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] p-3.5 flex items-center justify-between gap-3"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-semibold truncate">{item.name}</p>
-                      <p className="text-xs text-stone-500 tabular-nums mt-0.5">
+                      <p className="text-xs text-stone-500 dark:text-[#F4C96B] tabular-nums mt-0.5">
                         ${(item.price * item.qty).toFixed(2)}
                       </p>
                     </div>
@@ -2349,7 +2405,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => updateCartQty(item.id, -1)}
-                        className="min-w-[40px] min-h-[40px] rounded-xl border border-stone-200 dark:border-stone-700 flex items-center justify-center text-sm font-bold"
+                        className="min-w-[40px] min-h-[40px] rounded-xl border border-stone-200 dark:border-[#E6B84C]/30 dark:bg-[#281910] flex items-center justify-center text-sm font-bold"
                       >
                         -
                       </button>
@@ -2359,7 +2415,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => updateCartQty(item.id, 1)}
-                        className="min-w-[40px] min-h-[40px] rounded-xl border border-stone-200 dark:border-stone-700 flex items-center justify-center text-sm font-bold"
+                        className="min-w-[40px] min-h-[40px] rounded-xl border border-stone-200 dark:border-[#E6B84C]/30 dark:bg-[#281910] flex items-center justify-center text-sm font-bold"
                       >
                         +
                       </button>
@@ -2367,9 +2423,9 @@ export default function App() {
                   </div>
                 ))}
 
-                <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-4 flex items-center justify-between">
-                  <span className="text-sm text-stone-500">Subtotal</span>
-                  <span className="text-lg font-bold tabular-nums">
+                <div className="rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] p-4 flex items-center justify-between">
+                  <span className="text-sm text-stone-500 dark:text-[#D6C2AA]">Subtotal</span>
+                  <span className="text-lg font-bold tabular-nums dark:text-[#F6D365]">
                     $
                     {cart
                       .reduce((sum, i) => sum + i.price * i.qty, 0)
@@ -2380,7 +2436,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleCheckout}
-                  className="w-full min-h-[48px] rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 font-semibold text-sm"
+                  className="w-full min-h-[48px] rounded-xl bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:via-[#FFF0A8] dark:to-[#D4AF37] dark:text-[#1A0E07] font-bold text-sm"
                 >
                   Express Checkout
                 </button>
@@ -2395,22 +2451,22 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => {
-                  setIntroInitialStage('video');
+                  setIntroInitialStage('splash');
                   setShowOpeningIntro(true);
                 }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-semibold min-h-[44px]"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-300 dark:border-[#E6B84C]/30 bg-white dark:bg-[#1C120C] text-xs font-semibold min-h-[44px]"
               >
-                <Play className="w-3.5 h-3.5" />
+                <Play className="w-3.5 h-3.5 dark:text-[#F4C96B]" />
                 <span>Replay Intro</span>
               </button>
               {user ? (
                 <button
                   type="button"
                   onClick={handleSignOut}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs font-semibold min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-stone-300 dark:border-[#E6B84C]/30 bg-white dark:bg-[#1C120C] text-xs font-semibold min-h-[44px]"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span>Sign out ({user.email})</span>
+                  <LogOut className="w-3.5 h-3.5 dark:text-[#F4C96B]" />
+                  <span>Sign out ({user.email || user.phoneNumber || 'Account'})</span>
                 </button>
               ) : (
                 <button
@@ -2419,9 +2475,9 @@ export default function App() {
                     setIntroInitialStage('login');
                     setShowOpeningIntro(true);
                   }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-xs font-semibold min-h-[44px]"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] text-xs font-bold min-h-[44px]"
                 >
-                  <span>Continue With Gmail</span>
+                  <span>Login / Continue</span>
                 </button>
               )}
             </div>
@@ -2535,7 +2591,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-900 dark:bg-white text-white dark:text-stone-950 px-4 py-2.5 rounded-full text-xs font-semibold shadow-xl whitespace-nowrap"
+          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-900 dark:bg-gradient-to-r dark:from-[#F6D365] dark:via-[#FFF0A8] dark:to-[#D4AF37] text-white dark:text-[#1A0E07] border border-transparent dark:border-[#FFF0A8]/50 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl whitespace-nowrap"
         >
           {toastMessage}
         </div>

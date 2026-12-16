@@ -170,21 +170,21 @@ export function createStudioBackdropDataUrl(mode: 'user' | 'environment'): strin
   if (!ctx) return '';
   const bg = ctx.createLinearGradient(0, 0, 720, 1280);
   if (mode === 'environment') {
-    bg.addColorStop(0, '#2B162E');
-    bg.addColorStop(0.5, '#190E22');
-    bg.addColorStop(1, '#12081F');
+    bg.addColorStop(0, '#2B1B12');
+    bg.addColorStop(0.5, '#1C120C');
+    bg.addColorStop(1, '#120B07');
   } else {
-    bg.addColorStop(0, '#24132B');
-    bg.addColorStop(0.55, '#160C20');
-    bg.addColorStop(1, '#12081F');
+    bg.addColorStop(0, '#281910');
+    bg.addColorStop(0.55, '#19100A');
+    bg.addColorStop(1, '#120B07');
   }
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 720, 1280);
 
   const glow = ctx.createRadialGradient(360, 480, 40, 360, 480, 420);
-  glow.addColorStop(0, 'rgba(23, 232, 255, 0.18)');
-  glow.addColorStop(0.55, 'rgba(166, 124, 255, 0.14)');
-  glow.addColorStop(1, 'rgba(18, 8, 31, 0)');
+  glow.addColorStop(0, 'rgba(246, 211, 101, 0.16)');
+  glow.addColorStop(0.55, 'rgba(212, 175, 55, 0.12)');
+  glow.addColorStop(1, 'rgba(18, 11, 7, 0)');
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, 720, 1280);
   return c.toDataURL('image/png');

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Bell,
+  Calendar,
   Camera,
   Check,
   ChevronRight,
@@ -62,6 +63,7 @@ import {
   AVATAR_PRESETS,
   BANNER_PRESETS,
   GENERATED_IMAGES,
+  MeeiThemeKey,
   THEME_PRESETS,
   resolveMeeiThemeKey,
 } from '../data/defaults';
@@ -77,7 +79,7 @@ import {
   AdScopeType,
   AdminBannerConfigRecord,
   CreatorStudioMode,
-  DAILY_FREE_VIP_VIDEO_SECONDS,
+  CreatorVideoCallSlotId,
   DEFAULT_ADMIN_BANNER,
   DEFAULT_LEGAL_POLICIES,
   DEFAULT_SA_PRICING,
@@ -86,7 +88,11 @@ import {
   getDefaultMessageNotificationPrefs,
   getDefaultUserPrivacySettings,
   getMeeiPublicId,
+  isWithinCreatorVideoCallSlot,
   LiveRoomRecord,
+  MONTHLY_FREE_VIP_VIDEO_SECONDS,
+  MONTHLY_VIP_ID_CHANGE_LIMIT,
+  normalizeCreatorVideoCallSlot,
   OpeningAdRecord,
   OWN_COUNTRY_CODE,
   PremiumApplicationRecord,
@@ -204,8 +210,10 @@ interface DevicePreviewFrameProps {
   existingApplications?: PremiumApplicationRecord[];
   onSubmitPremiumApplication?: (
     category: string,
-    note: string
+    note: string,
+    videoCallSlot: CreatorVideoCallSlotId
   ) => Promise<PremiumApplicationRecord | null>;
+  onUpdateCreatorVideoCallSlot?: (slot: CreatorVideoCallSlotId) => Promise<void> | void;
   onUpdateProfileMedia?: (updates: {
     bannerUrl?: string;
     avatarUrl?: string;
@@ -246,7 +254,7 @@ interface DevicePreviewFrameProps {
   userOpeningAds?: OpeningAdRecord[];
   roleInfo?: UserAdminRoleInfo;
   publicPreviewAsUser?: boolean;
-  onChangeThemeKey?: (key: 'espresso' | 'ivory' | 'sapphire') => void;
+  onChangeThemeKey?: (key: MeeiThemeKey) => void;
   viewedOpeningAdPublisher?: {
     ownerName: string;
     ownerUid: string;
@@ -355,6 +363,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   onConsumeVideoSeconds,
   existingApplications = [],
   onSubmitPremiumApplication,
+  onUpdateCreatorVideoCallSlot,
   onUpdateProfileMedia,
   followedUids = [],
   onToggleFollow,
@@ -729,12 +738,20 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     SVIP_COUNTRY_OPTIONS.find((c) => c.code === activeCountryCode) || SVIP_COUNTRY_OPTIONS[0];
   const displayedMeeiId =
     vipPerks?.customMeeiId || (user?.uid ? getMeeiPublicId(user.uid) : 'IN-MEEI01');
-  const monthlyIdChangesLeft = Math.max(0, 2 - (vipPerks?.idChangesUsedThisMonth || 0));
-  const dailyVideoRemainingSec = Math.max(
+  const monthlyIdChangesLeft = Math.max(
     0,
-    DAILY_FREE_VIP_VIDEO_SECONDS - (vipPerks?.dailyVideoSecondsUsedToday || 0)
+    MONTHLY_VIP_ID_CHANGE_LIMIT - (vipPerks?.idChangesUsedThisMonth || 0)
+  );
+  const monthlyVideoRemainingSec = Math.max(
+    0,
+    MONTHLY_FREE_VIP_VIDEO_SECONDS - (vipPerks?.monthlyVideoSecondsUsedThisMonth || 0)
   );
   const extraVideoRemainingSec = vipPerks?.extraVideoSecondsBalance || 0;
+  const activeCreatorVideoSlot: CreatorVideoCallSlotId =
+    normalizeCreatorVideoCallSlot(existingApplications?.[0]?.videoCallSlot) ||
+    normalizeCreatorVideoCallSlot(profile.videoCallSlot) ||
+    '1-4 PM';
+  const isCreatorAvailableNow = isWithinCreatorVideoCallSlot(activeCreatorVideoSlot);
 
   const isFollowingProfile = followedUids.includes('creator_profile');
   const mainInboxCount = localDirectMessages.filter((m) => m.boxType === 'inbox').length;
@@ -1125,25 +1142,25 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     setSheet({ type: 'boostPost', post: option });
   };
 
-  const isIvoryLight = activeThemeKey === 'ivory' || appearanceMode === 'light';
+  const isGalaLight = activeThemeKey === 'gala';
   const innerContent = (
     <div
       className={`meei-contrast-root relative w-full h-full flex flex-col overflow-hidden ${
-        isIvoryLight ? 'meei-theme-light' : 'meei-theme-dark'
+        isGalaLight ? 'meei-theme-light' : 'meei-theme-dark'
       }`}
-      data-meei-theme={isIvoryLight ? 'light' : 'dark'}
+      data-meei-theme={isGalaLight ? 'gala' : 'espresso'}
       style={{ backgroundColor: theme.canvasBg, color: theme.textPrimary }}
     >
       {suspendedStudio && !studioOverlay.open && (
-        <div className="shrink-0 z-30 px-3 pt-10 pb-1.5 bg-gradient-to-r from-[#2AC8E6]/20 via-[#6C9BF2]/20 to-[#9472E8]/20 border-b border-[#6C9BF2]/40 flex items-center justify-between gap-2">
-          <span className="text-[11px] font-extrabold truncate" style={{ color: theme.textPrimary }}>
+        <div className="shrink-0 z-30 px-3 pt-10 pb-1.5 bg-gradient-to-r from-[#28160C]/95 via-[#1C120C]/95 to-[#28160C]/95 border-b border-[#E6B84C]/45 flex items-center justify-between gap-2">
+          <span className="text-[11px] font-extrabold truncate" style={{ color: '#F6D365' }}>
             Live Studio Paused
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={resumeSuspendedStudio}
-              className="px-2.5 py-1 rounded-full bg-gradient-to-r from-[#2AC8E6] to-[#6C9BF2] text-white text-[10.5px] font-extrabold cursor-pointer"
+              className="px-2.5 py-1 rounded-full golden-shine-btn text-[10.5px] font-extrabold cursor-pointer"
             >
               Return to Live
             </button>
@@ -1151,7 +1168,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               type="button"
               onClick={() => setSuspendedStudio(null)}
               aria-label="Dismiss Live Studio banner"
-              className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center cursor-pointer"
+              className="w-6 h-6 rounded-full bg-[#E6B84C]/15 border border-[#E6B84C]/35 text-[#F3E5D0] flex items-center justify-center cursor-pointer"
             >
               <X className="w-3 h-3" />
             </button>
@@ -1161,7 +1178,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       {activeAppTab === 'feed' && (
         <MeeiFeedView
           theme={theme}
-          isLightMode={isIvoryLight}
+          isLightMode={isGalaLight}
           profile={profile}
           currentUserUid={user?.uid}
           meeiPublicId={displayedMeeiId}
@@ -1200,7 +1217,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       {activeAppTab === 'search' && (
         <MeeiSearchView
           theme={theme}
-          isLightMode={isIvoryLight}
+          isLightMode={isGalaLight}
           profile={profile}
           currentUserUid={user?.uid}
           meeiPublicId={displayedMeeiId}
@@ -1221,7 +1238,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         (canAccessLive18Plus ? (
           <MeeiLiveView
             theme={theme}
-            isLightMode={isIvoryLight}
+            isLightMode={isGalaLight}
             currentUser={user}
             userDisplayName={user?.displayName || profile.name}
             profileName={profile.name}
@@ -1380,11 +1397,13 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       {activeAppTab === 'im' && (
         <MeeiMessengerHub
           theme={theme}
+          isLightMode={isGalaLight}
           user={user}
           profileName={profile.name}
           profileAvatar={profile.avatarUrl}
           isVipSubscribed={isSubscribed}
           vipPerks={vipPerks}
+          creatorVideoCallSlot={activeCreatorVideoSlot}
           onOpenVipUpgrade={() => setSheet({ type: 'subscription' })}
           onBuyExtraVideoPack={onBuyExtraVideoPack}
           onConsumeVideoSeconds={onConsumeVideoSeconds}
@@ -1431,9 +1450,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               className="w-full h-full object-cover object-center"
             />
             <div
-              className="absolute inset-0"
+              className="absolute inset-0 pointer-events-none"
               style={{
-                background: `linear-gradient(to bottom, rgba(12,10,9,0.28), rgba(12,10,9,0.42), ${theme.canvasBg})`,
+                background: isGalaLight
+                  ? 'linear-gradient(to bottom, rgba(255,228,158,0.16) 0%, rgba(255,244,212,0.34) 64%, #FFFFFF 100%)'
+                  : `linear-gradient(to bottom, rgba(12,10,9,0.28), rgba(12,10,9,0.42), ${theme.canvasBg})`,
               }}
             />
 
@@ -1445,7 +1466,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               </div>
             )}
 
-            <div className="absolute top-11 right-4 z-20 flex items-center gap-2">
+            <div className="absolute top-11 right-4 z-30 flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => handleOpenProfileMessage('system')}
@@ -1485,21 +1506,37 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             </div>
 
             {onUpdateProfileMedia && (
-              <button
-                type="button"
-                onClick={() => setSheet({ type: 'editMedia', focus: 'banner' })}
+              <label
                 aria-label="Edit cover photo"
-                className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-[11px] font-semibold text-white hover:bg-black/80 transition-colors min-h-[32px]"
+                title="Tap to upload a new cover photo"
+                className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-[#F4C96B]/60 text-[11px] font-bold text-white hover:bg-black/85 active:scale-95 transition-all min-h-[34px] shadow-lg cursor-pointer"
               >
-                <Camera className="w-3.5 h-3.5" />
+                <Camera className="w-3.5 h-3.5 text-[#F4C96B]" />
                 <span>Edit Cover</span>
-              </button>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    try {
+                      const dataUrl = await processUploadedImage(file, 1200, 0.82);
+                      onUpdateProfileMedia({ bannerUrl: dataUrl });
+                      onShowToast('Cover photo updated');
+                    } catch {
+                      onShowToast('Unable to read image file');
+                    }
+                  }}
+                />
+              </label>
             )}
           </div>
 
           {/* Avatar & Bio */}
-          <div className="relative z-20 -mt-12 flex flex-col items-center px-5 text-center">
-            <div className="relative">
+          <div className="relative z-20 -mt-12 flex flex-col items-center px-5 text-center pointer-events-none">
+            <div className="relative pointer-events-auto">
               <div className="w-[92px] h-[92px] rounded-full p-[3px] bg-white shadow-xl overflow-hidden">
                 <ResilientImage
                   src={profile.avatarUrl}
@@ -1520,7 +1557,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               )}
             </div>
 
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2">
+            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
               <div className="flex items-center gap-1.5 flex-wrap justify-center">
                 <h1
                   className="font-serif text-2xl font-bold tracking-tight"
@@ -1612,7 +1649,12 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               <button
                 type="button"
                 onClick={() => openCreatorStudio('live_setup')}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#24140d] border border-[#f5d680]/60 text-[#FCE9B2] text-[11px] font-bold whitespace-nowrap shrink-0 hover:bg-[#331c11] transition-colors min-h-[32px]"
+                style={{
+                  backgroundColor: isGalaLight ? '#FFF4D4' : '#24140d',
+                  borderColor: isGalaLight ? 'rgba(208, 152, 24, 0.55)' : 'rgba(245, 214, 128, 0.6)',
+                  color: isGalaLight ? '#4E3B18' : '#FCE9B2',
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity min-h-[32px]"
               >
                 <Radio className="w-3 h-3 text-[#ff3b4e] shrink-0" />
                 <span>Creator Studio</span>
@@ -1633,15 +1675,15 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenAdminPanel('sa_hub')}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-200 text-[11px] font-extrabold whitespace-nowrap shrink-0 hover:bg-amber-500/30 transition-colors min-h-[32px]"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-700 dark:text-amber-200 text-[11px] font-extrabold whitespace-nowrap shrink-0 hover:bg-amber-500/30 transition-colors min-h-[32px]"
                 >
-                  <ShieldCheck className="w-3 h-3 text-amber-300 shrink-0" />
+                  <ShieldCheck className="w-3 h-3 shrink-0" />
                   <span>{roleInfo?.isMainAdmin ? 'Main Admin' : 'Country Admin'}</span>
                 </button>
               )}
             </div>
 
-            <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5">
+            <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5 pointer-events-auto">
               <button
                 type="button"
                 onClick={async () => {
@@ -1664,7 +1706,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                 <span className="font-mono tracking-wide">ID: {displayedMeeiId}</span>
                 <Copy className="w-3 h-3 opacity-80" />
                 {isSubscribed && (
-                  <span className="text-[9.5px] font-bold text-amber-400">
+                  <span className="text-[9.5px] font-bold" style={{ color: theme.accentColor }}>
                     · SVIP ({monthlyIdChangesLeft}/2)
                   </span>
                 )}
@@ -1673,7 +1715,12 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                 <button
                   type="button"
                   onClick={onOpenSvipPanel}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#24140d] border border-[#f5d680]/45 text-[10px] font-bold text-[#f5d680] hover:bg-[#331c11] transition-colors"
+                  style={{
+                    backgroundColor: isGalaLight ? '#FFF4D4' : '#24140d',
+                    borderColor: isGalaLight ? 'rgba(208, 152, 24, 0.45)' : 'rgba(245, 214, 128, 0.45)',
+                    color: isGalaLight ? '#9A6B06' : '#f5d680',
+                  }}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-bold hover:opacity-90 transition-opacity"
                 >
                   <Sparkles className="w-2.5 h-2.5" />
                   <span>SVIP Hub</span>
@@ -1681,21 +1728,72 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               )}
             </div>
 
+            {/* Direct Profile Two-Theme Switcher: Espresso Gold Shine vs Gala Gold Light */}
+            {onChangeThemeKey && (
+              <div
+                style={{
+                  backgroundColor: isGalaLight ? '#FFF8E3' : '#1A100A',
+                  borderColor: theme.borderSubtle,
+                }}
+                className="mt-3 w-full max-w-[300px] p-1 rounded-2xl border grid grid-cols-2 gap-1 pointer-events-auto shadow-sm"
+                role="group"
+                aria-label="Switch Profile Theme"
+              >
+                {(['espresso', 'gala'] as const).map((k) => {
+                  const preset = THEME_PRESETS[k];
+                  const active = activeThemeKey === k;
+                  return (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => onChangeThemeKey(k)}
+                      style={
+                        active
+                          ? undefined
+                          : {
+                              color: theme.textMuted,
+                            }
+                      }
+                      className={`min-h-[34px] px-2.5 py-1.5 rounded-xl text-[10.5px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        active
+                          ? 'golden-shine-btn shadow-sm'
+                          : 'hover:opacity-85'
+                      }`}
+                    >
+                      <span
+                        className="w-3 h-3 rounded-full border shrink-0"
+                        style={{
+                          background:
+                            k === 'espresso'
+                              ? 'linear-gradient(135deg, #120B07 50%, #F4C96B 50%)'
+                              : 'linear-gradient(135deg, #FFFFFF 45%, #FFE49D 75%, #C4880A 100%)',
+                          borderColor: active ? '#1A0E07' : theme.borderSubtle,
+                        }}
+                      />
+                      <span className="truncate">
+                        {k === 'espresso' ? 'Espresso Gold' : preset.name}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             <p
-              className="mt-1 text-[11px] font-semibold tracking-wide"
+              className="mt-2 text-[11px] font-semibold tracking-wide pointer-events-auto"
               style={{ color: theme.textSecondary }}
             >
               {profile.tagline}
             </p>
 
             <p
-              className="mt-2 text-xs leading-relaxed max-w-[315px]"
+              className="mt-2 text-xs leading-relaxed max-w-[315px] pointer-events-auto"
               style={{ color: theme.textMuted }}
             >
               {profile.bio}
             </p>
             {(userPrivacy.hideLocation || userPrivacy.hideRecentActiveTime || userPrivacy.hideMyStreamTime || userPrivacy.hideDeviceModel || userPrivacy.hideTestingGameplayInProfile) && (
-              <p className="mt-1 text-[10px] font-semibold opacity-75" style={{ color: theme.accentColor }}>
+              <p className="mt-1 text-[10px] font-semibold opacity-75 pointer-events-auto" style={{ color: theme.accentColor }}>
                 Privacy Shield Active
                 {userPrivacy.hideLocation ? ' · Location Hidden' : ''}
                 {userPrivacy.hideRecentActiveTime ? ' · Last Active Hidden' : ''}
@@ -1706,7 +1804,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             )}
 
             {/* Social Buttons */}
-            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2">
+            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
               {socials
                 .filter((s) => s.enabled)
                 .map((s) => (
@@ -1736,9 +1834,14 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               <button
                 type="button"
                 onClick={onOpenOpeningAds}
-                className="mr-auto px-3 py-2 rounded-xl border border-[#f5d680]/60 bg-[#24140d] text-[#FCE9B2] text-[11px] font-extrabold inline-flex items-center gap-1.5 min-h-[38px] shadow hover:bg-[#331c11] transition-colors cursor-pointer"
+                style={{
+                  backgroundColor: isGalaLight ? '#FFF4D4' : '#24140d',
+                  borderColor: isGalaLight ? 'rgba(208, 152, 24, 0.55)' : 'rgba(245, 214, 128, 0.6)',
+                  color: isGalaLight ? '#4E3B18' : '#FCE9B2',
+                }}
+                className="mr-auto px-3 py-2 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 min-h-[38px] shadow hover:opacity-90 transition-opacity cursor-pointer"
               >
-                <Megaphone className="w-3.5 h-3.5 text-[#f5d680]" />
+                <Megaphone className="w-3.5 h-3.5" style={{ color: theme.accentColor }} />
                 <span>Submit App Opening Ad</span>
                 {userOpeningAds.length > 0 && (
                   <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#f5d680] text-[#221107] text-[9.5px] font-black leading-none">
@@ -2211,11 +2314,17 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       {/* Main 7-Item App Bottom Navigation Bar (3 Left · + Center · 3 Right) */}
       <nav
         aria-label="Main app navigation"
-        style={{
-          backgroundColor: `${theme.cardBg}F2`,
-          borderColor: theme.borderSubtle,
-        }}
-        className="relative z-30 shrink-0 border-t backdrop-blur-md grid grid-cols-7 items-center px-1 pt-1.5 pb-1.5"
+        style={
+          isGalaLight
+            ? undefined
+            : {
+                backgroundColor: `${theme.cardBg}F2`,
+                borderColor: theme.borderSubtle,
+              }
+        }
+        className={`relative z-30 shrink-0 border-t backdrop-blur-md grid grid-cols-7 items-center px-1 pt-1.5 pb-1.5 ${
+          isGalaLight ? 'meei-gala-bottom-dock' : ''
+        }`}
       >
         {/* Left 1: Feed */}
         <button
@@ -2338,11 +2447,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             onClick={closeSheet}
           />
           <div
-            className={`absolute inset-x-0 bottom-0 z-50 bg-stone-900 border-t border-white/15 p-4 max-h-[82%] overflow-y-auto text-stone-100 shadow-2xl ${
+            className={`absolute inset-x-0 bottom-0 z-50 bg-[#1C120C] border-t border-[#E6B84C]/30 p-4 max-h-[82%] overflow-y-auto text-[#FBF6EF] shadow-2xl ${
               platform === 'ios' ? 'rounded-t-3xl' : 'rounded-t-[28px]'
             }`}
           >
-            <div className="w-10 h-1 bg-white/25 rounded-full mx-auto mb-3.5" />
+            <div className="w-10 h-1 bg-[#E6B84C]/35 rounded-full mx-auto mb-3.5" />
 
             {sheet.type === 'createMenu' && (
               <div className="space-y-4">
@@ -2363,7 +2472,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -2374,7 +2483,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     <button
                       type="button"
                       onClick={() => openCreatePostComposer('post')}
-                      className="p-4 rounded-2xl bg-stone-950 border border-white/15 hover:border-amber-400/70 text-left space-y-2.5 transition-colors"
+                      className="p-4 rounded-2xl bg-[#120B07] border border-[#E6B84C]/25 hover:border-amber-400/70 text-left space-y-2.5 transition-colors"
                     >
                       <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-stone-950 flex items-center justify-center shadow-lg">
                         <FilePlus2 className="w-5 h-5" />
@@ -2410,7 +2519,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     onSubmit={(e) => handlePublishNewPost(e, createPostKind)}
                     className="space-y-3"
                   >
-                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-stone-950 border border-white/10">
+                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#120B07] border border-[#E6B84C]/20">
                       {(
                         [
                           { id: 'post', label: 'Photo', icon: Camera },
@@ -2492,7 +2601,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           ? 'Long video title (e.g. Full Trip Vlog)'
                           : 'Photo title / headline...'
                       }
-                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                      className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
                     />
                     <textarea
                       rows={2}
@@ -2500,10 +2609,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       value={newPostCaption}
                       onChange={(e) => setNewPostCaption(e.target.value)}
                       placeholder="Write a caption, story, or #hashtags..."
-                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
+                      className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
                     />
                     <div className="flex items-center gap-2">
-                      <label className="flex-1 min-h-[42px] rounded-xl bg-stone-950 border border-white/15 hover:border-amber-400/50 text-xs font-semibold text-stone-100 flex items-center justify-center gap-2 cursor-pointer px-3">
+                      <label className="flex-1 min-h-[42px] rounded-xl bg-[#120B07] border border-[#E6B84C]/25 hover:border-amber-400/50 text-xs font-semibold text-stone-100 flex items-center justify-center gap-2 cursor-pointer px-3">
                         <Upload className="w-3.5 h-3.5 text-amber-300" />
                         <span>
                           {newPostFile
@@ -2553,7 +2662,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         onClick={() =>
                           setSheet({ type: 'createMenu', mode: 'menu' })
                         }
-                        className="px-3.5 min-h-[42px] rounded-xl bg-stone-800 text-xs font-semibold"
+                        className="px-3.5 min-h-[42px] rounded-xl bg-[#281910] border border-[#E6B84C]/25 text-xs font-semibold"
                       >
                         Back
                       </button>
@@ -2608,7 +2717,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       type="button"
                       onClick={closeSheet}
                       aria-label="Close"
-                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                      className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -2701,7 +2810,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         onClick={() => onToggleFollow?.(targetAuthor.uid, !isFollowingTarget)}
                         className={`px-3 py-1.5 rounded-full text-[11px] font-bold ${
                           isFollowingTarget
-                            ? 'bg-stone-800 text-stone-200 border border-white/15'
+                            ? 'bg-[#281910] border border-[#E6B84C]/30 text-[#F3E5D0]'
                             : 'golden-shine-btn text-stone-950'
                         }`}
                       >
@@ -2711,7 +2820,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         type="button"
                         onClick={closeSheet}
                         aria-label="Close"
-                        className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full bg-stone-800"
+                        className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                       >
                         <X className="w-4 h-4" />
                       </button>
@@ -2725,7 +2834,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   )}
 
                   {authorPosts.length === 0 ? (
-                    <div className="p-4 rounded-2xl bg-stone-950 border border-white/10 text-center text-xs text-stone-400">
+                    <div className="p-4 rounded-2xl bg-[#120B07] border border-[#E6B84C]/20 text-center text-xs text-stone-400">
                       No uploaded posts yet from {targetAuthor.name}.
                     </div>
                   ) : (
@@ -2818,7 +2927,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                                     },
                                   })
                                 }
-                                className="w-full p-2 rounded-xl bg-stone-950 border border-white/10 flex items-center gap-2.5 text-left"
+                                className="w-full p-2 rounded-xl bg-[#120B07] border border-[#E6B84C]/20 flex items-center gap-2.5 text-left"
                               >
                                 <div className="relative w-24 aspect-video rounded-lg overflow-hidden bg-black shrink-0">
                                   {post.isVideo ? (
@@ -2881,7 +2990,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                                     },
                                   })
                                 }
-                                className="rounded-xl overflow-hidden bg-stone-950 border border-white/10 text-left"
+                                className="rounded-xl overflow-hidden bg-[#120B07] border border-[#E6B84C]/20 text-left"
                               >
                                 <div className="aspect-[4/3] w-full overflow-hidden">
                                   <ResilientImage
@@ -2932,13 +3041,13 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
-                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-stone-950 border border-white/10">
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#120B07] border border-[#E6B84C]/20">
                   {(
                     [
                       { id: 'compose', label: 'Message' },
@@ -3008,14 +3117,14 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       value={profileMsgText}
                       onChange={(e) => setProfileMsgText(e.target.value)}
                       placeholder={`Write a message to ${profile.name}...`}
-                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2 text-xs text-white outline-none focus:border-white/40"
+                      className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2 text-xs text-white outline-none focus:border-white/40"
                     />
 
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={handleOpenDirectInbox}
-                        className="min-h-[40px] rounded-xl bg-stone-800 text-xs font-semibold text-white"
+                        className="min-h-[40px] rounded-xl bg-[#281910] border border-[#E6B84C]/25 text-xs font-semibold text-white"
                       >
                         Open Full IM Chat
                       </button>
@@ -3037,7 +3146,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       .map((entry) => (
                         <div
                           key={entry.id}
-                          className="p-2.5 rounded-xl bg-stone-950 border border-white/10 flex items-start gap-2.5"
+                          className="p-2.5 rounded-xl bg-[#120B07] border border-[#E6B84C]/20 flex items-start gap-2.5"
                         >
                           <img
                             src={entry.senderAvatar}
@@ -3099,7 +3208,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                               <button
                                 type="button"
                                 onClick={() => onAcceptLocalRequest?.(entry.id, true)}
-                                className="py-1.5 rounded-lg bg-[#e5f362] text-stone-950 text-[10px] font-bold"
+                                className="py-1.5 rounded-lg golden-shine-btn text-[10px] font-bold"
                               >
                                 Follow &amp; Accept
                               </button>
@@ -3177,12 +3286,12 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="bg-stone-950 border border-white/10 rounded-xl p-3 flex items-center justify-between gap-2">
+                <div className="bg-[#120B07] border border-[#E6B84C]/20 rounded-xl p-3 flex items-center justify-between gap-2">
                   <span className="text-xs text-stone-300 truncate">
                     {profile.url}
                   </span>
@@ -3215,14 +3324,14 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
 
                 {/* Switch between Avatar & Cover */}
-                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-stone-950 border border-white/10">
+                <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#120B07] border border-[#E6B84C]/20">
                   <button
                     type="button"
                     onClick={() => setSheet({ type: 'editMedia', focus: 'avatar' })}
@@ -3249,7 +3358,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
 
                 {sheet.focus === 'avatar' ? (
                   <div className="space-y-3">
-                    <div className="flex items-center gap-3 bg-stone-950 border border-white/10 rounded-2xl p-3">
+                    <div className="flex items-center gap-3 bg-[#120B07] border border-[#E6B84C]/20 rounded-2xl p-3">
                       <div className="w-16 h-16 rounded-full overflow-hidden border-2 border-white shrink-0">
                         <ResilientImage
                           src={profile.avatarUrl}
@@ -3290,7 +3399,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             onUpdateProfileMedia({ avatarUrl: preset.url });
                             onShowToast(`Applied ${preset.label}`);
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-stone-950 border border-white/15 text-[11px] font-medium text-stone-200 hover:border-white/40"
+                          className="px-3 py-1.5 rounded-lg bg-[#120B07] border border-[#E6B84C]/25 text-[11px] font-medium text-stone-200 hover:border-white/40"
                         >
                           {preset.label}
                         </button>
@@ -3304,7 +3413,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         onUpdateProfileMedia({ avatarUrl: e.target.value })
                       }
                       placeholder="Paste profile image URL"
-                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2.5 text-xs text-white outline-none focus:border-white/40"
+                      className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2.5 text-xs text-white outline-none focus:border-white/40"
                     />
                   </div>
                 ) : (
@@ -3349,7 +3458,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             onUpdateProfileMedia({ bannerUrl: preset.url });
                             onShowToast(`Applied ${preset.label}`);
                           }}
-                          className="px-3 py-1.5 rounded-lg bg-stone-950 border border-white/15 text-[11px] font-medium text-stone-200 hover:border-white/40"
+                          className="px-3 py-1.5 rounded-lg bg-[#120B07] border border-[#E6B84C]/25 text-[11px] font-medium text-stone-200 hover:border-white/40"
                         >
                           {preset.label}
                         </button>
@@ -3363,7 +3472,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         onUpdateProfileMedia({ bannerUrl: e.target.value })
                       }
                       placeholder="Paste cover image URL"
-                      className="w-full rounded-xl bg-stone-950 border border-white/15 px-3 py-2.5 text-xs text-white outline-none focus:border-white/40"
+                      className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2.5 text-xs text-white outline-none focus:border-white/40"
                     />
                   </div>
                 )}
@@ -3385,7 +3494,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3399,7 +3508,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         onShowToast(`Opened ${entry.label}`);
                         closeSheet();
                       }}
-                      className="w-full text-left bg-stone-950 hover:bg-stone-800 border border-white/10 rounded-xl p-3 flex items-center justify-between transition-colors"
+                      className="w-full text-left bg-[#120B07] hover:bg-[#281910] border border-[#E6B84C]/25 rounded-xl p-3 flex items-center justify-between transition-colors"
                     >
                       <div>
                         <p className="text-xs font-semibold text-white">
@@ -3426,7 +3535,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-stone-800"
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -3662,7 +3771,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         {profile.name} Golden VIP Pass
                       </h4>
                       <p className="text-[11px] text-amber-300">
-                        SVIP ID · 10m/day Video Call · VIP Shine · Direct Inbox
+                        VIP ID · 30m/Month Private Video Call · VIP Shine Direct Inbox
                       </p>
                     </div>
                   </div>
@@ -3686,7 +3795,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           <span>VIP GOLDEN SHINE ACTIVE</span>
                         </span>
                         <span className="text-[10.5px] font-semibold text-emerald-300">
-                          All 4 VIP Benefits Unlocked
+                          All 5 VIP Benefits Active
                         </span>
                       </div>
                       <p className="text-[11px] text-stone-300 leading-snug">
@@ -3702,17 +3811,17 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       </button>
                     </div>
 
-                    {/* 1. VIP User ID Privilege (2x per month, Own Country Only) */}
+                    {/* 1. VIP User ID Privilege (1 Time / Month, Own Country Only) */}
                     <div className="p-3 rounded-2xl bg-stone-950 border border-white/15 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <Globe className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                           <span className="text-xs font-bold text-white">
-                            VIP User ID Privilege (2 Times / Month)
+                            VIP User ID Privilege (1 Time / Month)
                           </span>
                         </div>
                         <span className="text-[10px] font-bold text-amber-300 tabular-nums">
-                          {monthlyIdChangesLeft} / 2 left
+                          {monthlyIdChangesLeft} / 1 left
                         </span>
                       </div>
 
@@ -3759,29 +3868,29 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         </div>
                       </div>
                       <p className="text-[10px] text-stone-400">
-                        Change your User ID twice every month — switch between own country User IDs. Only
+                        Change your User ID Once In a every month — own country User IDs only.
                       </p>
                     </div>
 
-                    {/* 2. Daily 10 Mins Creator Video Call + ₹100 / 20 Mins Top-Up */}
+                    {/* 2. Total 30 Mins/Month Creator Video Call + ₹100 / 30 Mins Top-Up */}
                     <div className="p-3 rounded-2xl bg-stone-950 border border-white/15 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <Video className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                           <span className="text-xs font-bold text-white">
-                            Creator Video Call Minutes
+                            Total 30Mins/Month Creator Video Call
                           </span>
                         </div>
                         <span className="text-[10px] font-bold text-emerald-300 tabular-nums">
-                          10 mins/day VIP
+                          30 mins/mo VIP
                         </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2 text-xs">
                         <div className="p-2 rounded-xl bg-stone-900 border border-white/10">
-                          <p className="text-[10px] text-stone-400">Daily Free Left</p>
+                          <p className="text-[10px] text-stone-400">Monthly Free Left</p>
                           <p className="font-mono font-bold text-amber-300 tabular-nums mt-0.5">
-                            {formatTimerMmSs(dailyVideoRemainingSec)} / 10:00
+                            {formatTimerMmSs(monthlyVideoRemainingSec)} / 30:00
                           </p>
                         </div>
                         <div className="p-2 rounded-xl bg-stone-900 border border-white/10">
@@ -3790,6 +3899,19 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             {Math.floor(extraVideoRemainingSec / 60)}m {extraVideoRemainingSec % 60}s
                           </p>
                         </div>
+                      </div>
+
+                      <div className="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-stone-900 border border-amber-400/20 text-[10.5px]">
+                        <span className="text-stone-300">
+                          Creator Available: <strong className="text-amber-300">{activeCreatorVideoSlot}</strong>
+                        </span>
+                        <span
+                          className={`font-bold ${
+                            isCreatorAvailableNow ? 'text-emerald-300' : 'text-amber-400'
+                          }`}
+                        >
+                          {isCreatorAvailableNow ? 'Available Now' : 'Outside Slot'}
+                        </span>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
@@ -3814,12 +3936,12 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           <span>
                             {buyingVideoPack
                               ? 'Adding...'
-                              : `+20 Mins · ₹${videoPackGst.baseAmount} + ₹${videoPackGst.gstAmount} GST (₹${videoPackGst.totalAmount})`}
+                              : `+30 Mins · ₹${videoPackGst.baseAmount} + ₹${videoPackGst.gstAmount} GST (₹${videoPackGst.totalAmount})`}
                           </span>
                         </button>
                       </div>
                       <p className="text-[10px] text-stone-400">
-                        After daily 10 minutes finish, buy extra 20 minutes anytime for ₹{EXTRA_VIDEO_PACK_INR} + 18% GST = ₹{videoPackGst.totalAmount.toFixed(2)}.
+                        After 30 mins finish, buy 30 extra mins for ₹{EXTRA_VIDEO_PACK_INR} (+ 18% GST = ₹{videoPackGst.totalAmount.toFixed(2)}).
                       </p>
                     </div>
                   </div>
@@ -3868,7 +3990,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       </button>
                     </div>
 
-                    {/* 4 Core Paid Subscription Benefits */}
+                    {/* 5 Core Paid Subscription Benefits */}
                     <div className="bg-stone-950 p-3 rounded-2xl border border-amber-400/25 space-y-2.5">
                       <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300">
                         Included Golden VIP Benefits
@@ -3881,10 +4003,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           </span>
                           <div>
                             <p className="font-bold text-white leading-snug">
-                              1. VIP User ID Privilege (2 Times / Month)
+                              1. VIP User ID Privilege (1 Time / Month)
                             </p>
                             <p className="text-[10.5px] text-stone-400 leading-snug">
-                              Change your User ID twice every month — switch between own country User IDs. Only
+                              Change your User ID Once In a every month
                             </p>
                           </div>
                         </div>
@@ -3895,10 +4017,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           </span>
                           <div>
                             <p className="font-bold text-white leading-snug">
-                              2. 10 Mins/Day Creator Video Call
+                              2. Total 30Mins/Month Creator Video Call
                             </p>
                             <p className="text-[10.5px] text-stone-400 leading-snug">
-                              Video call subscribed creator 10 mins daily. After 10 mins finish, buy 20 extra mins for ₹100.
+                              Video call subscribed creator 30mins monthly. After 30 mins finish, buy 30 extra mins for ₹100.
                             </p>
                           </div>
                         </div>
@@ -3927,6 +4049,20 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             </p>
                             <p className="text-[10.5px] text-stone-400 leading-snug">
                               Send private direct inbox messages anytime with priority creator access.
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-start gap-2">
+                          <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                            <Calendar className="w-3 h-3" />
+                          </span>
+                          <div>
+                            <p className="font-bold text-white leading-snug">
+                              5. This creator available between {activeCreatorVideoSlot}
+                            </p>
+                            <p className="text-[10.5px] text-stone-400 leading-snug">
+                              Creator receives VIP video calls only during this 4-hour daily window.
                             </p>
                           </div>
                         </div>
@@ -4108,7 +4244,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       watchingRoom={studioOverlay.watchingRoom}
       publicLiveRooms={publicLiveRooms}
       theme={theme}
-      isLightMode={isIvoryLight}
+      isLightMode={isGalaLight}
       isAdmin={Boolean((roleInfo ? roleInfo.isMainAdmin : isAdmin) && !publicPreviewAsUser)}
       virtualGifts={virtualGifts}
       userWallet={userWallet}
@@ -4239,6 +4375,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       onSubmitPremiumApplication={
         onSubmitPremiumApplication || (async () => null)
       }
+      creatorVideoCallSlot={activeCreatorVideoSlot}
+      onUpdateCreatorVideoCallSlot={onUpdateCreatorVideoCallSlot}
       onOpenCreatorStudio={() => openCreatorStudio('live_setup')}
       openedFromStudio={Boolean(suspendedStudio)}
       onReturnToStudio={resumeSuspendedStudio}

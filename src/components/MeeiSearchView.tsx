@@ -381,14 +381,14 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
     return digits || '100001';
   }, [meeiPublicId]);
 
-  // Surface tokens aligned with Ivory light theme vs Espresso/Sapphire dark themes
+  // Surface tokens aligned with Gala Gold Light vs Espresso Gold Shine
   const surfaceCanvas = isLightMode ? '#FFFFFF' : theme.canvasBg;
-  const surfaceCard = isLightMode ? '#F8F7F4' : theme.cardBg;
-  const surfaceElevated = isLightMode ? '#FFFFFF' : theme.elevBg;
-  const borderHairline = isLightMode ? '#ECEAE4' : theme.borderSubtle;
-  const textPrimary = isLightMode ? '#060606' : '#FFFFFF';
-  const textMuted = isLightMode ? '#5A5852' : theme.textSecondary;
-  const goldAccent = isLightMode ? '#9A7214' : theme.accentColor;
+  const surfaceCard = isLightMode ? '#FFFDF7' : theme.cardBg;
+  const surfaceElevated = isLightMode ? '#FFF4D4' : theme.elevBg;
+  const borderHairline = isLightMode ? 'rgba(208, 152, 24, 0.28)' : theme.borderSubtle;
+  const textPrimary = isLightMode ? '#1A1308' : '#FFFFFF';
+  const textMuted = isLightMode ? '#8D6D2C' : theme.textSecondary;
+  const goldAccent = isLightMode ? '#C4880A' : theme.accentColor;
 
   // Merge user profile + posting Firestore authors + live hosts + curated creators
   const allCreators = useMemo<SearchCreatorItem[]>(() => {
@@ -815,7 +815,9 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
       <header
         className="sticky top-0 z-20 backdrop-blur-md border-b px-3.5 pt-3 pb-2.5 space-y-2 shrink-0"
         style={{
-          backgroundColor: isLightMode ? 'rgba(255,255,255,0.96)' : surfaceCanvas,
+          background: isLightMode
+            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 66%, #FFFFFF 100%)'
+            : surfaceCanvas,
           borderColor: borderHairline,
         }}
       >
@@ -1109,8 +1111,14 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                     )}
                     <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
 
-                    <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[9px] font-mono font-extrabold absolute top-2 left-2 flex items-center gap-1">
-                      <Play className="w-2.5 h-2.5 text-[#B88B1E] fill-current" />
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-extrabold absolute top-2 left-2 flex items-center gap-1 ${
+                        isLightMode
+                          ? 'bg-[#FFFFFF]/95 text-[#060606]'
+                          : 'bg-[#1C120C]/90 border border-[#E6B84C]/40 text-[#F6D365]'
+                      }`}
+                    >
+                      <Play className="w-2.5 h-2.5 text-[#D4AF37] fill-current" />
                       <span>{formatCompactNumber(reel.views)}</span>
                     </span>
 
@@ -1122,7 +1130,11 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                         type="button"
                         onClick={() => handleToggleReelPlay(reel)}
                         aria-label="Play or Pause Reel"
-                        className="w-6 h-6 rounded-full bg-[#FFFFFF]/95 text-[#060606] flex items-center justify-center"
+                        className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                          isLightMode
+                            ? 'bg-[#FFFFFF]/95 text-[#060606]'
+                            : 'bg-[#1C120C]/90 border border-[#E6B84C]/40 text-[#FBF6EF]'
+                        }`}
                       >
                         {reel.playing ? (
                           <Pause className="w-2.5 h-2.5" />
@@ -1134,7 +1146,11 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                         type="button"
                         onClick={() => handleToggleReelMute(reel)}
                         aria-label="Mute or Unmute Reel"
-                        className="w-6 h-6 rounded-full bg-[#FFFFFF]/95 text-[#060606] flex items-center justify-center"
+                        className={`w-6 h-6 rounded-full flex items-center justify-center ${
+                          isLightMode
+                            ? 'bg-[#FFFFFF]/95 text-[#060606]'
+                            : 'bg-[#1C120C]/90 border border-[#E6B84C]/40 text-[#FBF6EF]'
+                        }`}
                       >
                         {reel.muted ? (
                           <VolumeX className="w-2.5 h-2.5" />
@@ -1325,7 +1341,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                           <ResilientImage
                             src={post.avatar}
                             alt={post.username}
-                            className="w-full h-full rounded-full object-cover bg-[#F8F7F4]"
+                            className="w-full h-full rounded-full object-cover bg-[#1C120C]"
                           />
                         </div>
                         <div className="min-w-0">
@@ -1582,7 +1598,13 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
               />
             )}
             <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
-            <div className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full bg-[#FFFFFF]/95 text-[#060606] text-[10px] font-mono font-extrabold">
+            <div
+              className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+                isLightMode
+                  ? 'bg-[#FFFFFF]/95 text-[#060606]'
+                  : 'bg-[#1C120C]/90 border border-[#E6B84C]/40 text-[#F6D365]'
+              }`}
+            >
               {formatCompactNumber(activeViewerReel.views)} views
             </div>
             <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
@@ -1593,14 +1615,22 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                 <button
                   type="button"
                   onClick={() => handleToggleReelPlay(activeViewerReel)}
-                  className="px-3 py-1.5 rounded-xl bg-[#FFFFFF] text-[#060606] text-[11px] font-extrabold"
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold ${
+                    isLightMode
+                      ? 'bg-[#FFFFFF] text-[#060606]'
+                      : 'golden-shine-btn text-[#1A0E07]'
+                  }`}
                 >
                   {activeViewerReel.playing ? 'Pause' : 'Play'}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleToggleReelMute(activeViewerReel)}
-                  className="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[11px] font-extrabold border border-[#D4AF37]/60"
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border border-[#D4AF37]/60 ${
+                    isLightMode
+                      ? 'bg-[#060606] text-[#F6E27A]'
+                      : 'bg-[#1C120C]/95 text-[#F6D365]'
+                  }`}
                 >
                   {activeViewerReel.muted ? 'Muted' : 'Audio On'}
                 </button>
@@ -1816,7 +1846,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                   <ResilientImage
                     src={quickViewCreator.avatar}
                     alt={quickViewCreator.name}
-                    className="w-full h-full rounded-full object-cover bg-[#F8F7F4]"
+                    className="w-full h-full rounded-full object-cover bg-[#1C120C]"
                   />
                 </div>
                 <div className="min-w-0">

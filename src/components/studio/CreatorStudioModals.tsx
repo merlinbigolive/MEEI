@@ -94,19 +94,19 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3.5"
       >
-        <div className="w-10 h-1 rounded-full bg-[#574170]/25 mx-auto -mt-1" />
+        <div className="w-10 h-1 rounded-full bg-[#E6B84C]/30 mx-auto -mt-1" />
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Live Menu
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               Face filter presets &amp; creator controls
             </p>
           </div>
@@ -123,10 +123,10 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
         {/* Default Face Filters (Presets Only, Zero Sliders) */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#1B0F29]">
+            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#FBF6EF]">
               Default Face Filters
             </span>
-            <span className="text-[10px] font-extrabold text-[#574170]">{activeFilter.label}</span>
+            <span className="text-[10px] font-extrabold text-[#D6C2AA]">{activeFilter.label}</span>
           </div>
           <div className="grid grid-cols-3 gap-1.5">
             {STUDIO_FACE_FILTERS.map((preset) => {
@@ -150,7 +150,7 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
         </div>
 
         {/* 5 Quick Controls: Mic, Flip, Msg, Share, Music */}
-        <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-[#574170]/15">
+        <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-[#E6B84C]/20">
           <button
             type="button"
             onClick={onToggleMic}
@@ -160,12 +160,12 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
               className={`w-8 h-8 rounded-xl flex items-center justify-center ${
                 !micMuted
                   ? 'pill-gradient-active'
-                  : 'bg-[#F7F3FC] text-[#574170] border border-[#574170]/25'
+                  : 'bg-[#120B07] text-[#D6C2AA] border border-[#E6B84C]/25'
               }`}
             >
               {micMuted ? <MicOff className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
             </span>
-            <span className="text-[9px] font-extrabold text-[#1B0F29]">
+            <span className="text-[9px] font-extrabold text-[#FBF6EF]">
               {micMuted ? 'Mic Off' : 'Mic On'}
             </span>
           </button>
@@ -178,7 +178,7 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
             <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center">
               <RotateCw className="w-3.5 h-3.5" />
             </span>
-            <span className="text-[9px] font-extrabold text-[#1B0F29]">Flip</span>
+            <span className="text-[9px] font-extrabold text-[#FBF6EF]">Flip</span>
           </button>
 
           <button
@@ -194,7 +194,7 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
                 {unreadInboxCount}
               </span>
             )}
-            <span className="text-[9px] font-extrabold text-[#1B0F29]">Msg</span>
+            <span className="text-[9px] font-extrabold text-[#FBF6EF]">Msg</span>
           </button>
 
           <button
@@ -205,7 +205,7 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
             <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center">
               <Share2 className="w-3.5 h-3.5" />
             </span>
-            <span className="text-[9px] font-extrabold text-[#1B0F29]">Share</span>
+            <span className="text-[9px] font-extrabold text-[#FBF6EF]">Share</span>
           </button>
 
           <button
@@ -216,7 +216,7 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
             <span className="w-8 h-8 rounded-xl pill-gradient-active flex items-center justify-center">
               <Music className="w-3.5 h-3.5" />
             </span>
-            <span className="text-[9px] font-extrabold text-[#1B0F29]">Music</span>
+            <span className="text-[9px] font-extrabold text-[#FBF6EF]">Music</span>
           </button>
         </div>
 
@@ -231,15 +231,15 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
                 <Award className="w-3.5 h-3.5" />
               </span>
               <div className="min-w-0 text-left">
-                <p className="text-[10.5px] font-extrabold text-[#1B0F29] truncate">
+                <p className="text-[10.5px] font-extrabold text-[#FBF6EF] truncate">
                   Creator Center
                 </p>
-                <p className="text-[9px] font-bold text-[#574170] truncate">
+                <p className="text-[9px] font-bold text-[#D6C2AA] truncate">
                   Beans wallet, live targets &amp; salary report
                 </p>
               </div>
             </div>
-            <ChevronRight className="w-3.5 h-3.5 text-[#574170] shrink-0" />
+            <ChevronRight className="w-3.5 h-3.5 text-[#D6C2AA] shrink-0" />
           </button>
         )}
       </div>
@@ -399,24 +399,24 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full h-[56%] min-h-[420px] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
         {/* Header */}
-        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15 shrink-0">
+        <div className="flex items-center justify-between pb-2 border-b border-[#E6B84C]/20 shrink-0">
           {!activeThread ? (
             <div className="flex items-center gap-2">
               <span className="w-7 h-7 rounded-xl pill-gradient-active flex items-center justify-center">
                 <Mail className="w-3.5 h-3.5" />
               </span>
               <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#574170] leading-none">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D6C2AA] leading-none">
                   Live Inbox
                 </h3>
-                <p className="text-[10px] font-bold text-[#574170] mt-0.5">
+                <p className="text-[10px] font-bold text-[#D6C2AA] mt-0.5">
                   Tap any person to open full chat
                 </p>
               </div>
@@ -427,7 +427,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                 type="button"
                 onClick={() => onSelectThread(null)}
                 aria-label="Back to Inbox"
-                className="w-7 h-7 rounded-xl option-card flex items-center justify-center text-[#574170] shrink-0 cursor-pointer"
+                className="w-7 h-7 rounded-xl option-card flex items-center justify-center text-[#D6C2AA] shrink-0 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
@@ -435,13 +435,13 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                 src={activeThread.avatar}
                 alt={activeThread.name}
                 fallbackLabel={activeThread.name}
-                className="w-8 h-8 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                className="w-8 h-8 rounded-full object-cover ring-2 ring-[#F4C96B] shrink-0"
               />
               <div className="min-w-0">
-                <h3 className="text-xs font-extrabold text-[#1B0F29] truncate leading-none">
+                <h3 className="text-xs font-extrabold text-[#FBF6EF] truncate leading-none">
                   {activeThread.name}
                 </h3>
-                <span className="text-[10px] font-bold text-[#574170]">{activeThread.handle}</span>
+                <span className="text-[10px] font-bold text-[#D6C2AA]">{activeThread.handle}</span>
               </div>
             </div>
           )}
@@ -480,24 +480,24 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                       src={th.avatar}
                       alt={th.name}
                       fallbackLabel={th.name}
-                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#F4C96B] shrink-0"
                     />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[#1B0F29] truncate">
+                        <span className="text-xs font-extrabold text-[#FBF6EF] truncate">
                           {th.name}
                         </span>
-                        <span className="text-[10px] font-bold text-[#574170] truncate">
+                        <span className="text-[10px] font-bold text-[#D6C2AA] truncate">
                           {th.handle}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-[#574170] truncate mt-0.5">
+                      <p className="text-xs font-semibold text-[#D6C2AA] truncate mt-0.5">
                         {previewText}
                       </p>
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className="text-[9px] font-mono-tabular font-bold text-[#574170]">
+                    <span className="text-[9px] font-mono-tabular font-bold text-[#D6C2AA]">
                       {last?.time || ''}
                     </span>
                     {th.unread > 0 ? (
@@ -505,7 +505,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                         {th.unread}
                       </span>
                     ) : (
-                      <ChevronRight className="w-3 h-3 text-[#574170]" />
+                      <ChevronRight className="w-3 h-3 text-[#D6C2AA]" />
                     )}
                   </div>
                 </button>
@@ -520,7 +520,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                   return (
                     <div
                       key={msg.id}
-                      className="self-center w-full px-3 py-2 rounded-xl bg-[#EFE8F8] border border-[#6C9BF2]/60 text-xs font-extrabold text-[#574170] text-center"
+                      className="self-center w-full px-3 py-2 rounded-xl bg-[#281910] border border-[#E6B84C]/45 text-xs font-extrabold text-[#F3E5D0] text-center"
                     >
                       {msg.text}
                     </div>
@@ -593,7 +593,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                         <span className="text-sm font-bold leading-snug block">{msg.text}</span>
                       )}
                     </div>
-                    <span className="text-[9.5px] font-mono-tabular font-bold text-[#574170] mt-0.5 px-1">
+                    <span className="text-[9.5px] font-mono-tabular font-bold text-[#D6C2AA] mt-0.5 px-1">
                       {msg.time}
                     </span>
                   </div>
@@ -601,9 +601,9 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
               })}
             </div>
 
-            <div className="pt-2 mt-1.5 border-t border-[#574170]/15 space-y-1.5 shrink-0">
+            <div className="pt-2 mt-1.5 border-t border-[#E6B84C]/20 space-y-1.5 shrink-0">
               {(pendingFile || pendingVoice) && (
-                <div className="px-3 py-1.5 rounded-xl bg-[#EFE8F8] border border-[#6C9BF2] flex items-center justify-between gap-2 text-xs font-extrabold text-[#1B0F29]">
+                <div className="px-3 py-1.5 rounded-xl bg-[#281910] border border-[#F4C96B]/55 flex items-center justify-between gap-2 text-xs font-extrabold text-[#FBF6EF]">
                   <span className="truncate">
                     {pendingFile
                       ? `📎 ${pendingFile.name}${viewOnce ? ' · 1x View Once' : ''}`
@@ -618,7 +618,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                       setPendingVoice(null);
                       if (fileInputRef.current) fileInputRef.current.value = '';
                     }}
-                    className="text-[#574170] hover:text-[#1B0F29] shrink-0 cursor-pointer"
+                    className="text-[#D6C2AA] hover:text-[#FBF6EF] shrink-0 cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -639,7 +639,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     aria-label="Attach File"
-                    className="w-7 h-7 rounded-lg hover:bg-[#F7F3FC] text-[#574170] flex items-center justify-center shrink-0 cursor-pointer"
+                    className="w-7 h-7 rounded-lg hover:bg-[#281910] text-[#D6C2AA] flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Paperclip className="w-3.5 h-3.5" />
                   </button>
@@ -648,7 +648,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                     value={msgText}
                     onChange={(e) => setMsgText(e.target.value)}
                     placeholder="Type a message..."
-                    className="w-full min-w-0 bg-transparent text-xs font-bold text-[#1B0F29] placeholder-[#574170]/70 focus:outline-none"
+                    className="w-full min-w-0 bg-transparent text-xs font-bold text-[#FBF6EF] placeholder-[#D6C2AA]/65 focus:outline-none"
                   />
                   <button
                     type="button"
@@ -657,7 +657,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                     className={`px-2 py-1 rounded-xl text-[10px] font-mono-tabular font-extrabold shrink-0 cursor-pointer ${
                       viewOnce
                         ? 'pill-gradient-active'
-                        : 'bg-[#F7F3FC] text-[#574170] border border-[#D6C6EC]'
+                        : 'bg-[#120B07] text-[#D6C2AA] border border-[#E6B84C]/30'
                     }`}
                   >
                     1x
@@ -671,7 +671,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                   className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 cursor-pointer ${
                     isRecording
                       ? 'pill-gradient-active recording-ring'
-                      : 'option-card text-[#574170]'
+                      : 'option-card text-[#D6C2AA]'
                   }`}
                 >
                   {isRecording ? <Square className="w-3.5 h-3.5" /> : <Mic className="w-3.5 h-3.5" />}
@@ -739,7 +739,7 @@ export const StudioShareSheet: React.FC<ShareSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -748,10 +748,10 @@ export const StudioShareSheet: React.FC<ShareSheetProps> = ({
         <div className="space-y-2 shrink-0">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
                 {titleLabel}
               </h3>
-              <p className="text-[10px] font-bold text-[#574170]">{subtitleLabel}</p>
+              <p className="text-[10px] font-bold text-[#D6C2AA]">{subtitleLabel}</p>
             </div>
             <button
               type="button"
@@ -764,17 +764,17 @@ export const StudioShareSheet: React.FC<ShareSheetProps> = ({
           </div>
 
           <div className="flex items-center gap-2 rounded-xl option-card px-3 py-1.5">
-            <KeyRound className="w-3.5 h-3.5 text-[#574170] shrink-0" />
+            <KeyRound className="w-3.5 h-3.5 text-[#D6C2AA] shrink-0" />
             {showPasscodeInput && onChangeRoomPasscode ? (
               <input
                 type="text"
                 value={roomPasscode}
                 onChange={(e) => onChangeRoomPasscode(e.target.value)}
                 placeholder="Room passcode..."
-                className="flex-1 bg-transparent text-[11px] font-mono-tabular font-bold text-[#1B0F29] focus:outline-none min-w-0"
+                className="flex-1 bg-transparent text-[11px] font-mono-tabular font-bold text-[#FBF6EF] focus:outline-none min-w-0"
               />
             ) : (
-              <span className="flex-1 text-[11px] font-extrabold text-[#1B0F29] truncate">
+              <span className="flex-1 text-[11px] font-extrabold text-[#FBF6EF] truncate">
                 {shareUrl}
               </span>
             )}
@@ -799,13 +799,13 @@ export const StudioShareSheet: React.FC<ShareSheetProps> = ({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search friends & followers..."
-            className="w-full rounded-xl option-card px-3 py-2 text-[11px] font-bold text-[#1B0F29] placeholder-[#574170]/70 focus:outline-none"
+            className="w-full rounded-xl option-card px-3 py-2 text-[11px] font-bold text-[#FBF6EF] placeholder-[#D6C2AA]/65 focus:outline-none"
           />
         </div>
 
         <div className="flex-1 overflow-y-auto no-scrollbar space-y-1.5 py-2">
           {filtered.length === 0 ? (
-            <div className="rounded-xl option-card px-3 py-4 text-center text-[11px] font-bold text-[#574170]">
+            <div className="rounded-xl option-card px-3 py-4 text-center text-[11px] font-bold text-[#D6C2AA]">
               Copy the stream link above to share live with friends.
             </div>
           ) : (
@@ -835,8 +835,8 @@ export const StudioShareSheet: React.FC<ShareSheetProps> = ({
                   <span
                     className={`w-5 h-5 rounded-md flex items-center justify-center shrink-0 ${
                       checked
-                        ? 'bg-[#F7F3FC] text-[#574170]'
-                        : 'border border-[#574170]/35'
+                        ? 'bg-[#1A0E07] text-[#F6D365]'
+                        : 'border border-[#E6B84C]/40'
                     }`}
                   >
                     {checked && <Check className="w-3 h-3" />}
@@ -894,18 +894,18 @@ export const StudioMusicPlaylistSheet: React.FC<MusicPlaylistSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full h-[54%] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
-        <div className="flex items-center justify-between pb-2.5 border-b border-[#574170]/15 shrink-0">
+        <div className="flex items-center justify-between pb-2.5 border-b border-[#E6B84C]/20 shrink-0">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Music Playlist
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               Add MP3 songs &amp; play during live
             </p>
           </div>
@@ -953,7 +953,7 @@ export const StudioMusicPlaylistSheet: React.FC<MusicPlaylistSheetProps> = ({
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span
                     className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                      active ? 'bg-[#F7F3FC] text-[#574170]' : 'pill-gradient-active'
+                      active ? 'bg-[#1A0E07] text-[#F6D365]' : 'pill-gradient-active'
                     }`}
                   >
                     {active && musicPlaying ? (
@@ -973,19 +973,19 @@ export const StudioMusicPlaylistSheet: React.FC<MusicPlaylistSheetProps> = ({
           })}
         </div>
 
-        <div className="pt-2.5 border-t border-[#574170]/15 space-y-2 shrink-0">
-          <div className="w-full h-1.5 rounded-full bg-[#E3D8F2] overflow-hidden">
+        <div className="pt-2.5 border-t border-[#E6B84C]/20 space-y-2 shrink-0">
+          <div className="w-full h-1.5 rounded-full bg-[#120B07] border border-[#E6B84C]/25 overflow-hidden">
             <div
               style={{ width: musicPlaying ? '68%' : '35%' }}
-              className="h-full bg-gradient-to-r from-[#2AC8E6] via-[#6C9BF2] to-[#9472E8] transition-all duration-300"
+              className="h-full bg-gradient-to-r from-[#B97729] via-[#F4C96B] to-[#FFF0A8] transition-all duration-300"
             />
           </div>
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">
+              <p className="text-[11px] font-extrabold text-[#FBF6EF] truncate">
                 {activeTrack ? activeTrack.title : 'No Track'}
               </p>
-              <p className="text-[9.5px] font-mono-tabular font-bold text-[#574170]">
+              <p className="text-[9.5px] font-mono-tabular font-bold text-[#D6C2AA]">
                 {musicPlaying ? 'Playing Live' : 'Paused'}
               </p>
             </div>
@@ -994,7 +994,7 @@ export const StudioMusicPlaylistSheet: React.FC<MusicPlaylistSheetProps> = ({
                 type="button"
                 onClick={onPrev}
                 aria-label="Previous Track"
-                className="w-8 h-8 rounded-full option-card flex items-center justify-center text-[#574170] cursor-pointer"
+                className="w-8 h-8 rounded-full option-card flex items-center justify-center text-[#D6C2AA] cursor-pointer"
               >
                 <SkipBack className="w-3.5 h-3.5" />
               </button>
@@ -1010,7 +1010,7 @@ export const StudioMusicPlaylistSheet: React.FC<MusicPlaylistSheetProps> = ({
                 type="button"
                 onClick={onNext}
                 aria-label="Next Track"
-                className="w-8 h-8 rounded-full option-card flex items-center justify-center text-[#574170] cursor-pointer"
+                className="w-8 h-8 rounded-full option-card flex items-center justify-center text-[#D6C2AA] cursor-pointer"
               >
                 <SkipForward className="w-3.5 h-3.5" />
               </button>
@@ -1063,18 +1063,18 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full h-[54%] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
-        <div className="flex items-center justify-between pb-2.5 border-b border-[#574170]/15 shrink-0">
+        <div className="flex items-center justify-between pb-2.5 border-b border-[#E6B84C]/20 shrink-0">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Guest Live
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               Invite guests onto live screen · {pendingJoinRequests.length} pending
             </p>
           </div>
@@ -1109,7 +1109,7 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
                   onEndGuestLive();
                   onClose();
                 }}
-                className="px-3.5 py-1.5 rounded-full bg-[#F7F3FC] text-[#574170] text-[10px] font-extrabold shrink-0 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-full bg-[#1A0E07] text-[#F6D365] text-[10px] font-extrabold shrink-0 cursor-pointer"
               >
                 Leave
               </button>
@@ -1122,10 +1122,10 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
               className="p-2.5 rounded-2xl option-card flex items-center justify-between gap-2"
             >
               <div className="min-w-0">
-                <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">
+                <p className="text-[11px] font-extrabold text-[#FBF6EF] truncate">
                   {req.requesterName}
                 </p>
-                <p className="text-[9.5px] font-mono-tabular font-bold text-[#574170]">
+                <p className="text-[9.5px] font-mono-tabular font-bold text-[#D6C2AA]">
                   {req.requestKind.replace('_', ' ')} · ID: {req.requesterPublicId}
                 </p>
               </div>
@@ -1133,7 +1133,7 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => onRespondJoinRequest(req, 'rejected')}
-                  className="px-2.5 py-1 rounded-full option-card text-[9.5px] font-extrabold text-rose-700 cursor-pointer"
+                  className="px-2.5 py-1 rounded-full option-card text-[9.5px] font-extrabold text-rose-300 cursor-pointer"
                 >
                   Reject
                 </button>
@@ -1150,9 +1150,9 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
 
           {candidateViewers.length === 0 && !activeGuest && pendingJoinRequests.length === 0 ? (
             <div className="rounded-2xl option-card p-5 text-center space-y-1">
-              <UserPlus className="w-5 h-5 text-[#574170] mx-auto" />
-              <p className="text-xs font-extrabold text-[#1B0F29]">No Active Viewers Yet</p>
-              <p className="text-[10.5px] font-bold text-[#574170]">
+              <UserPlus className="w-5 h-5 text-[#D6C2AA] mx-auto" />
+              <p className="text-xs font-extrabold text-[#FBF6EF]">No Active Viewers Yet</p>
+              <p className="text-[10.5px] font-bold text-[#D6C2AA]">
                 Viewers who join or tap Guest Live appear here automatically.
               </p>
             </div>
@@ -1167,11 +1167,11 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
                     src={v.avatar}
                     alt={v.name}
                     fallbackLabel={v.name}
-                    className="w-9 h-9 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                    className="w-9 h-9 rounded-full object-cover ring-2 ring-[#F4C96B] shrink-0"
                   />
                   <div className="min-w-0">
-                    <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">{v.name}</p>
-                    <p className="text-[9.5px] font-bold text-[#574170]">
+                    <p className="text-[11px] font-extrabold text-[#FBF6EF] truncate">{v.name}</p>
+                    <p className="text-[9.5px] font-bold text-[#D6C2AA]">
                       Guest Seat · ID: {v.userId}
                     </p>
                   </div>
@@ -1191,8 +1191,8 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
           )}
 
           {accessGrants.length > 0 && (
-            <div className="pt-2 space-y-1.5 border-t border-[#574170]/15">
-              <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+            <div className="pt-2 space-y-1.5 border-t border-[#E6B84C]/20">
+              <p className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]">
                 Approved Private Room Guests
               </p>
               {accessGrants.map((g) => (
@@ -1211,7 +1211,7 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
                         .then(() => onShowToast('Private room access revoked'))
                         .catch(() => {});
                     }}
-                    className="px-2.5 py-1 rounded-full option-card text-rose-700 text-[9.5px] font-extrabold cursor-pointer"
+                    className="px-2.5 py-1 rounded-full option-card text-rose-300 text-[9.5px] font-extrabold cursor-pointer"
                   >
                     Revoke
                   </button>
@@ -1308,7 +1308,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -1320,7 +1320,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
               <span className="px-2 py-0.5 rounded-lg pill-gradient-active text-[10px] font-extrabold">
                 PK
               </span>
-              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
                 PK Battle
               </h3>
             </div>
@@ -1335,9 +1335,9 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
           </div>
 
           {isPkActive && (
-            <div className="p-2.5 rounded-2xl bg-[#170E1E] text-[#FAF7F2] border border-[#6C9BF2]/60 flex items-center justify-between gap-2">
+            <div className="p-2.5 rounded-2xl bg-[#120B07] text-[#FBF6EF] border border-[#E6B84C]/55 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#17E8FF]">
+                <p className="text-[9px] font-extrabold uppercase tracking-wider text-[#F6D365]">
                   ACTIVE {currentMode}
                 </p>
                 <p className="text-xs font-mono-tabular font-extrabold">
@@ -1406,7 +1406,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
         {pkTab === '1v1' ? (
           <div className="flex-1 flex flex-col justify-between pt-2 min-h-0 space-y-2">
             <div className="space-y-1 shrink-0">
-              <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+              <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]">
                 Duration
               </span>
               <div className="grid grid-cols-4 gap-1.5">
@@ -1434,7 +1434,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
             >
               <label
                 htmlFor="opponentId1v1Input"
-                className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]"
               >
                 Opponent ID (6 Digits or UID) · 1V1 Request
               </label>
@@ -1445,7 +1445,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                   value={opponentId1v1}
                   onChange={(e) => setOpponentId1v1(e.target.value)}
                   placeholder="123456"
-                  className="w-[140px] shrink-0 rounded-xl option-card px-2.5 py-2 text-xs font-mono-tabular font-extrabold tracking-wider text-center text-[#1B0F29] focus:outline-none"
+                  className="w-[140px] shrink-0 rounded-xl option-card px-2.5 py-2 text-xs font-mono-tabular font-extrabold tracking-wider text-center text-[#FBF6EF] focus:outline-none"
                 />
                 <button
                   type="submit"
@@ -1459,7 +1459,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
 
             {pendingInvites.length > 0 && (
               <div className="space-y-1 shrink-0">
-                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]">
                   Pending PK Requests ({pendingInvites.length})
                 </span>
                 {pendingInvites.slice(0, 2).map((inv) => {
@@ -1473,7 +1473,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                         <p className="text-[11px] font-extrabold truncate">
                           {isIncoming ? `From ${inv.fromName}` : `To ${inv.toName}`}
                         </p>
-                        <p className="text-[9px] font-mono-tabular font-bold text-[#574170]">
+                        <p className="text-[9px] font-mono-tabular font-bold text-[#D6C2AA]">
                           {inv.pkMode === 'official_1v1' ? 'Official PK' : '1V1 PK'} ·{' '}
                           {inv.durationMin}m{inv.scheduledLabel ? ` · ${inv.scheduledLabel}` : ''}
                         </p>
@@ -1507,20 +1507,20 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
             )}
 
             <div className="flex items-center justify-between shrink-0">
-              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#574170]">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#D6C2AA]">
                 Live Hosts ({pkCandidates.length})
               </span>
-              <span className="text-[9px] font-bold text-[#574170]">Tap Play</span>
+              <span className="text-[9px] font-bold text-[#D6C2AA]">Tap Play</span>
             </div>
 
             <div className="flex-1 overflow-y-auto no-scrollbar space-y-1.5">
               {pkCandidates.length === 0 ? (
                 <div className="rounded-2xl option-card p-4 text-center space-y-1">
-                  <Radio className="w-4 h-4 text-[#574170] mx-auto" />
-                  <p className="text-[11px] font-extrabold text-[#1B0F29]">
+                  <Radio className="w-4 h-4 text-[#D6C2AA] mx-auto" />
+                  <p className="text-[11px] font-extrabold text-[#FBF6EF]">
                     No Other Live Hosts Right Now
                   </p>
-                  <p className="text-[10px] font-bold text-[#574170]">
+                  <p className="text-[10px] font-bold text-[#D6C2AA]">
                     Enter a creator&apos;s 6-digit MEEi ID or UID above to send a PK request.
                   </p>
                 </div>
@@ -1538,13 +1538,13 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                           src={cand.avatar}
                           alt={cand.name}
                           fallbackLabel={cand.name}
-                          className="w-8 h-8 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                          className="w-8 h-8 rounded-full object-cover ring-2 ring-[#F4C96B] shrink-0"
                         />
                         <div className="min-w-0">
-                          <p className="text-[11px] font-extrabold text-[#1B0F29] truncate">
+                          <p className="text-[11px] font-extrabold text-[#FBF6EF] truncate">
                             {cand.name}
                           </p>
-                          <p className="text-[9px] font-mono-tabular font-bold text-[#574170] truncate">
+                          <p className="text-[9px] font-mono-tabular font-bold text-[#D6C2AA] truncate">
                             ID: {cand.publicId} · {cand.viewerCount || 1} live
                           </p>
                         </div>
@@ -1579,7 +1579,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
           >
             <div className="space-y-2.5">
               <div className="space-y-1">
-                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]">
+                <span className="text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]">
                   Duration (15 or 30 min)
                 </span>
                 <div className="grid grid-cols-2 gap-2">
@@ -1602,7 +1602,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                 <div className="space-y-1">
                   <label
                     htmlFor="officialOpponentIdInput"
-                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]"
                   >
                     Opponent Creator ID
                   </label>
@@ -1612,14 +1612,14 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                     value={officialOpponentId}
                     onChange={(e) => setOfficialOpponentId(e.target.value)}
                     placeholder="123456 or UID"
-                    className="w-full rounded-xl option-card px-2.5 py-2 text-xs font-mono-tabular font-extrabold tracking-wider text-[#1B0F29] focus:outline-none"
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-xs font-mono-tabular font-extrabold tracking-wider text-[#FBF6EF] focus:outline-none"
                   />
                 </div>
 
                 <div className="space-y-1">
                   <label
                     htmlFor="officialPkHostSelect"
-                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]"
                   >
                     Live Host (Opt)
                   </label>
@@ -1627,7 +1627,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                     id="officialPkHostSelect"
                     value={selectedOfficialHostUid}
                     onChange={(e) => setSelectedOfficialHostUid(e.target.value)}
-                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-extrabold text-[#1B0F29] bg-[#EFE8F8] focus:outline-none"
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-extrabold text-[#FBF6EF] bg-[#281910] focus:outline-none"
                   >
                     <option value="">Use Opponent ID</option>
                     {pkCandidates.map((h) => (
@@ -1643,7 +1643,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                 <div className="space-y-1">
                   <label
                     htmlFor="officialPkDate"
-                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]"
                   >
                     PK Date
                   </label>
@@ -1653,13 +1653,13 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                     value={officialDate}
                     onChange={(e) => setOfficialDate(e.target.value)}
                     required
-                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-mono-tabular font-bold text-[#1B0F29] focus:outline-none"
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-mono-tabular font-bold text-[#FBF6EF] focus:outline-none"
                   />
                 </div>
                 <div className="space-y-1">
                   <label
                     htmlFor="officialPkTime"
-                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#574170]"
+                    className="block text-[9.5px] font-extrabold uppercase tracking-wider text-[#D6C2AA]"
                   >
                     PK Time
                   </label>
@@ -1669,7 +1669,7 @@ export const StudioPkBattleSheet: React.FC<PkBattleSheetProps> = ({
                     value={officialTime}
                     onChange={(e) => setOfficialTime(e.target.value)}
                     required
-                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-mono-tabular font-bold text-[#1B0F29] focus:outline-none"
+                    className="w-full rounded-xl option-card px-2.5 py-2 text-[11px] font-mono-tabular font-bold text-[#FBF6EF] focus:outline-none"
                   />
                 </div>
               </div>
@@ -1740,19 +1740,19 @@ export const StudioViewerMenuSheet: React.FC<ViewerMenuSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
       >
-        <div className="w-10 h-1 rounded-full bg-[#574170]/25 mx-auto -mt-1" />
+        <div className="w-10 h-1 rounded-full bg-[#E6B84C]/30 mx-auto -mt-1" />
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Viewer Menu
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               Games, quality, minimize, reactions &amp; actions
             </p>
           </div>
@@ -1779,7 +1779,7 @@ export const StudioViewerMenuSheet: React.FC<ViewerMenuSheetProps> = ({
                 <span className="w-9 h-9 rounded-xl pill-gradient-active flex items-center justify-center">
                   <Icon className="w-3.5 h-3.5" />
                 </span>
-                <span className="text-[9.5px] font-extrabold text-[#1B0F29] leading-tight text-center">
+                <span className="text-[9.5px] font-extrabold text-[#FBF6EF] leading-tight text-center">
                   {item.label}
                 </span>
               </button>
@@ -1801,18 +1801,18 @@ export const StudioViewerQualitySheet: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
       >
-        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+        <div className="flex items-center justify-between pb-2 border-b border-[#E6B84C]/20">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Live Quality
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               Choose stream resolution &amp; clarity
             </p>
           </div>
@@ -1859,18 +1859,18 @@ export const StudioViewerGamesSheet: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-2.5 max-h-[68%] overflow-y-auto no-scrollbar"
       >
-        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+        <div className="flex items-center justify-between pb-2 border-b border-[#E6B84C]/20">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Live Games
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               Launch LUDO or CHESS during the live stream
             </p>
           </div>
@@ -1891,14 +1891,14 @@ export const StudioViewerGamesSheet: React.FC<{
                 <rect x="13" y="2" width="9" height="9" rx="2" fill="#E6D37E" />
                 <rect x="2" y="13" width="9" height="9" rx="2" fill="#E6D37E" />
                 <rect x="13" y="13" width="9" height="9" rx="2" fill="#FAF7F2" />
-                <circle cx="12" cy="12" r="2.6" fill="#1B0F29" />
+                <circle cx="12" cy="12" r="2.6" fill="#1A0E07" />
               </svg>
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-extrabold tracking-wide text-[#1B0F29] uppercase truncate">
+              <p className="text-xs font-extrabold tracking-wide text-[#FBF6EF] uppercase truncate">
                 LUDO
               </p>
-              <p className="text-[10px] font-bold text-[#574170] truncate">
+              <p className="text-[10px] font-bold text-[#D6C2AA] truncate">
                 Roll dice, race tokens &amp; win rewards
               </p>
             </div>
@@ -1927,10 +1927,10 @@ export const StudioViewerGamesSheet: React.FC<{
               </svg>
             </span>
             <div className="min-w-0">
-              <p className="text-xs font-extrabold tracking-wide text-[#1B0F29] uppercase truncate">
+              <p className="text-xs font-extrabold tracking-wide text-[#FBF6EF] uppercase truncate">
                 CHESS
               </p>
-              <p className="text-[10px] font-bold text-[#574170] truncate">
+              <p className="text-[10px] font-bold text-[#D6C2AA] truncate">
                 Tactical board challenge during live
               </p>
             </div>
@@ -1959,18 +1959,18 @@ export const StudioViewerReportSheet: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
       >
-        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+        <div className="flex items-center justify-between pb-2 border-b border-[#E6B84C]/20">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Report Live Stream
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               Select a reason to report {hostName}
             </p>
           </div>
@@ -2018,18 +2018,18 @@ export const StudioViewerBlockSheet: React.FC<{
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#12081F]/40 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3"
       >
-        <div className="flex items-center justify-between pb-2 border-b border-[#574170]/15">
+        <div className="flex items-center justify-between pb-2 border-b border-[#E6B84C]/20">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               Block Creator
             </h3>
-            <p className="text-[10px] font-bold text-[#574170]">
+            <p className="text-[10px] font-bold text-[#D6C2AA]">
               {hostName} will no longer appear in your live feed
             </p>
           </div>
@@ -2088,18 +2088,18 @@ export const StudioViewersModal: React.FC<ViewersModalProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-50 bg-[#12081F]/50 backdrop-blur-sm flex items-end"
+      className="absolute inset-0 z-50 bg-[#120B07]/70 backdrop-blur-sm flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full h-[62%] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
       >
-        <div className="flex items-center justify-between pb-2.5 border-b border-[#574170]/15 shrink-0">
+        <div className="flex items-center justify-between pb-2.5 border-b border-[#E6B84C]/20 shrink-0">
           <div>
-            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+            <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
               All Viewers
             </h3>
-            <p className="text-[10px] font-mono-tabular font-bold text-[#574170]">
+            <p className="text-[10px] font-mono-tabular font-bold text-[#D6C2AA]">
               {viewersTotal.toLocaleString()} watching
             </p>
           </div>
@@ -2113,12 +2113,12 @@ export const StudioViewersModal: React.FC<ViewersModalProps> = ({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-[#574170]/10 py-1">
+        <div className="flex-1 overflow-y-auto no-scrollbar divide-y divide-[#E6B84C]/15 py-1">
           {visible.length === 0 ? (
             <div className="rounded-2xl option-card p-5 mt-3 text-center space-y-1">
-              <Users className="w-5 h-5 text-[#574170] mx-auto" />
-              <p className="text-xs font-extrabold text-[#1B0F29]">Waiting for Viewers</p>
-              <p className="text-[10.5px] font-bold text-[#574170]">
+              <Users className="w-5 h-5 text-[#D6C2AA] mx-auto" />
+              <p className="text-xs font-extrabold text-[#FBF6EF]">Waiting for Viewers</p>
+              <p className="text-[10.5px] font-bold text-[#D6C2AA]">
                 Share your live link so viewers can join your live stream.
               </p>
             </div>
@@ -2132,13 +2132,13 @@ export const StudioViewersModal: React.FC<ViewersModalProps> = ({
                       src={v.avatar}
                       alt={v.name}
                       fallbackLabel={v.name}
-                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#6C9BF2] shrink-0"
+                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#F4C96B] shrink-0"
                     />
                     <div className="min-w-0">
-                      <span className="text-xs font-extrabold text-[#1B0F29] truncate block">
+                      <span className="text-xs font-extrabold text-[#FBF6EF] truncate block">
                         {v.name}
                       </span>
-                      <span className="text-[9.5px] font-mono-tabular font-bold text-[#574170]">
+                      <span className="text-[9.5px] font-mono-tabular font-bold text-[#D6C2AA]">
                         ID: {v.userId} · {v.idLevel}
                       </span>
                     </div>
@@ -2148,7 +2148,7 @@ export const StudioViewersModal: React.FC<ViewersModalProps> = ({
                     onClick={() => onToggleFollowViewer(v)}
                     className={`px-3.5 py-1.5 rounded-full text-[10px] font-extrabold shrink-0 cursor-pointer ${
                       isFollowed
-                        ? 'option-card border-[#6C9BF2] text-[#574170]'
+                        ? 'option-card border-[#E6B84C]/50 text-[#F4C96B]'
                         : 'pill-gradient-active'
                     }`}
                   >
@@ -2207,14 +2207,14 @@ export const StudioPkRequestPopupModal: React.FC<PkRequestPopupModalProps> = ({
   const isOfficial = popup.type === 'official';
 
   return (
-    <div className="absolute inset-0 z-50 bg-[#12081F]/65 backdrop-blur-md flex items-center justify-center p-5">
-      <div className="cs-sheet-enter w-full max-w-xs rounded-[28px] sheet-surface border-2 border-[#D2C1EA] p-5 space-y-3.5 text-center shadow-2xl">
-        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full option-card text-[9.5px] font-mono-tabular font-extrabold text-[#574170]">
-          <Swords className="w-3 h-3 text-[#6C9BF2]" />
+    <div className="absolute inset-0 z-50 bg-[#120B07]/82 backdrop-blur-md flex items-center justify-center p-5">
+      <div className="cs-sheet-enter w-full max-w-xs rounded-[28px] sheet-surface border-2 border-[#E6B84C]/45 p-5 space-y-3.5 text-center shadow-2xl">
+        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full option-card text-[9.5px] font-mono-tabular font-extrabold text-[#D6C2AA]">
+          <Swords className="w-3 h-3 text-[#F4C96B]" />
           <span>{popup.badgeLabel}</span>
         </span>
 
-        <div className="w-16 h-16 mx-auto rounded-full avatar-gold-ring overflow-hidden bg-[#F7F3FC]">
+        <div className="w-16 h-16 mx-auto rounded-full avatar-gold-ring overflow-hidden bg-[#120B07]">
           <StudioAvatar
             src={popup.challengerAvatar}
             alt={popup.challengerName}
@@ -2224,14 +2224,14 @@ export const StudioPkRequestPopupModal: React.FC<PkRequestPopupModalProps> = ({
         </div>
 
         <div className="space-y-1">
-          <h3 className="text-base font-extrabold text-[#1B0F29]">
+          <h3 className="text-base font-extrabold text-[#FBF6EF]">
             {isOfficial ? 'Official PK Request' : '1V1 PK Request'}
           </h3>
-          <p className="text-[11.5px] font-bold text-[#574170]">
+          <p className="text-[11.5px] font-bold text-[#D6C2AA]">
             {popup.challengerName} → {popup.opponentName} · {popup.durationMin} min
           </p>
           {popup.scheduledLabel && (
-            <p className="inline-block px-2.5 py-1 rounded-full bg-[#EFE8F8] border border-[#6C9BF2]/55 text-[10px] font-mono-tabular font-extrabold text-[#1B0F29]">
+            <p className="inline-block px-2.5 py-1 rounded-full bg-[#281910] border border-[#E6B84C]/45 text-[10px] font-mono-tabular font-extrabold text-[#F6D365]">
               📅 {popup.scheduledLabel}
             </p>
           )}
@@ -2254,7 +2254,7 @@ export const StudioPkRequestPopupModal: React.FC<PkRequestPopupModalProps> = ({
               onChange={(e) => setReplyText(e.target.value)}
               placeholder={`Message ${popup.challengerName}...`}
               autoFocus
-              className="flex-1 min-w-0 rounded-xl option-card px-2.5 py-2 text-xs font-bold text-[#1B0F29] placeholder-[#574170]/70 focus:outline-none text-left"
+              className="flex-1 min-w-0 rounded-xl option-card px-2.5 py-2 text-xs font-bold text-[#FBF6EF] placeholder-[#D6C2AA]/65 focus:outline-none text-left"
             />
             <button
               type="submit"
@@ -2273,7 +2273,7 @@ export const StudioPkRequestPopupModal: React.FC<PkRequestPopupModalProps> = ({
               setReplyOpen(false);
               onReject(popup);
             }}
-            className="py-2.5 rounded-2xl option-card text-xs font-extrabold text-[#1B0F29] cursor-pointer"
+            className="py-2.5 rounded-2xl option-card text-xs font-extrabold text-[#FBF6EF] cursor-pointer"
           >
             Reject
           </button>
@@ -2292,7 +2292,7 @@ export const StudioPkRequestPopupModal: React.FC<PkRequestPopupModalProps> = ({
         <button
           type="button"
           onClick={() => setReplyOpen((v) => !v)}
-          className="w-full py-2.5 rounded-2xl option-card text-xs font-extrabold text-[#574170] flex items-center justify-center gap-1.5 cursor-pointer"
+          className="w-full py-2.5 rounded-2xl option-card text-xs font-extrabold text-[#D6C2AA] flex items-center justify-center gap-1.5 cursor-pointer"
         >
           <MessageCircle className="w-3.5 h-3.5" />
           <span>{replyOpen ? 'Hide Message Box' : 'Send Message'}</span>
@@ -2329,16 +2329,16 @@ export const StudioEndLiveModal: React.FC<EndLiveModalProps> = ({
   if (!open) return null;
 
   return (
-    <div className="absolute inset-0 z-50 bg-[#12081F]/65 backdrop-blur-md flex items-center justify-center p-5">
-      <div className="cs-sheet-enter w-full max-w-xs rounded-[28px] sheet-surface border-2 border-[#D2C1EA] p-5 space-y-4 text-center shadow-2xl">
+    <div className="absolute inset-0 z-50 bg-[#120B07]/82 backdrop-blur-md flex items-center justify-center p-5">
+      <div className="cs-sheet-enter w-full max-w-xs rounded-[28px] sheet-surface border-2 border-[#E6B84C]/45 p-5 space-y-4 text-center shadow-2xl">
         <div className="w-12 h-12 mx-auto rounded-2xl pill-gradient-active flex items-center justify-center">
           <Power className="w-5 h-5" />
         </div>
         <div className="space-y-1">
-          <h3 className="text-sm font-extrabold text-[#1B0F29]">
+          <h3 className="text-sm font-extrabold text-[#FBF6EF]">
             {ended ? 'Live Ended' : 'End Live Stream?'}
           </h3>
-          <p className="text-[11px] font-mono-tabular font-bold text-[#574170]">
+          <p className="text-[11px] font-mono-tabular font-bold text-[#D6C2AA]">
             Viewers: {viewersTotal.toLocaleString()} · Beans: {beansTotal.toLocaleString()}
           </p>
         </div>
@@ -2395,20 +2395,20 @@ export const StudioDiamondShopModal: React.FC<{
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-[#12081F]/55 backdrop-blur-sm flex items-end justify-center"
+      className="absolute inset-0 z-50 bg-[#120B07]/75 backdrop-blur-sm flex items-end justify-center"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="cs-sheet-enter w-full rounded-t-[30px] sheet-surface p-4 space-y-3 shadow-2xl"
       >
-        <div className="w-10 h-1 rounded-full bg-[#574170]/25 mx-auto" />
+        <div className="w-10 h-1 rounded-full bg-[#E6B84C]/30 mx-auto" />
         <div className="flex items-center justify-between">
           <div>
-            <span className="px-2 py-0.5 rounded-full option-card text-[9px] font-extrabold text-[#574170] uppercase">
+            <span className="px-2 py-0.5 rounded-full option-card text-[9px] font-extrabold text-[#D6C2AA] uppercase">
               MEEi WALLET · +18% GST
             </span>
-            <h4 className="text-sm font-extrabold text-[#1B0F29] mt-0.5">
+            <h4 className="text-sm font-extrabold text-[#FBF6EF] mt-0.5">
               Balance &amp; Verified Packages
             </h4>
           </div>
@@ -2431,8 +2431,8 @@ export const StudioDiamondShopModal: React.FC<{
         </div>
 
         <div className="rounded-2xl option-card px-3.5 py-2.5 text-[11px] leading-relaxed">
-          <p className="font-extrabold text-[#1B0F29]">Starter Tier Security Policy</p>
-          <p className="text-[#574170] mt-0.5">
+          <p className="font-extrabold text-[#FBF6EF]">Starter Tier Security Policy</p>
+          <p className="text-[#D6C2AA] mt-0.5">
             Unverified top-ups are disabled inside Creator Studio until server-verified billing
             webhooks are connected. Existing balances and the one-time 2,500 Starter Diamonds remain
             preserved.
@@ -2449,10 +2449,10 @@ export const StudioDiamondShopModal: React.FC<{
                 className="rounded-2xl option-card p-2.5 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-extrabold text-[#1B0F29] font-mono-tabular">
+                  <div className="text-xs font-extrabold text-[#FBF6EF] font-mono-tabular">
                     💎 {coins.toLocaleString()} · {pack.label}
                   </div>
-                  <p className="text-[10px] text-[#574170] font-mono-tabular mt-0.5">
+                  <p className="text-[10px] text-[#D6C2AA] font-mono-tabular mt-0.5">
                     Service ₹{gst.baseAmount.toLocaleString('en-IN')} + 18% GST ₹
                     {gst.gstAmount.toLocaleString('en-IN')} (Total ₹
                     {gst.totalAmount.toLocaleString('en-IN')})
@@ -2462,7 +2462,7 @@ export const StudioDiamondShopModal: React.FC<{
                   type="button"
                   disabled
                   title="Server billing webhook required"
-                  className="px-2.5 py-1.5 rounded-xl bg-[#F7F3FC] border border-[#D8C9EE] text-[#574170] text-[10px] font-bold shrink-0 cursor-not-allowed"
+                  className="px-2.5 py-1.5 rounded-xl bg-[#120B07] border border-[#E6B84C]/25 text-[#D6C2AA] text-[10px] font-bold shrink-0 cursor-not-allowed"
                 >
                   Billing Req
                 </button>

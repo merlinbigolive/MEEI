@@ -12,11 +12,14 @@ service firebase.storage {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || (request.auth.token.firebase.sign_in_provider == 'phone' && request.auth.token.phone_number != null)
+      );
     }
 
     function isMainAdmin() {
-      return isVerified() && request.auth.token.email == 'ashiamdutta1@gmail.com';
+      return isSignedIn() && request.auth.token.email_verified == true && request.auth.token.email == 'ashiamdutta1@gmail.com';
     }
 
     // Existing User Posts media path preserved (owner-scoped, verified, size/MIME guarded)
@@ -46,7 +49,24 @@ service firebase.storage {
       allow delete: if isVerified() && (request.auth.uid == uid || isMainAdmin());
     }
 
-    // Main Admin Big-Screen Virtual Gift assets (thumbnails, Lottie JSON, MP4, WebP)
+    // Main Admin App Opening 9:16 Video / Poster assets (public pre-login read, strict Main Admin write <=30MB)
+    match /opening_banners/{allSubpaths=**} {
+      allow read: if true;
+      allow write, delete: if isMainAdmin()
+        && (
+          request.resource == null
+          || (
+            request.resource.size > 0
+            && request.resource.size <= 30 * 1024 * 1024
+            && (
+              request.resource.contentType.matches('image/.*')
+              || request.resource.contentType.matches('video/.*')
+            )
+          )
+        );
+    }
+
+    // Main Admin Big-Screen & Small Virtual Gift assets (thumbnails, Lottie JSON, MP4, WebM, MOV, GIF, WebP, SVG)
     match /virtual_gifts/{allSubpaths=**} {
       allow read: if isSignedIn();
       allow write, delete: if isMainAdmin()

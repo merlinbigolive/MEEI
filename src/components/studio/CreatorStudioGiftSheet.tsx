@@ -49,6 +49,7 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
   onSendGift,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'All' | VirtualGiftCategory>('All');
+  const [sizeFilter, setSizeFilter] = useState<'all' | 'small' | 'big'>('all');
   const [selectedGiftId, setSelectedGiftId] = useState<string>('');
   const [qty, setQty] = useState<number>(1);
   const [customQtyOpen, setCustomQtyOpen] = useState(false);
@@ -58,12 +59,16 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
   const activeGifts = useMemo(() => gifts.filter((g) => g.isActive), [gifts]);
 
   const filteredGifts = useMemo(() => {
-    const list =
+    const byCategory =
       selectedCategory === 'All'
         ? activeGifts
         : activeGifts.filter((g) => g.category === selectedCategory);
-    return [...list].sort((a, b) => a.sortOrder - b.sortOrder || b.updatedAtMs - a.updatedAtMs);
-  }, [activeGifts, selectedCategory]);
+    const bySize =
+      sizeFilter === 'all'
+        ? byCategory
+        : byCategory.filter((g) => (g.giftSize || 'big') === sizeFilter);
+    return [...bySize].sort((a, b) => a.sortOrder - b.sortOrder || b.updatedAtMs - a.updatedAtMs);
+  }, [activeGifts, selectedCategory, sizeFilter]);
 
   const selectedGift = useMemo(
     () => filteredGifts.find((g) => g.giftId === selectedGiftId) || filteredGifts[0] || null,
@@ -80,7 +85,7 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-[#12081F]/45 backdrop-blur-[1px] flex flex-col justify-end"
+      className="absolute inset-0 z-50 bg-[#120B07]/60 backdrop-blur-[1px] flex flex-col justify-end"
       onClick={onClose}
     >
       <div
@@ -91,14 +96,14 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
         <div className="space-y-2 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#574170]">
+              <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#F6D365]">
                 Gift Box · {hostName}
                 {pkSideLabel ? ` · ${pkSideLabel}` : ''}
               </h3>
-              <p className="text-[10px] font-bold text-[#574170] truncate">
+              <p className="text-[10px] font-bold text-[#D6C2AA] truncate">
                 {selectedGift
-                  ? `${selectedGift.name} · 💎 ${selectedGift.diamondPrice.toLocaleString()} · +${selectedGift.beansReward.toLocaleString()} Beans`
-                  : 'Select a gift and tap Send'}
+                  ? `${selectedGift.name} (${selectedGift.giftSize === 'small' ? 'Small' : 'Big'}) · 💎 ${selectedGift.diamondPrice.toLocaleString()}`
+                  : 'Select a Small or Big gift and tap Send'}
               </p>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
@@ -113,7 +118,7 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
                   }}
                   className="cs-tactile px-2.5 py-1 rounded-full option-card text-[9.5px] font-extrabold flex items-center gap-1 cursor-pointer"
                 >
-                  <Shield className="w-3 h-3 text-[#574170]" />
+                  <Shield className="w-3 h-3 text-[#F4C96B]" />
                   <span>Admin</span>
                 </button>
               )}
@@ -150,6 +155,28 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
               );
             })}
           </div>
+
+          {/* Gift Size Filter */}
+          <div className="flex items-center gap-1.5">
+            {(
+              [
+                { id: 'all', label: 'All Sizes' },
+                { id: 'small', label: 'Small (Chote)' },
+                { id: 'big', label: 'Big Screen' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setSizeFilter(opt.id)}
+                className={`px-2.5 py-0.5 rounded-full text-[9.5px] font-extrabold transition cursor-pointer ${
+                  sizeFilter === opt.id ? 'pill-gradient-active' : 'option-card'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Premium Scrolling Marquee Strip */}
@@ -168,18 +195,18 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
         </div>
 
         {/* Studio EXP Progress Pill */}
-        <div className="rounded-2xl bg-[#EFE8F8] border border-[#D8C9EE] px-3 py-1.5 space-y-1 shrink-0">
+        <div className="rounded-2xl bg-[#120B07] border border-[#E6B84C]/30 px-3 py-1.5 space-y-1 shrink-0">
           <div className="flex items-center justify-between text-[9.5px]">
             <span className="px-2 py-0.5 rounded-full pill-gradient-active font-extrabold">
               EXP {expPct}%
             </span>
-            <span className="font-mono-tabular font-bold text-[#1B0F29]">
+            <span className="font-mono-tabular font-bold text-[#FBF6EF]">
               {expCurrent.toLocaleString()} / {expTarget.toLocaleString()} EXP
             </span>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-[#E3D8F2] overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[#281910] overflow-hidden">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-[#2AC8E6] via-[#6C9BF2] to-[#9472E8] transition-all duration-300"
+              className="h-full rounded-full bg-gradient-to-r from-[#D4AF37] via-[#F6D365] to-[#FFF0A8] transition-all duration-300"
               style={{ width: `${Math.max(expCurrent > 0 ? 6 : 0, expPct)}%` }}
             />
           </div>
@@ -189,12 +216,12 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
         <div className="flex-1 overflow-y-auto no-scrollbar min-h-[120px] max-h-44">
           {filteredGifts.length === 0 ? (
             <div className="rounded-2xl option-card p-4 text-center space-y-2">
-              <Sparkles className="w-4 h-4 text-[#574170] mx-auto" />
-              <p className="text-[11px] font-extrabold text-[#1B0F29]">
+              <Sparkles className="w-4 h-4 text-[#F4C96B] mx-auto" />
+              <p className="text-[11px] font-extrabold text-[#FBF6EF]">
                 No Active Gifts in {selectedCategory}
               </p>
-              <p className="text-[10px] text-[#574170]">
-                Main Admin can add gifts in Big Screen, Luxury, SVIP &amp; Event categories.
+              <p className="text-[10px] text-[#D6C2AA]">
+                Main Admin can add Small &amp; Big MP4/GIF/WebP/PNG/Lottie gifts across all categories.
               </p>
               {isAdmin && onOpenAdminGifts && (
                 <button
@@ -218,17 +245,27 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
             <div className="grid grid-cols-4 gap-2 py-0.5">
               {filteredGifts.map((gift) => {
                 const isSelected = selectedGift?.giftId === gift.giftId;
-                const isBigTile = gift.category === 'Big Screen' || gift.category === 'Luxury' || gift.category === 'SVIP';
+                const isSmall = gift.giftSize === 'small';
+                const isBigTile = !isSmall;
                 return (
                   <button
                     key={gift.giftId}
                     type="button"
                     onClick={() => setSelectedGiftId(gift.giftId)}
-                    className={`p-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 cursor-pointer ${
+                    className={`relative p-2 rounded-2xl flex flex-col items-center justify-center gap-1 transition active:scale-95 cursor-pointer ${
                       isBigTile ? 'big-gift-tile' : 'option-card'
                     } ${isSelected ? 'option-card-active' : ''}`}
                   >
-                    <div className="w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center bg-[#F7F3FC]/85 border border-[#D8C9EE]">
+                    <span
+                      className={`absolute top-1 right-1 px-1 py-0.2 rounded text-[7px] font-black uppercase ${
+                        isSmall
+                          ? 'bg-emerald-600/90 text-white'
+                          : 'bg-[#F4C96B] text-[#1A0E07]'
+                      }`}
+                    >
+                      {isSmall ? 'SM' : 'BIG'}
+                    </span>
+                    <div className="mt-1 w-9 h-9 rounded-xl overflow-hidden flex items-center justify-center bg-[#120B07]/90 border border-[#E6B84C]/30">
                       <img
                         src={gift.thumbnailUrl}
                         alt={gift.name}
@@ -257,7 +294,7 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
               max={999}
               value={customQtyInput}
               onChange={(e) => setCustomQtyInput(e.target.value)}
-              className="flex-1 bg-white border border-[#D8C9EE] rounded-xl px-2.5 py-1 text-xs font-mono-tabular font-bold text-[#1B0F29] focus:outline-none"
+              className="flex-1 bg-[#120B07] border border-[#E6B84C]/35 rounded-xl px-2.5 py-1 text-xs font-mono-tabular font-bold text-[#FBF6EF] focus:outline-none"
             />
             <button
               type="button"
@@ -276,7 +313,7 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
         )}
 
         {/* Quantity Strip + Wallet Toggle + Send Gift */}
-        <div className="pt-2 border-t border-[#574170]/15 flex items-center justify-between gap-1.5 shrink-0">
+        <div className="pt-2 border-t border-[#E6B84C]/20 flex items-center justify-between gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() =>
@@ -287,24 +324,24 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
           >
             <span className="text-sm leading-none">{walletDisplay === 'diamonds' ? '💎' : '🪙'}</span>
             <div className="flex flex-col items-start text-left">
-              <span className="text-[8px] font-extrabold uppercase tracking-wider text-[#574170] leading-none">
+              <span className="text-[8px] font-extrabold uppercase tracking-wider text-[#D6C2AA] leading-none">
                 {walletDisplay === 'diamonds' ? 'DIAMONDS' : 'BEANS'}
               </span>
-              <span className="text-[11px] font-mono-tabular font-extrabold text-[#1B0F29] leading-tight mt-0.5">
+              <span className="text-[11px] font-mono-tabular font-extrabold text-[#F6D365] leading-tight mt-0.5">
                 {(walletDisplay === 'diamonds' ? diamondBalance : beansBalance).toLocaleString()}
               </span>
             </div>
-            <RefreshCw className="w-2.5 h-2.5 text-[#574170]" />
+            <RefreshCw className="w-2.5 h-2.5 text-[#D6C2AA]" />
           </button>
 
-          <div className="flex items-center gap-0.5 bg-[#EFE8F8] border border-[#D8C9EE] rounded-2xl p-0.5 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-0.5 bg-[#120B07] border border-[#E6B84C]/25 rounded-2xl p-0.5 overflow-x-auto no-scrollbar">
             {[1, 5, 10, 99].map((q) => (
               <button
                 key={q}
                 type="button"
                 onClick={() => setQty(q)}
                 className={`px-1.5 py-1 rounded-xl text-[9px] font-mono-tabular font-extrabold cursor-pointer ${
-                  qty === q ? 'pill-gradient-active' : 'text-[#574170]'
+                  qty === q ? 'pill-gradient-active' : 'text-[#D6C2AA]'
                 }`}
               >
                 {q}
@@ -314,7 +351,7 @@ export const CreatorStudioGiftSheet: React.FC<CreatorStudioGiftSheetProps> = ({
               type="button"
               onClick={() => setCustomQtyOpen((v) => !v)}
               className={`px-1.5 py-1 rounded-xl text-[9px] font-mono-tabular font-extrabold cursor-pointer ${
-                ![1, 5, 10, 99].includes(qty) ? 'pill-gradient-active' : 'text-[#574170]'
+                ![1, 5, 10, 99].includes(qty) ? 'pill-gradient-active' : 'text-[#D6C2AA]'
               }`}
             >
               {![1, 5, 10, 99].includes(qty) ? qty : 'Qty'}

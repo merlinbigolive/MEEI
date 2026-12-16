@@ -631,7 +631,7 @@ export const MeeiJobsPage: React.FC<MeeiJobsPageProps> = ({
                       <span
                         className={`px-2 py-0.5 rounded-full text-[9px] font-black ${
                           j.status === 'Open'
-                            ? 'bg-sky-500/20 text-sky-400'
+                            ? 'bg-[#F4C96B]/20 text-[#F6D365]'
                             : 'bg-rose-500/20 text-rose-500'
                         }`}
                       >

@@ -27,7 +27,7 @@ export const StudioAvatar: React.FC<StudioAvatarProps> = ({
       <div
         role="img"
         aria-label={alt}
-        className={`flex items-center justify-center bg-gradient-to-br from-[#F7F3FC] to-[#DFD2F2] text-[#1B0F29] select-none ${className}`}
+        className={`flex items-center justify-center bg-gradient-to-br from-[#281910] to-[#120B07] text-[#F6D365] select-none ${className}`}
       >
         {initial ? (
           <span className="font-extrabold text-[0.95em] leading-none">{initial}</span>

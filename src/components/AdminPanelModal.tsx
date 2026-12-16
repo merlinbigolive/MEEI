@@ -81,13 +81,15 @@ import {
   sendCountryAdminMessage,
   SvipActionRequestRecord,
   toggleCountryPowerByAdmin,
+  toggleOpeningAdActiveByAdmin,
   toggleVirtualGiftActiveByAdmin,
   uploadLiveEventBannerImage,
+  uploadOpeningBannerAsset,
   uploadVirtualGiftAsset,
   UserAdminRoleInfo,
 } from '../firebase';
 import { WORLD_COUNTRIES } from '../data/countries';
-import { THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
+import { MeeiThemeKey, THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
 import { SVIP_PRIVILEGES_CATALOG, DEFAULT_ACTIVE_SVIP_IDS } from '../data/svipPrivileges';
 import { isValidHttpsUrl } from '../utils/pricing';
 import { processUploadedImage } from '../utils/imageUpload';
@@ -100,6 +102,7 @@ import {
   VirtualGiftAnimationType,
   VirtualGiftCategory,
   VirtualGiftRecord,
+  VirtualGiftSize,
 } from '../types/creator';
 import { BigScreenGiftOverlay } from './BigScreenGiftOverlay';
 import { MeeiJobsPage } from './MeeiJobsPage';
@@ -158,7 +161,7 @@ interface AdminPanelModalProps {
   publicPreviewAsUser?: boolean;
   onTogglePublicPreview?: (enabled: boolean) => void;
   themeKey?: string;
-  onChangeThemeKey?: (key: 'espresso' | 'ivory' | 'sapphire') => void;
+  onChangeThemeKey?: (key: MeeiThemeKey) => void;
   legalPolicies?: LegalPolicySection[];
   grievanceTickets?: GrievanceTicketRecord[];
   allAdminJobs?: JobPostingRecord[];
@@ -341,11 +344,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     },
   ]);
 
-  // Big-Screen Virtual Gift Manager state (Main Admin only)
+  // Virtual Gift Manager state (Main Admin only: Small & Big Gifts across all 4 categories)
   const [editingGiftId, setEditingGiftId] = useState<string | null>(null);
   const [draftGiftId, setDraftGiftId] = useState<string>(() => `vgift_${Date.now()}`);
   const [vgName, setVgName] = useState('');
   const [vgCategory, setVgCategory] = useState<VirtualGiftCategory>('Big Screen');
+  const [vgGiftSize, setVgGiftSize] = useState<VirtualGiftSize>('big');
   const [vgDiamondPrice, setVgDiamondPrice] = useState<number>(299);
   const [vgBeansReward, setVgBeansReward] = useState<number>(150);
   const [vgDurationSec, setVgDurationSec] = useState<number>(6);
@@ -361,8 +365,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [savingGift, setSavingGift] = useState(false);
   const [previewingGift, setPreviewingGift] = useState<VirtualGiftRecord | null>(null);
   const [vgInventoryFilter, setVgInventoryFilter] = useState<'All' | VirtualGiftCategory>('All');
+  const [vgSizeFilter, setVgSizeFilter] = useState<'all' | VirtualGiftSize>('all');
 
-  // Banner & Ads state + Admin Direct Opening Banner Publisher
+  // Banner & Ads state + Admin Direct 9:16 App Opening Video / Poster Publisher
   const [bannerPresetKey, setBannerPresetKey] = useState<string>(
     adminBanner.presetKey || 'star_creator'
   );
@@ -376,15 +381,17 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const [savingBanner, setSavingBanner] = useState(false);
   const [uploadingEventBanner, setUploadingEventBanner] = useState(false);
 
-  const [directOpTitle, setDirectOpTitle] = useState('MEEi Golden Launch Banner');
+  const [directOpTitle, setDirectOpTitle] = useState('MEEi 9:16 App Opening Media');
   const [directOpSlot, setDirectOpSlot] = useState<number>(1);
   const [directOpMediaKind, setDirectOpMediaKind] = useState<'photo' | 'video'>('photo');
   const [directOpPreviewUrl, setDirectOpPreviewUrl] = useState(
     '/src/assets/images/creator_hero_banner_1796811089979.jpg'
   );
-  const [directOpFileName, setDirectOpFileName] = useState('meei-official-banner.jpg');
+  const [directOpStoragePath, setDirectOpStoragePath] = useState<string | undefined>(undefined);
+  const [directOpFileName, setDirectOpFileName] = useState('meei-opening-9x16.jpg');
   const [directOpBytes, setDirectOpBytes] = useState<number>(220000);
   const [directOpDurationSec, setDirectOpDurationSec] = useState<number>(0);
+  const [uploadingDirectOp, setUploadingDirectOp] = useState(false);
   const [directOpScope, setDirectOpScope] = useState<OpeningAdScopeType>('global');
   const [directOpCountry, setDirectOpCountry] = useState('IN');
   const [directOpDestType, setDirectOpDestType] = useState<OpeningAdDestinationType>('profile');
@@ -398,7 +405,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     'PENDING_ADMIN_APPROVAL'
   );
   const [openingAdFilter, setOpeningAdFilter] = useState<'ALL' | 'PENDING_ADMIN_APPROVAL' | 'APPROVED' | 'REJECTED'>(
-    'PENDING_ADMIN_APPROVAL'
+    'ALL'
   );
   const [reviewingOpeningId, setReviewingOpeningId] = useState<string | null>(null);
 
@@ -835,6 +842,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setEditingGiftId(null);
     setDraftGiftId(`vgift_${Date.now()}`);
     setVgName('');
+    setVgGiftSize('big');
     setVgDiamondPrice(299);
     setVgBeansReward(150);
     setVgDurationSec(6);
@@ -847,6 +855,72 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setVgAnimType('none');
   };
 
+  const extractVideoFrameFile = (videoFile: File): Promise<File | null> =>
+    new Promise((resolve) => {
+      try {
+        const video = document.createElement('video');
+        const url = URL.createObjectURL(videoFile);
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = 'metadata';
+        video.src = url;
+        const cleanup = () => {
+          URL.revokeObjectURL(url);
+        };
+        const timer = window.setTimeout(() => {
+          cleanup();
+          resolve(null);
+        }, 5000);
+        video.onloadeddata = () => {
+          try {
+            const seekTime = Number.isFinite(video.duration) && video.duration > 0.6 ? 0.4 : 0;
+            video.currentTime = seekTime;
+          } catch {
+            // Fall through to capture immediate frame
+          }
+        };
+        video.onseeked = () => {
+          window.clearTimeout(timer);
+          try {
+            const w = Math.min(360, video.videoWidth || 320);
+            const h = Math.max(180, Math.round((w * (video.videoHeight || 320)) / (video.videoWidth || 320)));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) {
+              cleanup();
+              resolve(null);
+              return;
+            }
+            ctx.drawImage(video, 0, 0, w, h);
+            canvas.toBlob(
+              (blob) => {
+                cleanup();
+                if (!blob) {
+                  resolve(null);
+                  return;
+                }
+                resolve(new File([blob], `thumb_${Date.now()}.png`, { type: 'image/png' }));
+              },
+              'image/png',
+              0.9
+            );
+          } catch {
+            cleanup();
+            resolve(null);
+          }
+        };
+        video.onerror = () => {
+          window.clearTimeout(timer);
+          cleanup();
+          resolve(null);
+        };
+      } catch {
+        resolve(null);
+      }
+    });
+
   const handleUploadGiftThumbnail = async (file: File) => {
     const admin = requireAdminUser();
     if (!admin || !isMainAdmin) {
@@ -854,8 +928,15 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       return;
     }
     const lower = file.name.toLowerCase();
-    if (!lower.endsWith('.png') && !lower.endsWith('.webp')) {
-      onShowToast('Thumbnail must be a PNG or WebP file.');
+    const isAllowed =
+      lower.endsWith('.png') ||
+      lower.endsWith('.webp') ||
+      lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.gif') ||
+      lower.endsWith('.svg');
+    if (!isAllowed) {
+      onShowToast('Thumbnail must be PNG, WebP, JPG, GIF, or SVG.');
       return;
     }
     setUploadingThumb(true);
@@ -869,7 +950,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       });
       setVgThumbUrl(res.downloadUrl);
       setVgThumbPath(res.storagePath);
-      onShowToast('Gift thumbnail uploaded to Cloud Storage!');
+      onShowToast('Gift icon uploaded to Cloud Storage!');
     } catch (err) {
       onShowToast(err instanceof Error ? err.message : 'Thumbnail upload failed');
     } finally {
@@ -880,16 +961,29 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
   const handleUploadGiftAnimation = async (file: File) => {
     const admin = requireAdminUser();
     if (!admin || !isMainAdmin) {
-      onShowToast('Only Main Admin can upload gift animations.');
+      onShowToast('Only Main Admin can upload gift files.');
       return;
     }
     const lower = file.name.toLowerCase();
     let detectedType: VirtualGiftAnimationType = 'none';
     if (lower.endsWith('.json')) detectedType = 'lottie';
-    else if (lower.endsWith('.mp4')) detectedType = 'mp4';
-    else if (lower.endsWith('.webp')) detectedType = 'webp';
+    else if (lower.endsWith('.mp4') || lower.endsWith('.webm') || lower.endsWith('.mov'))
+      detectedType = 'mp4';
+    else if (lower.endsWith('.gif')) detectedType = 'gif';
+    else if (
+      lower.endsWith('.webp') ||
+      lower.endsWith('.png') ||
+      lower.endsWith('.jpg') ||
+      lower.endsWith('.jpeg') ||
+      lower.endsWith('.svg')
+    )
+      detectedType = 'webp';
     else {
-      onShowToast('Animation must be Lottie (.json), Video (.mp4), or Animated (.webp).');
+      onShowToast('Supported files: MP4, WebM, MOV, GIF, WebP, PNG, JPG, SVG, or Lottie JSON.');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      onShowToast('Gift file must be 25 MB or smaller.');
       return;
     }
     setUploadingAnim(true);
@@ -904,9 +998,42 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       setVgAnimUrl(res.downloadUrl);
       setVgAnimPath(res.storagePath);
       setVgAnimType(detectedType);
-      onShowToast(`Full-screen ${detectedType.toUpperCase()} animation uploaded!`);
+
+      // Auto-populate thumbnail if none uploaded yet so single-file upload works cleanly
+      if (!vgThumbUrl.trim()) {
+        if (detectedType === 'mp4') {
+          const frameFile = await extractVideoFrameFile(file);
+          if (frameFile) {
+            const thumbRes = await uploadVirtualGiftAsset({
+              adminUser: admin,
+              giftId: targetId,
+              slot: 'thumbnail',
+              file: frameFile,
+            });
+            setVgThumbUrl(thumbRes.downloadUrl);
+            setVgThumbPath(thumbRes.storagePath);
+          } else {
+            setVgThumbUrl(
+              'data:image/svg+xml;utf8,' +
+                encodeURIComponent(
+                  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#2A1842"/><polygon points="24,18 48,32 24,46" fill="#F6C945"/></svg>'
+                )
+            );
+          }
+        } else if (detectedType === 'gif' || detectedType === 'webp') {
+          setVgThumbUrl(res.downloadUrl);
+          setVgThumbPath(res.storagePath);
+        }
+      }
+
+      if (!vgName.trim()) {
+        const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 40);
+        if (baseName) setVgName(baseName);
+      }
+
+      onShowToast(`Uploaded ${detectedType.toUpperCase()} gift asset!`);
     } catch (err) {
-      onShowToast(err instanceof Error ? err.message : 'Animation upload failed');
+      onShowToast(err instanceof Error ? err.message : 'Gift asset upload failed');
     } finally {
       setUploadingAnim(false);
     }
@@ -916,7 +1043,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     e.preventDefault();
     const admin = requireAdminUser();
     if (!admin || !isMainAdmin) {
-      onShowToast('Only Main Admin can manage Big-Screen Virtual Gifts.');
+      onShowToast('Only Main Admin can manage Virtual Gifts.');
       return;
     }
     const cleanName = vgName.trim();
@@ -924,8 +1051,9 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       onShowToast('Enter a gift name.');
       return;
     }
-    if (!vgThumbUrl.trim()) {
-      onShowToast('Upload a PNG/WebP thumbnail or provide a thumbnail URL.');
+    const resolvedThumb = vgThumbUrl.trim() || vgAnimUrl.trim();
+    if (!resolvedThumb) {
+      onShowToast('Upload a Gift Media file (.mp4 / .gif / .png / .webp / .json) or thumbnail.');
       return;
     }
     setSavingGift(true);
@@ -934,9 +1062,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         giftId: editingGiftId || draftGiftId,
         name: cleanName,
         category: vgCategory,
+        giftSize: vgGiftSize,
         diamondPrice: Math.max(0, Number(vgDiamondPrice) || 0),
         beansReward: Math.max(0, Number(vgBeansReward) || 0),
-        thumbnailUrl: vgThumbUrl.trim(),
+        thumbnailUrl: resolvedThumb,
         thumbnailPath: vgThumbPath,
         animationUrl: vgAnimUrl.trim() || undefined,
         animationPath: vgAnimPath,
@@ -945,11 +1074,14 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         isActive: vgIsActive,
         sortOrder: Math.max(0, Number(vgSortOrder) || 10),
       });
-      pushAudit(`VIRTUAL_GIFT_${editingGiftId ? 'UPDATED' : 'CREATED'}_${cleanName}`, 'GLOBAL');
+      pushAudit(
+        `VIRTUAL_GIFT_${vgGiftSize.toUpperCase()}_${editingGiftId ? 'UPDATED' : 'CREATED'}_${cleanName}`,
+        'GLOBAL'
+      );
       onShowToast(
         editingGiftId
-          ? `Updated "${cleanName}" across Live House & Creator Studio!`
-          : `Published "${cleanName}" to Live House & Creator Studio Gift Box!`
+          ? `Updated "${cleanName}" (${vgGiftSize === 'small' ? 'Small Gift' : 'Big Gift'})!`
+          : `Added "${cleanName}" (${vgGiftSize === 'small' ? 'Small Gift' : 'Big Gift'}) to Live Gift Boxes!`
       );
       resetVirtualGiftForm();
     } catch (err) {
@@ -964,6 +1096,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setDraftGiftId(gift.giftId);
     setVgName(gift.name);
     setVgCategory(gift.category);
+    setVgGiftSize(gift.giftSize || 'big');
     setVgDiamondPrice(gift.diamondPrice);
     setVgBeansReward(gift.beansReward);
     setVgDurationSec(gift.durationSeconds);
@@ -1036,6 +1169,59 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     }
   };
 
+  const handleUploadDirectOpeningFile = async (f: File) => {
+    if (!isMainAdmin) return;
+    const admin = requireAdminUser();
+    if (!admin) return;
+    if (f.size > 30 * 1024 * 1024) {
+      onShowToast('9:16 Opening Video / Poster must be ≤ 30 MB');
+      return;
+    }
+    const isVideo = f.type.startsWith('video/') || /\.(mp4|webm|mov)$/i.test(f.name);
+    setUploadingDirectOp(true);
+    try {
+      let measuredSec = 0;
+      if (isVideo) {
+        measuredSec = await new Promise<number>((resolve) => {
+          const v = document.createElement('video');
+          const u = URL.createObjectURL(f);
+          v.preload = 'metadata';
+          v.src = u;
+          v.onloadedmetadata = () => {
+            const d = Number.isFinite(v.duration) ? Math.min(30, Math.round(v.duration)) : 10;
+            URL.revokeObjectURL(u);
+            resolve(d);
+          };
+          v.onerror = () => {
+            URL.revokeObjectURL(u);
+            resolve(10);
+          };
+        });
+      }
+      const adDraftId = `opad_admin_slot_${directOpSlot}_${Date.now()}`;
+      const uploaded = await uploadOpeningBannerAsset({
+        adminUser: admin,
+        adId: adDraftId,
+        file: f,
+      });
+      setDirectOpMediaKind(isVideo ? 'video' : 'photo');
+      setDirectOpPreviewUrl(uploaded.downloadUrl);
+      setDirectOpStoragePath(uploaded.storagePath);
+      setDirectOpFileName(f.name);
+      setDirectOpBytes(f.size);
+      setDirectOpDurationSec(measuredSec);
+      onShowToast(
+        isVideo
+          ? '9:16 Opening Video uploaded to Cloud Storage! Tap Publish to go live.'
+          : '9:16 Opening Poster uploaded to Cloud Storage! Tap Publish to go live.'
+      );
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : '9:16 upload failed');
+    } finally {
+      setUploadingDirectOp(false);
+    }
+  };
+
   const handlePublishDirectOpeningAd = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!isMainAdmin) return;
@@ -1045,17 +1231,23 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
       onShowToast('Enter a valid https:// website URL for Website Link.');
       return;
     }
+    if (!directOpPreviewUrl.trim()) {
+      onShowToast('Upload a 9:16 video or poster image first.');
+      return;
+    }
     setPublishingDirectOp(true);
     try {
       await publishAdminDirectOpeningAd({
         adminUser: admin,
-        title: directOpTitle.trim() || 'MEEi Official Opening Spotlight',
+        title: directOpTitle.trim() || 'MEEi 9:16 Opening Spotlight',
         mediaKind: directOpMediaKind,
         mediaFileName: directOpFileName,
         mediaSizeBytes: directOpBytes,
         mediaDurationSec: directOpDurationSec,
         mediaKey: `admin_slot_${directOpSlot}_${Date.now()}`,
-        previewDataUrl: directOpPreviewUrl,
+        mediaUrl: directOpPreviewUrl.trim(),
+        mediaStoragePath: directOpStoragePath,
+        previewDataUrl: directOpMediaKind === 'photo' ? directOpPreviewUrl.trim() : undefined,
         scopeType: directOpScope,
         countries:
           directOpScope === 'global'
@@ -1065,13 +1257,30 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         destinationType: directOpDestType,
         targetProfileUid: admin.uid,
         targetWebsiteUrl: directOpDestType === 'website' ? directOpWebsiteUrl.trim() : undefined,
+        isActive: true,
       });
       pushAudit(`DIRECT_OPENING_SLOT_${directOpSlot}`, directOpScope === 'global' ? 'GLOBAL' : directOpCountry);
-      onShowToast(`Published Opening Banner directly to Slot #${directOpSlot}!`);
+      onShowToast(`Published 9:16 Opening ${directOpMediaKind === 'video' ? 'Video' : 'Poster'} to Slot #${directOpSlot}!`);
     } catch (err) {
       onShowToast(err instanceof Error ? err.message : 'Direct banner publish failed');
     } finally {
       setPublishingDirectOp(false);
+    }
+  };
+
+  const handleToggleOpeningAdActive = async (ad: OpeningAdRecord) => {
+    if (!isMainAdmin) return;
+    const admin = requireAdminUser();
+    if (!admin) return;
+    try {
+      await toggleOpeningAdActiveByAdmin(admin, ad);
+      onShowToast(
+        ad.isActive === false
+          ? `Enabled 9:16 Opening "${ad.title}"`
+          : `Paused 9:16 Opening "${ad.title}"`
+      );
+    } catch (err) {
+      onShowToast(err instanceof Error ? err.message : 'Toggle failed');
     }
   };
 
@@ -1080,8 +1289,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     const admin = requireAdminUser();
     if (!admin) return;
     try {
-      await deleteOpeningAdByAdmin(admin, ad.adId);
-      onShowToast(`Deleted Opening Ad "${ad.title}"`);
+      await deleteOpeningAdByAdmin(admin, ad.adId, ad.mediaStoragePath);
+      onShowToast(`Deleted Opening Media "${ad.title}"`);
     } catch (err) {
       onShowToast(err instanceof Error ? err.message : 'Delete failed');
     }
@@ -1452,7 +1661,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 {tab.badge > 0 && (
                   <span
                     className={`px-1.5 py-0.5 rounded-full text-[9.5px] font-extrabold tabular-nums ${
-                      active ? 'bg-stone-950 text-amber-200' : 'bg-rose-500 text-white'
+                      active ? 'bg-[#120B07] text-[#F6D365]' : 'bg-rose-500 text-white'
                     }`}
                   >
                     {tab.badge}
@@ -2262,18 +2471,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 onSubmit={handleSaveVirtualGift}
                 className="p-4 rounded-2xl border border-amber-400/35 bg-[#1b130d] space-y-3"
               >
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <div>
                     <h3 className="text-sm font-extrabold text-amber-200 flex items-center gap-1.5">
                       <Gift className="w-4 h-4 text-amber-300" />
                       <span>
                         {editingGiftId
                           ? 'Edit Virtual Gift'
-                          : 'Virtual Gift Box Manager (All 4 Categories)'}
+                          : 'Gift Box Manager (Small & Big Gifts · MP4 / GIF / PNG / Lottie)'}
                       </span>
                     </h3>
                     <p className="text-[11px] text-white/70 mt-0.5">
-                      Add &amp; manage gifts across Big Screen, Luxury, SVIP &amp; Event categories. Syncs live to Creator Studio &amp; Live House Gift Boxes.
+                      Add Small (Chota) or Big (Full-Screen) gifts with MP4, WebM, MOV, GIF, WebP, PNG, JPG, SVG, or Lottie files. Syncs live to Creator Studio &amp; Live House.
                     </p>
                   </div>
                   {editingGiftId && (
@@ -2287,12 +2496,95 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   )}
                 </div>
 
-                {/* Upload Thumbnail + Full-Screen Animation */}
+                {/* Small vs Big Gift Size Selector */}
+                <div className="grid grid-cols-2 gap-2">
+                  {(
+                    [
+                      {
+                        size: 'small' as VirtualGiftSize,
+                        title: 'Small Gift (Chota)',
+                        desc: 'Compact floating stage card & combo effect',
+                      },
+                      {
+                        size: 'big' as VirtualGiftSize,
+                        title: 'Big Gift (Full Screen)',
+                        desc: 'Full-screen MP4 / Lottie / GIF celebration overlay',
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const selected = vgGiftSize === opt.size;
+                    return (
+                      <button
+                        key={opt.size}
+                        type="button"
+                        onClick={() => setVgGiftSize(opt.size)}
+                        className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer ${
+                          selected
+                            ? 'border-amber-400 bg-amber-500/20 text-amber-100'
+                            : 'border-white/15 bg-black/35 text-white/70 hover:bg-white/5'
+                        }`}
+                      >
+                        <div className="text-xs font-extrabold">{opt.title}</div>
+                        <div className="text-[10px] opacity-80 mt-0.5">{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Upload Media File (MP4/GIF/WebP/PNG/Lottie) + Optional Thumbnail */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="p-3 rounded-xl border border-amber-400/25 bg-black/40 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold text-amber-200">
+                        Gift Media (.mp4 / .gif / .png / .webp / .json)
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-extrabold uppercase text-amber-300">
+                        {vgAnimType}
+                      </span>
+                    </div>
+                    <label className="w-full py-2.5 px-3 rounded-xl bg-amber-500/20 border border-amber-400/45 text-amber-100 text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/30">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        {uploadingAnim ? 'Uploading File...' : 'Upload MP4 / GIF / Image / JSON'}
+                      </span>
+                      <input
+                        type="file"
+                        accept=".mp4,.webm,.mov,.gif,.webp,.png,.jpg,.jpeg,.svg,.json,video/*,image/*,application/json"
+                        className="hidden"
+                        disabled={uploadingAnim}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          e.target.value = '';
+                          if (f) handleUploadGiftAnimation(f);
+                        }}
+                      />
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="url"
+                        value={vgAnimUrl}
+                        onChange={(e) => setVgAnimUrl(e.target.value)}
+                        placeholder="Or paste MP4 / GIF / Lottie URL"
+                        className="flex-1 rounded-lg bg-black/50 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-amber-400"
+                      />
+                      <select
+                        value={vgAnimType}
+                        onChange={(e) => setVgAnimType(e.target.value as VirtualGiftAnimationType)}
+                        className="rounded-lg bg-black/60 border border-white/15 px-2 py-1.5 text-[11px] text-amber-200 font-bold outline-none"
+                      >
+                        <option value="none">Static</option>
+                        <option value="mp4">MP4 Video</option>
+                        <option value="gif">GIF Anim</option>
+                        <option value="webp">WebP / Img</option>
+                        <option value="lottie">Lottie JSON</option>
+                      </select>
+                    </div>
+                  </div>
+
                   <div className="p-3 rounded-xl border border-white/15 bg-black/40 space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold text-amber-200">
-                        Gift Thumbnail (PNG / WebP / Preset)
+                        Gift Icon Thumbnail (Auto-filled on MP4)
                       </span>
                       {vgThumbUrl && (
                         <img
@@ -2302,12 +2594,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         />
                       )}
                     </div>
-                    <label className="w-full py-2 px-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/25">
+                    <label className="w-full py-2 px-3 rounded-xl bg-white/10 border border-white/20 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-white/15">
                       <Upload className="w-3.5 h-3.5" />
-                      <span>{uploadingThumb ? 'Uploading Thumbnail...' : 'Upload PNG / WebP'}</span>
+                      <span>{uploadingThumb ? 'Uploading Icon...' : 'Upload PNG / JPG / GIF / WebP'}</span>
                       <input
                         type="file"
-                        accept=".png,.webp,image/png,image/webp"
+                        accept=".png,.webp,.jpg,.jpeg,.gif,.svg,image/*"
                         className="hidden"
                         disabled={uploadingThumb}
                         onChange={(e) => {
@@ -2321,7 +2613,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       type="url"
                       value={vgThumbUrl}
                       onChange={(e) => setVgThumbUrl(e.target.value)}
-                      placeholder="Or paste Thumbnail HTTPS URL"
+                      placeholder="Or paste Thumbnail URL"
                       className="w-full rounded-lg bg-black/50 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-amber-400"
                     />
                     <div className="flex items-center gap-1 flex-wrap pt-0.5">
@@ -2364,53 +2656,6 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       ))}
                     </div>
                   </div>
-
-                  <div className="p-3 rounded-xl border border-white/15 bg-black/40 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-amber-200">
-                        Full-Screen Animation (.json / .mp4 / .webp)
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-extrabold uppercase text-amber-300">
-                        {vgAnimType}
-                      </span>
-                    </div>
-                    <label className="w-full py-2 px-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/25">
-                      <Sparkles className="w-3.5 h-3.5" />
-                      <span>
-                        {uploadingAnim ? 'Uploading Animation...' : 'Upload Lottie / MP4 / WebP'}
-                      </span>
-                      <input
-                        type="file"
-                        accept=".json,.mp4,.webp,application/json,video/mp4,image/webp"
-                        className="hidden"
-                        disabled={uploadingAnim}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          e.target.value = '';
-                          if (f) handleUploadGiftAnimation(f);
-                        }}
-                      />
-                    </label>
-                    <div className="flex items-center gap-1.5">
-                      <input
-                        type="url"
-                        value={vgAnimUrl}
-                        onChange={(e) => setVgAnimUrl(e.target.value)}
-                        placeholder="Or paste Animation URL"
-                        className="flex-1 rounded-lg bg-black/50 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none focus:border-amber-400"
-                      />
-                      <select
-                        value={vgAnimType}
-                        onChange={(e) => setVgAnimType(e.target.value as VirtualGiftAnimationType)}
-                        className="rounded-lg bg-black/60 border border-white/15 px-2 py-1.5 text-[11px] text-amber-200 font-bold outline-none"
-                      >
-                        <option value="none">None</option>
-                        <option value="lottie">Lottie JSON</option>
-                        <option value="mp4">MP4 Video</option>
-                        <option value="webp">WebP Anim</option>
-                      </select>
-                    </div>
-                  </div>
                 </div>
 
                 {/* Metadata Grid */}
@@ -2421,7 +2666,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       type="text"
                       value={vgName}
                       onChange={(e) => setVgName(e.target.value)}
-                      placeholder="e.g. Imperial Phoenix Entry"
+                      placeholder="e.g. Golden Rose or Imperial Phoenix Entry"
                       className="w-full rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs font-bold text-white outline-none focus:border-amber-400"
                     />
                   </div>
@@ -2500,17 +2745,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2 pt-1">
-                  {vgThumbUrl && (
+                  {(vgThumbUrl || vgAnimUrl) && (
                     <button
                       type="button"
                       onClick={() =>
                         setPreviewingGift({
                           giftId: editingGiftId || draftGiftId,
-                          name: vgName.trim() || 'Big-Screen Gift Preview',
+                          name: vgName.trim() || 'Virtual Gift Preview',
                           category: vgCategory,
+                          giftSize: vgGiftSize,
                           diamondPrice: vgDiamondPrice,
                           beansReward: vgBeansReward,
-                          thumbnailUrl: vgThumbUrl,
+                          thumbnailUrl: vgThumbUrl || vgAnimUrl,
                           animationUrl: vgAnimUrl || undefined,
                           animationType: vgAnimUrl ? vgAnimType : 'none',
                           durationSeconds: vgDurationSec,
@@ -2524,7 +2770,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-extrabold text-amber-200 inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" />
-                      <span>Preview Full Screen</span>
+                      <span>Preview {vgGiftSize === 'small' ? 'Small Card' : 'Full Screen'}</span>
                     </button>
                   )}
 
@@ -2537,7 +2783,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                       ? 'Saving Gift...'
                       : editingGiftId
                       ? 'Update Virtual Gift'
-                      : '+ Publish Virtual Gift to Both Gift Boxes'}
+                      : `+ Publish ${vgGiftSize === 'small' ? 'Small' : 'Big'} Gift to Gift Boxes`}
                   </button>
                 </div>
               </form>
@@ -2546,9 +2792,28 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between flex-wrap gap-2 text-xs font-bold text-amber-200">
                   <span>Virtual Gifts Catalog ({virtualGifts.length})</span>
-                  <span className="text-[10.5px] text-white/60">
-                    Synced in real-time to Live House &amp; Creator Studio
-                  </span>
+                  <div className="flex items-center gap-1">
+                    {(
+                      [
+                        ['all', 'All Sizes'],
+                        ['small', 'Small (Chote)'],
+                        ['big', 'Big Screen'],
+                      ] as const
+                    ).map(([sz, label]) => (
+                      <button
+                        key={sz}
+                        type="button"
+                        onClick={() => setVgSizeFilter(sz)}
+                        className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer ${
+                          vgSizeFilter === sz
+                            ? 'bg-amber-400 text-stone-950'
+                            : 'bg-white/10 text-white/70 hover:bg-white/15'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5 flex-wrap">
                   {(['All', 'Big Screen', 'Luxury', 'SVIP', 'Event'] as const).map((cat) => {
@@ -2577,10 +2842,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                   })}
                 </div>
                 {(() => {
-                  const visibleGifts =
-                    vgInventoryFilter === 'All'
-                      ? virtualGifts
-                      : virtualGifts.filter((g) => g.category === vgInventoryFilter);
+                  const visibleGifts = virtualGifts.filter((g) => {
+                    const catOk = vgInventoryFilter === 'All' || g.category === vgInventoryFilter;
+                    const sizeOk =
+                      vgSizeFilter === 'all' || (g.giftSize || 'big') === vgSizeFilter;
+                    return catOk && sizeOk;
+                  });
                   if (visibleGifts.length === 0) {
                     return (
                       <div className="p-6 rounded-2xl border border-white/10 bg-black/35 text-center text-xs text-white/65 space-y-1.5">
@@ -2588,7 +2855,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                           No virtual gifts in {vgInventoryFilter === 'All' ? 'any category' : vgInventoryFilter} yet.
                         </p>
                         <p className="text-[10.5px] text-white/50">
-                          Select Category above ({vgCategory}) and add a thumbnail or Quick Icon to publish immediately.
+                          Choose Small or Big Gift above and upload an MP4, GIF, PNG, WebP, or Lottie file to publish immediately.
                         </p>
                       </div>
                     );
@@ -2609,7 +2876,18 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               />
                             </div>
                             <div className="min-w-0">
-                              <p className="text-xs font-extrabold text-white truncate">{g.name}</p>
+                              <div className="flex items-center gap-1.5">
+                                <p className="text-xs font-extrabold text-white truncate">{g.name}</p>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-extrabold uppercase shrink-0 ${
+                                    (g.giftSize || 'big') === 'small'
+                                      ? 'bg-[#F4C96B]/20 text-[#F6D365]'
+                                      : 'bg-amber-500/25 text-amber-200'
+                                  }`}
+                                >
+                                  {(g.giftSize || 'big') === 'small' ? 'Small' : 'Big'}
+                                </span>
+                              </div>
                               <p className="text-[10.5px] text-amber-200/85">
                                 {g.category} · 💎 {g.diamondPrice.toLocaleString()} · +{g.beansReward} Beans
                               </p>
@@ -2623,7 +2901,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                             <button
                               type="button"
                               onClick={() => setPreviewingGift(g)}
-                              title="Preview Full Screen"
+                              title="Preview Gift"
                               className="p-1.5 rounded-lg bg-white/10 text-amber-200 hover:bg-white/20 cursor-pointer"
                             >
                               <Play className="w-3.5 h-3.5" />
@@ -2817,141 +3095,170 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 </div>
               )}
 
-              {/* 1. Main Admin Direct Full-Size App Opening Banner Publisher (Slots 1-4) */}
+              {/* 1. Main Admin Direct 9:16 App Opening Video / Poster Studio (Slots 1-4) */}
               {isMainAdmin && (
                 <form
                   onSubmit={handlePublishDirectOpeningAd}
                   className="p-4 rounded-2xl border border-amber-400/35 bg-[#1b130d] space-y-3"
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-bold text-amber-200 flex items-center gap-1.5">
-                        <Upload className="w-4 h-4 text-amber-300" />
-                        <span>Direct App Opening Full-Size Banner / Video Publisher (Slots 1–4)</span>
-                      </h3>
-                      <p className="text-[11px] text-white/60">
-                        Main Admin can publish full-size photo/video banners directly into Opening Slots 1–4 with 4-second skip &amp; single-tap destination.
-                      </p>
-                    </div>
-                  </div>
+                  <div className="flex items-start justify-between gap-3 flex-wrap">
+                    <div className="flex-1 min-w-[220px] space-y-2.5">
+                      <div>
+                        <h3 className="text-sm font-bold text-amber-200 flex items-center gap-1.5">
+                          <Upload className="w-4 h-4 text-amber-300" />
+                          <span>App Opening 9:16 Video / Poster Studio (Slots 1–4)</span>
+                        </h3>
+                        <p className="text-[11px] text-white/65">
+                          Upload any 9:16 portrait video (.mp4 / .webm / .mov) or 9:16 poster (.png / .jpg / .webp) to Firebase Cloud Storage so it plays for every user on app open.
+                        </p>
+                      </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={directOpTitle}
-                      onChange={(e) => setDirectOpTitle(e.target.value)}
-                      placeholder="Banner Headline"
-                      className="sm:col-span-2 rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
-                    />
-                    <select
-                      value={directOpSlot}
-                      onChange={(e) => setDirectOpSlot(Number(e.target.value))}
-                      className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-amber-200 font-bold outline-none"
-                    >
-                      <option value={1}>Assign to Slot #1</option>
-                      <option value={2}>Assign to Slot #2</option>
-                      <option value={3}>Assign to Slot #3</option>
-                      <option value={4}>Assign to Slot #4</option>
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <select
-                      value={directOpScope}
-                      onChange={(e) => setDirectOpScope(e.target.value as OpeningAdScopeType)}
-                      className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-white outline-none"
-                    >
-                      <option value="global">Global (All Countries)</option>
-                      <option value="own_country">Own Country Only</option>
-                      <option value="countries">Selected Country</option>
-                    </select>
-                    {directOpScope !== 'global' ? (
-                      <select
-                        value={directOpCountry}
-                        onChange={(e) => setDirectOpCountry(e.target.value)}
-                        className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-white outline-none"
-                      >
-                        {WORLD_COUNTRIES.filter((c) => c.code !== 'GLOBAL').map((c) => (
-                          <option key={c.code} value={c.code}>
-                            {c.code} · {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <label className="rounded-xl bg-black/50 border border-amber-400/40 px-3 py-2 text-xs text-amber-200 font-bold flex items-center justify-center gap-1.5 cursor-pointer">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>Upload Photo/Video (≤5MB)</span>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <input
-                          type="file"
-                          accept="image/*,video/*"
-                          className="hidden"
-                          onChange={async (e) => {
-                            const f = e.target.files?.[0];
-                            e.target.value = '';
-                            if (!f) return;
-                            if (f.size > 5 * 1024 * 1024) {
-                              onShowToast('File must be ≤ 5 MB');
-                              return;
-                            }
-                            setDirectOpFileName(f.name);
-                            setDirectOpBytes(f.size);
-                            if (f.type.startsWith('video/')) {
-                              const url = URL.createObjectURL(f);
-                              setDirectOpMediaKind('video');
-                              setDirectOpPreviewUrl(url);
-                              setDirectOpDurationSec(8);
-                            } else {
-                              try {
-                                const dataUrl = await processUploadedImage(f, 960);
-                                setDirectOpMediaKind('photo');
-                                setDirectOpPreviewUrl(dataUrl);
-                                setDirectOpDurationSec(0);
-                              } catch {
-                                onShowToast('Could not read image');
-                              }
-                            }
-                          }}
+                          type="text"
+                          value={directOpTitle}
+                          onChange={(e) => setDirectOpTitle(e.target.value)}
+                          placeholder="Opening Title"
+                          className="sm:col-span-2 rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
                         />
-                      </label>
-                    )}
-                  </div>
+                        <select
+                          value={directOpSlot}
+                          onChange={(e) => setDirectOpSlot(Number(e.target.value))}
+                          className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-amber-200 font-bold outline-none"
+                        >
+                          <option value={1}>Assign to Slot #1</option>
+                          <option value={2}>Assign to Slot #2</option>
+                          <option value={3}>Assign to Slot #3</option>
+                          <option value={4}>Assign to Slot #4</option>
+                        </select>
+                      </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <select
-                      value={directOpDestType}
-                      onChange={(e) => setDirectOpDestType(e.target.value as OpeningAdDestinationType)}
-                      className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-white outline-none"
-                    >
-                      <option value="profile">Tap Action: Open Admin/Creator Profile</option>
-                      <option value="website">Tap Action: Open Website Link (HTTPS)</option>
-                    </select>
-                    {directOpDestType === 'website' ? (
-                      <input
-                        type="url"
-                        value={directOpWebsiteUrl}
-                        onChange={(e) => setDirectOpWebsiteUrl(e.target.value)}
-                        placeholder="https://meei.app"
-                        className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
-                      />
-                    ) : (
-                      <input
-                        type="text"
-                        value={directOpPreviewUrl}
-                        onChange={(e) => setDirectOpPreviewUrl(e.target.value)}
-                        placeholder="Image URL"
-                        className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
-                      />
-                    )}
-                  </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={directOpScope}
+                          onChange={(e) => setDirectOpScope(e.target.value as OpeningAdScopeType)}
+                          className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-white outline-none"
+                        >
+                          <option value="global">Global (All Countries)</option>
+                          <option value="own_country">Own Country Only</option>
+                          <option value="countries">Selected Country</option>
+                        </select>
+                        {directOpScope !== 'global' ? (
+                          <select
+                            value={directOpCountry}
+                            onChange={(e) => setDirectOpCountry(e.target.value)}
+                            className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-white outline-none"
+                          >
+                            {WORLD_COUNTRIES.filter((c) => c.code !== 'GLOBAL').map((c) => (
+                              <option key={c.code} value={c.code}>
+                                {c.code} · {c.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <div className="rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-[11px] font-semibold text-amber-200/85 flex items-center">
+                            Visible Worldwide after Animated Splash
+                          </div>
+                        )}
+                      </div>
 
-                  <div className="flex justify-end">
-                    <button
-                      type="submit"
-                      disabled={publishingDirectOp}
-                      className="px-4 py-2 rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-60"
-                    >
-                      {publishingDirectOp ? 'Publishing...' : `Publish Direct to Slot #${directOpSlot}`}
-                    </button>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <label className="rounded-xl bg-amber-500/20 border border-amber-400/50 px-3 py-2.5 text-xs text-amber-100 font-extrabold flex items-center justify-center gap-1.5 cursor-pointer hover:bg-amber-500/30">
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>
+                            {uploadingDirectOp
+                              ? 'Uploading 9:16 Media...'
+                              : 'Upload 9:16 Video / Poster (≤30MB)'}
+                          </span>
+                          <input
+                            type="file"
+                            accept=".mp4,.webm,.mov,.png,.jpg,.jpeg,.webp,video/*,image/*"
+                            className="hidden"
+                            disabled={uploadingDirectOp}
+                            onChange={(e) => {
+                              const f = e.target.files?.[0];
+                              e.target.value = '';
+                              if (f) handleUploadDirectOpeningFile(f);
+                            }}
+                          />
+                        </label>
+                        <input
+                          type="url"
+                          value={directOpPreviewUrl}
+                          onChange={(e) => setDirectOpPreviewUrl(e.target.value)}
+                          placeholder="Or paste 9:16 Video/Image URL"
+                          className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <select
+                          value={directOpDestType}
+                          onChange={(e) => setDirectOpDestType(e.target.value as OpeningAdDestinationType)}
+                          className="rounded-xl bg-black/50 border border-white/15 px-2.5 py-2 text-xs text-white outline-none"
+                        >
+                          <option value="profile">Tap Action: Open Admin/Creator Profile</option>
+                          <option value="website">Tap Action: Open Website Link (HTTPS)</option>
+                        </select>
+                        {directOpDestType === 'website' ? (
+                          <input
+                            type="url"
+                            value={directOpWebsiteUrl}
+                            onChange={(e) => setDirectOpWebsiteUrl(e.target.value)}
+                            placeholder="https://meei.app"
+                            className="rounded-xl bg-black/50 border border-white/15 px-3 py-2 text-xs text-white outline-none"
+                          />
+                        ) : (
+                          <div className="rounded-xl bg-black/40 border border-white/10 px-3 py-2 text-[11px] text-white/70 flex items-center justify-between">
+                            <span>Kind: {directOpMediaKind.toUpperCase()}</span>
+                            <span>Ratio: 9:16</span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="submit"
+                          disabled={publishingDirectOp || uploadingDirectOp}
+                          className="px-4 py-2.5 rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                        >
+                          {publishingDirectOp
+                            ? 'Publishing 9:16 Opening...'
+                            : `Publish 9:16 Media to Slot #${directOpSlot}`}
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* 9:16 Live Preview Card */}
+                    <div className="w-[126px] shrink-0 mx-auto sm:mx-0">
+                      <div className="text-[10px] font-bold text-amber-200/80 mb-1 text-center">
+                        9:16 Preview
+                      </div>
+                      <div className="aspect-[9/16] w-full rounded-2xl overflow-hidden border border-amber-400/45 bg-black shadow-lg relative">
+                        {directOpPreviewUrl ? (
+                          directOpMediaKind === 'video' ? (
+                            <video
+                              src={directOpPreviewUrl}
+                              autoPlay
+                              muted
+                              loop
+                              playsInline
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <img
+                              src={directOpPreviewUrl}
+                              alt="9:16 Opening Preview"
+                              className="w-full h-full object-cover"
+                            />
+                          )
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-[10px] text-white/45 px-2 text-center">
+                            9:16 Portrait Stage
+                          </div>
+                        )}
+                      </div>
+                    </div>
                   </div>
                 </form>
               )}
@@ -2961,11 +3268,11 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-bold text-amber-200">
-                      App Opening Ads Queue (Rotating Slots 1–4 · 4s Skip)
+                      App Opening 9:16 Media &amp; Ad Queue (Rotating Slots 1–4 · 4s Skip)
                     </h3>
                     <p className="text-xs text-white/60">
                       {isMainAdmin
-                        ? 'Approve into Slots 1–4, inspect destination links, or delete active slots.'
+                        ? 'Approve into Slots 1–4, pause/enable active 9:16 opening videos/posters, or delete anytime.'
                         : `Scoped to ${effectiveRole.assignedCountry} Opening Ad submissions.`}
                     </p>
                   </div>
@@ -3004,14 +3311,22 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         className="p-3.5 rounded-2xl border border-amber-400/25 bg-[#1b130d] space-y-2.5"
                       >
                         <div className="flex items-start gap-3">
-                          {ad.previewDataUrl ? (
+                          {ad.mediaKind === 'video' && ad.mediaUrl ? (
+                            <video
+                              src={ad.mediaUrl}
+                              muted
+                              loop
+                              playsInline
+                              className="w-14 aspect-[9/16] rounded-xl object-cover border border-amber-400/35 shrink-0 bg-black"
+                            />
+                          ) : ad.mediaUrl || ad.previewDataUrl ? (
                             <img
-                              src={ad.previewDataUrl}
+                              src={ad.mediaUrl || ad.previewDataUrl}
                               alt={ad.title}
-                              className="w-16 h-20 rounded-xl object-cover border border-white/15 shrink-0"
+                              className="w-14 aspect-[9/16] rounded-xl object-cover border border-white/15 shrink-0"
                             />
                           ) : (
-                            <div className="w-16 h-20 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center shrink-0 text-xl">
+                            <div className="w-14 aspect-[9/16] rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center shrink-0 text-xl">
                               {ad.mediaKind === 'video' ? '🎬' : '🖼️'}
                             </div>
                           )}
@@ -3032,6 +3347,19 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 >
                                   {ad.status}
                                 </span>
+                                {isMainAdmin && ad.status === 'APPROVED' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleToggleOpeningAdActive(ad)}
+                                    className={`px-2 py-0.5 rounded-lg text-[10px] font-bold cursor-pointer ${
+                                      ad.isActive !== false
+                                        ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/40'
+                                        : 'bg-white/10 text-white/60'
+                                    }`}
+                                  >
+                                    {ad.isActive !== false ? 'Live' : 'Paused'}
+                                  </button>
+                                )}
                                 {isMainAdmin && (
                                   <button
                                     type="button"
@@ -3045,7 +3373,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                               </div>
                             </div>
                             <p className="text-[11px] text-white/65">
-                              By <strong>{ad.ownerName}</strong> · {ad.mediaKind.toUpperCase()} ·{' '}
+                              By <strong>{ad.ownerName}</strong> · 9:16 {ad.mediaKind.toUpperCase()} ·{' '}
                               {(ad.mediaSizeBytes / (1024 * 1024)).toFixed(2)} MB
                               {ad.mediaDurationSec ? ` · ${ad.mediaDurationSec.toFixed(1)}s` : ''} ·{' '}
                               <strong className="text-amber-300">
@@ -3457,7 +3785,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                                 {app.creatorName} · {app.category}
                               </div>
                               <div className="text-[10.5px] text-white/60 truncate">
-                                UID: {app.applicantUid} · Status: {app.status}
+                                UID: {app.applicantUid} · Slot: {app.videoCallSlot || '1-4 PM'} · Status: {app.status}
                               </div>
                             </div>
                             {app.status === 'PENDING_ADMIN_APPROVAL' && (

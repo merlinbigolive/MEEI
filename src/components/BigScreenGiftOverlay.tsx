@@ -40,7 +40,7 @@ export const BigScreenGiftOverlay: React.FC<BigScreenGiftOverlayProps> = ({
     }
   }, [events]);
 
-  // If Admin triggers instant full-screen preview inside Admin Panel
+  // If Admin triggers instant preview inside Admin Panel
   const activeItem: RoomGiftEventRecord | null = previewGift
     ? {
         eventId: `preview_${previewGift.giftId}`,
@@ -52,6 +52,7 @@ export const BigScreenGiftOverlay: React.FC<BigScreenGiftOverlayProps> = ({
         hostName: 'Stage Preview',
         giftId: previewGift.giftId,
         giftName: previewGift.name,
+        giftSize: previewGift.giftSize || 'big',
         thumbnailUrl: previewGift.thumbnailUrl,
         animationUrl: previewGift.animationUrl,
         animationType: previewGift.animationType,
@@ -63,7 +64,7 @@ export const BigScreenGiftOverlay: React.FC<BigScreenGiftOverlayProps> = ({
       }
     : currentEvent;
 
-  // Dequeue next item sequentially so big-screen gifts never overlap
+  // Dequeue next item sequentially so virtual gifts never overlap
   useEffect(() => {
     if (previewGift || currentEvent || queue.length === 0) return;
     const [next, ...rest] = queue;
@@ -71,7 +72,7 @@ export const BigScreenGiftOverlay: React.FC<BigScreenGiftOverlayProps> = ({
     setQueue(rest);
   }, [previewGift, currentEvent, queue]);
 
-  // Lifecycle for current big-screen animation (Lottie JSON / MP4 / WebP / Thumbnail fallback)
+  // Lifecycle for current virtual gift animation (Lottie JSON / MP4 / GIF / WebP / Thumbnail fallback)
   useEffect(() => {
     if (!activeItem) return;
 
@@ -80,7 +81,7 @@ export const BigScreenGiftOverlay: React.FC<BigScreenGiftOverlayProps> = ({
       lottieInstanceRef.current = null;
     }
 
-    const durationMs = Math.min(18000, Math.max(2500, (activeItem.durationSeconds || 5) * 1000));
+    const durationMs = Math.min(18000, Math.max(2200, (activeItem.durationSeconds || 5) * 1000));
     let cancelled = false;
 
     if (activeItem.animationType === 'lottie' && activeItem.animationUrl && lottieHostRef.current) {
@@ -128,6 +129,64 @@ export const BigScreenGiftOverlay: React.FC<BigScreenGiftOverlayProps> = ({
   if (!activeItem) return null;
 
   const hasAnimUrl = Boolean(activeItem.animationUrl && activeItem.animationType !== 'none');
+  const isImageAnim = activeItem.animationType === 'webp' || activeItem.animationType === 'gif';
+  const isSmallGift = activeItem.giftSize === 'small';
+
+  if (isSmallGift) {
+    return (
+      <div
+        className={`pointer-events-none fixed inset-x-0 top-20 z-50 flex flex-col items-center justify-start px-4 ${className}`}
+        aria-live="polite"
+      >
+        <div className="meei-gift-blast-pop w-full max-w-[260px] rounded-3xl bg-[#1A0E07]/90 border border-amber-400/65 shadow-[0_16px_38px_rgba(0,0,0,0.6)] backdrop-blur-md p-3 flex flex-col items-center gap-2">
+          <div className="w-full px-2.5 py-1 rounded-full bg-gradient-to-r from-[#261409] via-[#b45309]/80 to-[#261409] border border-amber-300/60 flex items-center justify-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-amber-200 shrink-0 animate-pulse" />
+            <span className="text-[11px] font-black text-amber-50 truncate">
+              {activeItem.senderName} → {activeItem.giftName} ×{activeItem.qty}
+            </span>
+          </div>
+
+          <div className="w-32 h-32 rounded-2xl bg-black/45 border border-amber-300/30 flex items-center justify-center overflow-hidden p-1.5">
+            {hasAnimUrl && activeItem.animationType === 'lottie' && (
+              <div ref={lottieHostRef} className="w-full h-full" />
+            )}
+
+            {hasAnimUrl && activeItem.animationType === 'mp4' && (
+              <video
+                key={activeItem.animationUrl}
+                src={activeItem.animationUrl}
+                autoPlay
+                muted
+                playsInline
+                loop
+                className="w-full h-full object-contain rounded-xl"
+              />
+            )}
+
+            {hasAnimUrl && isImageAnim && (
+              <img
+                src={activeItem.animationUrl}
+                alt={activeItem.giftName}
+                className="w-full h-full object-contain rounded-xl"
+              />
+            )}
+
+            {(!hasAnimUrl || activeItem.animationType === 'none') && activeItem.thumbnailUrl && (
+              <img
+                src={activeItem.thumbnailUrl}
+                alt={activeItem.giftName}
+                className="w-full h-full object-contain rounded-xl"
+              />
+            )}
+          </div>
+
+          <div className="px-3 py-1 rounded-full bg-black/75 border border-amber-400/45 text-amber-200 text-[10px] font-extrabold">
+            💎 {activeItem.diamondsSpent.toLocaleString()} · +{activeItem.beansEarned.toLocaleString()} Beans
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -162,7 +221,7 @@ export const BigScreenGiftOverlay: React.FC<BigScreenGiftOverlayProps> = ({
           />
         )}
 
-        {hasAnimUrl && activeItem.animationType === 'webp' && (
+        {hasAnimUrl && isImageAnim && (
           <img
             src={activeItem.animationUrl}
             alt={activeItem.giftName}

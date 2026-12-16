@@ -397,7 +397,7 @@ export const MeeiPoliciesPage: React.FC<MeeiPoliciesPageProps> = ({
                             ? 'bg-emerald-500/20 text-emerald-500'
                             : t.status === 'UNDER_REVIEW'
                             ? 'bg-amber-500/20 text-amber-500'
-                            : 'bg-sky-500/20 text-sky-400'
+                            : 'bg-[#F4C96B]/20 text-[#F6D365]'
                         }`}
                       >
                         {t.status}

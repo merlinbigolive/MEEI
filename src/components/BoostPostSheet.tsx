@@ -314,7 +314,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
           type="button"
           onClick={onClose}
           aria-label="Close"
-          className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full bg-stone-800 shrink-0"
+          className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-full bg-[#281910] shrink-0"
         >
           <X className="w-4 h-4" />
         </button>
@@ -322,13 +322,13 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
 
       <form onSubmit={handleSubmit} className="space-y-3.5">
         {/* 1. Select Post */}
-        <div className="p-3 rounded-2xl bg-stone-950 border border-white/10 space-y-2">
+        <div className="p-3 rounded-2xl bg-[#120B07] border border-[#E6B84C]/25 space-y-2">
           <label className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 block">
             1. Select Post / Video to Boost
           </label>
           <div className="flex items-center gap-2.5">
             {selectedPost.thumbnail && (
-              <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-white/15">
+              <div className="w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-[#E6B84C]/30">
                 <ResilientImage
                   src={selectedPost.thumbnail}
                   alt={selectedPost.title}
@@ -340,7 +340,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
             <select
               value={selectedPost.id}
               onChange={(e) => setSelectedPostId(e.target.value)}
-              className="flex-1 min-w-0 rounded-xl bg-stone-900 border border-white/15 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
+              className="flex-1 min-w-0 rounded-xl bg-[#1C120C] border border-[#E6B84C]/30 px-3 py-2 text-xs font-semibold text-white outline-none focus:border-amber-400"
             >
               {availablePosts.map((p) => (
                 <option key={p.id} value={p.id}>
@@ -353,13 +353,13 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
         </div>
 
         {/* 2. Target Location (Own Country / Specific Cities / Global) */}
-        <div className="p-3 rounded-2xl bg-stone-950 border border-white/10 space-y-2.5">
+        <div className="p-3 rounded-2xl bg-[#120B07] border border-[#E6B84C]/25 space-y-2.5">
           <div className="flex items-center justify-between">
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 inline-flex items-center gap-1">
               <MapPin className="w-3 h-3" />
               <span>2. Where to Show Ad</span>
             </span>
-            <span className="text-[10px] text-stone-400">
+            <span className="text-[10px] text-[#D6C2AA]">
               {selectedCountries.length} country · {selectedCities.length || 'All'} cities
             </span>
           </div>
@@ -378,8 +378,8 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                 onClick={() => handleChangeScope(key)}
                 className={`py-2 px-1.5 rounded-xl text-[10.5px] font-bold border transition-colors ${
                   scopeType === key
-                    ? 'bg-amber-400 text-stone-950 border-amber-300'
-                    : 'bg-stone-900 text-stone-300 border-white/10'
+                    ? 'golden-shine-btn text-[#1A0E07] border-[#FFF0A8]/60'
+                    : 'bg-[#1C120C] text-[#F3E5D0] border-[#E6B84C]/25'
                 }`}
               >
                 {label}
@@ -390,7 +390,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
           {scopeType === 'global' && (
             <div className="space-y-1.5 pt-1">
               <div className="flex items-center justify-between">
-                <span className="text-[10px] font-semibold text-stone-400 inline-flex items-center gap-1">
+                <span className="text-[10px] font-semibold text-[#D6C2AA] inline-flex items-center gap-1">
                   <Globe className="w-3 h-3 text-amber-300" />
                   <span>Select Countries</span>
                 </span>
@@ -413,7 +413,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                       className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
                         active
                           ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                          : 'bg-stone-900 border-white/10 text-stone-400'
+                          : 'bg-[#1C120C] border-[#E6B84C]/25 text-[#D6C2AA]'
                       }`}
                     >
                       {country}
@@ -426,7 +426,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
 
           {scopeType !== 'own_country' && (
             <div className="space-y-1.5 pt-1">
-              <span className="text-[10px] font-semibold text-stone-400 block">
+              <span className="text-[10px] font-semibold text-[#D6C2AA] block">
                 Select Cities (tap multiple or add custom city)
               </span>
               <div className="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto no-scrollbar">
@@ -440,7 +440,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                       className={`px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors ${
                         active
                           ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                          : 'bg-stone-900 border-white/10 text-stone-400'
+                          : 'bg-[#1C120C] border-[#E6B84C]/25 text-[#D6C2AA]'
                       }`}
                     >
                       {city}
@@ -454,12 +454,12 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                   value={customCityInput}
                   onChange={(e) => setCustomCityInput(e.target.value)}
                   placeholder="Add any city (e.g. Indore, Dubai...)"
-                  className="flex-1 min-w-0 rounded-lg bg-stone-900 border border-white/15 px-2.5 py-1.5 text-[11px] text-white outline-none"
+                  className="flex-1 min-w-0 rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-[11px] text-white outline-none"
                 />
                 <button
                   type="button"
                   onClick={handleAddCustomCity}
-                  className="px-2.5 py-1.5 rounded-lg bg-stone-800 border border-white/15 text-[10.5px] font-bold text-amber-200 inline-flex items-center gap-1"
+                  className="px-2.5 py-1.5 rounded-lg bg-[#281910] border border-[#E6B84C]/30 text-[10.5px] font-bold text-amber-200 inline-flex items-center gap-1"
                 >
                   <Plus className="w-3 h-3" />
                   <span>Add</span>
@@ -470,7 +470,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
         </div>
 
         {/* 3. Target Age & Gender */}
-        <div className="p-3 rounded-2xl bg-stone-950 border border-white/10 space-y-2.5">
+        <div className="p-3 rounded-2xl bg-[#120B07] border border-[#E6B84C]/25 space-y-2.5">
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 inline-flex items-center gap-1">
             <Users className="w-3 h-3" />
             <span>3. Audience Age &amp; Gender</span>
@@ -497,8 +497,8 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                   }}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold border ${
                     active
-                      ? 'bg-amber-400 text-stone-950 border-amber-300'
-                      : 'bg-stone-900 text-stone-300 border-white/10'
+                      ? 'golden-shine-btn text-[#1A0E07] border-[#FFF0A8]/60'
+                      : 'bg-[#1C120C] text-[#F3E5D0] border-[#E6B84C]/25'
                   }`}
                 >
                   {label}
@@ -509,7 +509,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] text-stone-400 block mb-0.5">Min Age</label>
+              <label className="text-[10px] text-[#D6C2AA] block mb-0.5">Min Age</label>
               <input
                 type="number"
                 min={13}
@@ -520,11 +520,11 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                   setAgeMin(val);
                   if (val > ageMax) setAgeMax(val);
                 }}
-                className="w-full rounded-lg bg-stone-900 border border-white/15 px-2.5 py-1.5 text-xs text-white tabular-nums"
+                className="w-full rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-xs text-white tabular-nums"
               />
             </div>
             <div>
-              <label className="text-[10px] text-stone-400 block mb-0.5">Max Age</label>
+              <label className="text-[10px] text-[#D6C2AA] block mb-0.5">Max Age</label>
               <input
                 type="number"
                 min={ageMin}
@@ -533,13 +533,13 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                 onChange={(e) =>
                   setAgeMax(Math.max(ageMin, Math.min(99, Number(e.target.value) || 45)))
                 }
-                className="w-full rounded-lg bg-stone-900 border border-white/15 px-2.5 py-1.5 text-xs text-white tabular-nums"
+                className="w-full rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-xs text-white tabular-nums"
               />
             </div>
           </div>
 
           <div>
-            <span className="text-[10px] text-stone-400 block mb-1">Target Gender</span>
+            <span className="text-[10px] text-[#D6C2AA] block mb-1">Target Gender</span>
             <div className="grid grid-cols-4 gap-1.5">
               {GENDER_OPTIONS.map((g) => {
                 const active = genders.includes(g);
@@ -551,7 +551,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                     className={`py-1.5 rounded-lg text-[10.5px] font-bold border transition-colors ${
                       active
                         ? 'bg-amber-400/20 border-amber-400 text-amber-200'
-                        : 'bg-stone-900 border-white/10 text-stone-400'
+                        : 'bg-[#1C120C] border-[#E6B84C]/25 text-[#D6C2AA]'
                     }`}
                   >
                     {g}
@@ -563,37 +563,37 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
         </div>
 
         {/* 4. Schedule Date & Time */}
-        <div className="p-3 rounded-2xl bg-stone-950 border border-white/10 space-y-2">
+        <div className="p-3 rounded-2xl bg-[#120B07] border border-[#E6B84C]/25 space-y-2">
           <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 inline-flex items-center gap-1">
             <Calendar className="w-3 h-3" />
             <span>4. Ad Start &amp; End Date/Time</span>
           </span>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] text-stone-400 block mb-0.5">Start Date &amp; Time</label>
+              <label className="text-[10px] text-[#D6C2AA] block mb-0.5">Start Date &amp; Time</label>
               <input
                 type="datetime-local"
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
                 required
-                className="w-full rounded-lg bg-stone-900 border border-white/15 px-2.5 py-1.5 text-[11px] text-white"
+                className="w-full rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-[11px] text-white"
               />
             </div>
             <div>
-              <label className="text-[10px] text-stone-400 block mb-0.5">End Date &amp; Time</label>
+              <label className="text-[10px] text-[#D6C2AA] block mb-0.5">End Date &amp; Time</label>
               <input
                 type="datetime-local"
                 value={endAt}
                 onChange={(e) => setEndAt(e.target.value)}
                 required
-                className="w-full rounded-lg bg-stone-900 border border-white/15 px-2.5 py-1.5 text-[11px] text-white"
+                className="w-full rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-[11px] text-white"
               />
             </div>
           </div>
         </div>
 
         {/* 5. Dynamic Reach Pricing + 18% GST & Payment */}
-        <div className="p-3 rounded-2xl bg-stone-950 border border-amber-400/30 space-y-2.5">
+        <div className="p-3 rounded-2xl bg-[#120B07] border border-amber-400/30 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300 inline-flex items-center gap-1">
               <Wallet className="w-3 h-3" />
@@ -605,7 +605,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
           </div>
 
           <div className="flex items-center justify-between gap-1.5">
-            <span className="text-[10px] text-stone-400">Quick Duration</span>
+            <span className="text-[10px] text-[#D6C2AA]">Quick Duration</span>
             <div className="flex gap-1">
               {[1, 3, 7, 14, 30].map((d) => (
                 <button
@@ -618,8 +618,8 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                   }}
                   className={`px-2 py-1 rounded-lg text-[10px] font-bold border cursor-pointer ${
                     computedDays === d
-                      ? 'bg-amber-400 text-stone-950 border-amber-300'
-                      : 'bg-stone-900 text-stone-300 border-white/10'
+                      ? 'golden-shine-btn text-[#1A0E07] border-[#FFF0A8]/60'
+                      : 'bg-[#1C120C] text-[#F3E5D0] border-[#E6B84C]/25'
                   }`}
                 >
                   {d}d
@@ -628,26 +628,26 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
             </div>
           </div>
 
-          <div className="rounded-xl bg-stone-900 border border-white/10 p-2.5 space-y-1.5 text-[11px]">
+          <div className="rounded-xl bg-[#1C120C] border border-[#E6B84C]/25 p-2.5 space-y-1.5 text-[11px]">
             <div className="flex items-center justify-between">
-              <span className="text-stone-400">Estimated Reach ({computedDays}d)</span>
+              <span className="text-[#D6C2AA]">Estimated Reach ({computedDays}d)</span>
               <span className="font-extrabold text-emerald-300 tabular-nums">
                 {dynamicQuote.estimatedReach.toLocaleString()} People
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-stone-400">Service Price (Base)</span>
+              <span className="text-[#D6C2AA]">Service Price (Base)</span>
               <span className="font-bold text-white tabular-nums">
                 ₹{dynamicQuote.baseInr.toLocaleString('en-IN')}
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-stone-400">GST (18% Extra)</span>
+              <span className="text-[#D6C2AA]">GST (18% Extra)</span>
               <span className="font-bold text-amber-200 tabular-nums">
                 +₹{dynamicQuote.gstInr.toLocaleString('en-IN')}
               </span>
             </div>
-            <div className="flex items-center justify-between pt-1 border-t border-white/10 text-xs">
+            <div className="flex items-center justify-between pt-1 border-t border-[#E6B84C]/25 text-xs">
               <span className="font-extrabold text-amber-200">Total Payable</span>
               <span className="font-black text-amber-300 tabular-nums">
                 ₹{dynamicQuote.totalInr.toLocaleString('en-IN')}
@@ -670,7 +670,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
                 className={`py-1.5 rounded-lg text-[10px] font-bold border ${
                   paymentMethod === key
                     ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200'
-                    : 'bg-stone-900 border-white/10 text-stone-400'
+                    : 'bg-[#1C120C] border-[#E6B84C]/25 text-[#D6C2AA]'
                 }`}
               >
                 {label}
@@ -695,19 +695,19 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
 
       {/* Submitted Promotions Status List */}
       {userAdPromotions.length > 0 && (
-        <div className="p-3 rounded-2xl bg-stone-950 border border-white/10 space-y-2">
-          <h5 className="text-[10.5px] font-bold uppercase tracking-wider text-stone-400">
+        <div className="p-3 rounded-2xl bg-[#120B07] border border-[#E6B84C]/25 space-y-2">
+          <h5 className="text-[10.5px] font-bold uppercase tracking-wider text-[#D6C2AA]">
             My Ad Campaigns ({userAdPromotions.length})
           </h5>
           <div className="space-y-2">
             {userAdPromotions.slice(0, 5).map((ad) => (
               <div
                 key={ad.promoId}
-                className="p-2.5 rounded-xl bg-stone-900 border border-white/10 flex items-center justify-between gap-2 text-[11px]"
+                className="p-2.5 rounded-xl bg-[#1C120C] border border-[#E6B84C]/25 flex items-center justify-between gap-2 text-[11px]"
               >
                 <div className="min-w-0">
                   <p className="font-bold text-white truncate">{ad.postTitle}</p>
-                  <p className="text-[10px] text-stone-400 truncate">
+                  <p className="text-[10px] text-[#D6C2AA] truncate">
                     ₹{ad.budgetInr} · {ad.countries.slice(0, 2).join(', ')} · Ages {ad.ageMin}–{ad.ageMax}
                   </p>
                   {ad.adminNote && (

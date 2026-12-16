@@ -320,14 +320,14 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
   const [unreadActivityDot, setUnreadActivityDot] = useState(true);
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
 
-  // Polarity-aware high-contrast tokens
+  // Polarity-aware high-contrast tokens (Gala Gold Light vs Espresso Gold Shine)
   const canvasBg = isLightMode ? '#FFFFFF' : theme.canvasBg;
-  const surfaceBg = isLightMode ? '#F8F7F4' : theme.cardBg;
-  const elevSurfaceBg = isLightMode ? '#F1EFEA' : theme.elevBg;
-  const inkPrimary = isLightMode ? '#060606' : '#FFFFFF';
-  const inkMuted = isLightMode ? '#4A433D' : '#E2DDD7';
-  const borderHairline = isLightMode ? '#ECEAE4' : theme.borderSubtle;
-  const goldDeep = isLightMode ? '#9A7214' : theme.accentColor;
+  const surfaceBg = isLightMode ? '#FFFDF7' : theme.cardBg;
+  const elevSurfaceBg = isLightMode ? '#FFF4D4' : theme.elevBg;
+  const inkPrimary = isLightMode ? '#1A1308' : '#FFFFFF';
+  const inkMuted = isLightMode ? '#8D6D2C' : '#E2DDD7';
+  const borderHairline = isLightMode ? 'rgba(208, 152, 24, 0.28)' : theme.borderSubtle;
+  const goldDeep = isLightMode ? '#C4880A' : theme.accentColor;
 
   // Stories merged from current user + liveStreams + curated creators
   const stories: StoryItem[] = useMemo(() => {
@@ -658,7 +658,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
            ===================================================================== */}
       <header
         style={{
-          backgroundColor: isLightMode ? 'rgba(255,255,255,0.96)' : theme.cardBg,
+          background: isLightMode
+            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 68%, #FFFDF7 100%)'
+            : theme.cardBg,
           borderColor: borderHairline,
         }}
         className="sticky top-0 z-30 backdrop-blur-md border-b px-4 py-2.5 flex items-center justify-between shrink-0"
@@ -800,7 +802,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
           >
             <Bell className="w-4 h-4 stroke-[2.2]" />
             {unreadActivityDot && (
-              <span className="w-2 h-2 rounded-full bg-[#D4AF37] ring-2 ring-white absolute top-2 right-2" />
+              <span
+                className={`w-2 h-2 rounded-full bg-[#D4AF37] ring-2 ${
+                  isLightMode ? 'ring-white' : 'ring-[#1C120C]'
+                } absolute top-2 right-2`}
+              />
             )}
           </button>
         </div>
@@ -831,7 +837,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 className={`relative w-14 h-14 rounded-full p-[2px] ${
                   st.ring
                     ? 'bg-gradient-to-tr from-[#B88B1E] via-[#F6E27A] to-[#D4AF37]'
-                    : 'bg-stone-300 dark:bg-stone-700'
+                    : isLightMode
+                    ? 'bg-stone-300'
+                    : 'bg-[#281910]'
                 }`}
               >
                 <ResilientImage
@@ -841,12 +849,24 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                   className="w-full h-full rounded-full object-cover"
                 />
                 {st.isSelf && (
-                  <span className="w-5 h-5 rounded-full bg-[#060606] text-[#F6E27A] border-2 border-white text-[10px] font-extrabold flex items-center justify-center absolute -bottom-0.5 -right-0.5">
+                  <span
+                    className={`w-5 h-5 rounded-full border-2 text-[10px] font-extrabold flex items-center justify-center absolute -bottom-0.5 -right-0.5 ${
+                      isLightMode
+                        ? 'bg-[#060606] text-[#F6E27A] border-white'
+                        : 'golden-shine-btn text-[#1A0E07] border-[#120B07]'
+                    }`}
+                  >
                     +
                   </span>
                 )}
                 {st.live && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-[#060606] text-[#F6E27A] border border-[#D4AF37]/80 text-[7px] font-extrabold uppercase tracking-wider absolute -bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-1 whitespace-nowrap">
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full border border-[#D4AF37]/80 text-[7px] font-extrabold uppercase tracking-wider absolute -bottom-1 left-1/2 -translate-x-1/2 flex items-center gap-1 whitespace-nowrap ${
+                      isLightMode
+                        ? 'bg-[#060606] text-[#F6E27A]'
+                        : 'bg-[#1C120C] text-[#F6D365]'
+                    }`}
+                  >
                     <span className="w-1.5 h-1.5 rounded-full bg-[#F6E27A] animate-pulse" />
                     <span>Live</span>
                   </span>
@@ -901,7 +921,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               <button
                 type="button"
                 onClick={() => setActiveFilter('all')}
-                className="px-4 py-1.5 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold cursor-pointer"
+                className={`px-4 py-1.5 rounded-full text-xs font-extrabold cursor-pointer ${
+                  isLightMode ? 'bg-[#060606] text-[#F6E27A]' : 'golden-shine-btn text-[#1A0E07]'
+                }`}
               >
                 Reset Filter
               </button>
@@ -1014,7 +1036,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                       className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 transition cursor-pointer ${
                         isFollowing
                           ? 'border'
-                          : 'bg-[#060606] text-[#FFFFFF] border border-[#D4AF37]/40'
+                          : isLightMode
+                          ? 'bg-[#060606] text-[#FFFFFF] border border-[#D4AF37]/40'
+                          : 'golden-shine-btn text-[#1A0E07] border border-[#FFF0A8]/50'
                       }`}
                     >
                       {isFollowing ? 'Following' : 'Follow'}
@@ -1035,11 +1059,23 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                             fallbackLabel={post.username}
                             className="w-full h-full object-cover"
                           />
-                          <span className="px-2.5 py-0.5 rounded-full bg-white/95 border border-[#D4AF37]/60 text-[10px] font-extrabold text-[#060606] absolute top-2.5 left-2.5">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold absolute top-2.5 left-2.5 ${
+                              isLightMode
+                                ? 'bg-white/95 border-[#D4AF37]/60 text-[#060606]'
+                                : 'bg-[#1C120C]/90 border-[#E6B84C]/45 text-[#F6D365]'
+                            }`}
+                          >
                             Sponsored
                           </span>
                           {post.price && (
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#060606]/90 text-[#F6E27A] text-xs font-extrabold font-mono tabular-nums absolute top-2.5 right-2.5">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold font-mono tabular-nums absolute top-2.5 right-2.5 ${
+                                isLightMode
+                                  ? 'bg-[#060606]/90 text-[#F6E27A]'
+                                  : 'bg-[#120B07]/90 border border-[#E6B84C]/35 text-[#F6D365]'
+                              }`}
+                            >
                               {post.price}
                             </span>
                           )}
@@ -1057,7 +1093,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onShowToast(`Opened ${post.username} campaign`)}
-                            className="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-[11px] font-extrabold shrink-0 cursor-pointer"
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 cursor-pointer ${
+                              isLightMode ? 'bg-[#060606] text-[#F6E27A]' : 'golden-shine-btn text-[#1A0E07]'
+                            }`}
                           >
                             {post.ctaLabel || 'Explore Offer'}
                           </button>
@@ -1082,7 +1120,13 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                         />
                         <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
                         <div className="absolute top-2.5 inset-x-2.5 flex items-center justify-between">
-                          <span className="px-2.5 py-0.5 rounded-full bg-white/95 border border-[#D4AF37]/60 text-[10px] font-extrabold text-[#060606]">
+                          <span
+                            className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${
+                              isLightMode
+                                ? 'bg-white/95 border-[#D4AF37]/60 text-[#060606]'
+                                : 'bg-[#1C120C]/90 border-[#E6B84C]/45 text-[#F6D365]'
+                            }`}
+                          >
                             Sponsored
                           </span>
                           <div className="flex items-center gap-1">
@@ -1092,7 +1136,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                                 setPlayingMap((prev) => ({ ...prev, [post.id]: !playing }))
                               }
                               aria-label="Toggle Ad Preview"
-                              className="w-7 h-7 rounded-full bg-white/95 text-[#060606] flex items-center justify-center cursor-pointer"
+                              className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                                isLightMode
+                                  ? 'bg-white/95 text-[#060606]'
+                                  : 'bg-[#1C120C]/90 border border-[#E6B84C]/35 text-[#FBF6EF]'
+                              }`}
                             >
                               {playing ? (
                                 <Pause className="w-3.5 h-3.5" />
@@ -1106,7 +1154,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                                 setMutedMap((prev) => ({ ...prev, [post.id]: !muted }))
                               }
                               aria-label="Toggle Ad Mute"
-                              className="w-7 h-7 rounded-full bg-white/95 text-[#060606] flex items-center justify-center cursor-pointer"
+                              className={`w-7 h-7 rounded-full flex items-center justify-center cursor-pointer ${
+                                isLightMode
+                                  ? 'bg-white/95 text-[#060606]'
+                                  : 'bg-[#1C120C]/90 border border-[#E6B84C]/35 text-[#FBF6EF]'
+                              }`}
                             >
                               {muted ? (
                                 <VolumeX className="w-3.5 h-3.5" />
@@ -1123,7 +1175,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onShowToast(`Opened ${post.username} ad`)}
-                            className="px-3 py-1.5 rounded-xl bg-white text-[#060606] text-[11px] font-extrabold shrink-0 cursor-pointer"
+                            className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 cursor-pointer ${
+                              isLightMode ? 'bg-white text-[#060606]' : 'golden-shine-btn text-[#1A0E07]'
+                            }`}
                           >
                             {post.ctaLabel || 'Learn More'}
                           </button>
@@ -1158,11 +1212,23 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                         />
                       )}
 
-                      <span className="px-2.5 py-0.5 rounded-full bg-white/95 border border-stone-200 text-[10px] font-extrabold text-[#060606] absolute top-2.5 left-3">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold absolute top-2.5 left-3 ${
+                          isLightMode
+                            ? 'bg-white/95 border-stone-200 text-[#060606]'
+                            : 'bg-[#1C120C]/90 border-[#E6B84C]/35 text-[#F6D365]'
+                        }`}
+                      >
                         {post.badge}
                       </span>
 
-                      <span className="px-2.5 py-1 rounded-full bg-white/95 border border-stone-200 text-[10px] font-bold text-[#060606] absolute bottom-2.5 left-3 max-w-[62%] truncate flex items-center gap-1.5">
+                      <span
+                        className={`px-2.5 py-1 rounded-full border text-[10px] font-bold absolute bottom-2.5 left-3 max-w-[62%] truncate flex items-center gap-1.5 ${
+                          isLightMode
+                            ? 'bg-white/95 border-stone-200 text-[#060606]'
+                            : 'bg-[#1C120C]/90 border-[#E6B84C]/35 text-[#FBF6EF]'
+                        }`}
+                      >
                         <Music2 className="w-3 h-3 text-[#B88B1E] shrink-0" />
                         <span className="truncate">{post.audio}</span>
                       </span>
@@ -1174,7 +1240,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                             setPlayingMap((prev) => ({ ...prev, [post.id]: !playing }))
                           }
                           aria-label="Play or Pause"
-                          className="w-8 h-8 rounded-full bg-white/95 border border-stone-200 text-[#060606] flex items-center justify-center cursor-pointer"
+                          className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer ${
+                            isLightMode
+                              ? 'bg-white/95 border-stone-200 text-[#060606]'
+                              : 'bg-[#1C120C]/90 border-[#E6B84C]/35 text-[#FBF6EF]'
+                          }`}
                         >
                           {playing ? (
                             <Pause className="w-3.5 h-3.5" />
@@ -1188,7 +1258,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                             setMutedMap((prev) => ({ ...prev, [post.id]: !muted }))
                           }
                           aria-label="Mute or Unmute"
-                          className="w-8 h-8 rounded-full bg-white/95 border border-stone-200 text-[#060606] flex items-center justify-center cursor-pointer"
+                          className={`w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer ${
+                            isLightMode
+                              ? 'bg-white/95 border-stone-200 text-[#060606]'
+                              : 'bg-[#1C120C]/90 border-[#E6B84C]/35 text-[#FBF6EF]'
+                          }`}
                         >
                           {muted ? (
                             <VolumeX className="w-3.5 h-3.5" />
@@ -1446,7 +1520,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold shrink-0 cursor-pointer"
+                className={`px-4 py-2 rounded-full text-xs font-extrabold shrink-0 cursor-pointer ${
+                  isLightMode ? 'bg-[#060606] text-[#F6E27A]' : 'golden-shine-btn text-[#1A0E07]'
+                }`}
               >
                 Send
               </button>
@@ -1469,7 +1545,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               <button
                 type="button"
                 onClick={() => setStoryViewerIdx((storyViewerIdx + 1) % stories.length)}
-                className="py-2 rounded-xl bg-[#060606] text-[#FFFFFF] text-xs font-extrabold cursor-pointer"
+                className={`py-2 rounded-xl text-xs font-extrabold cursor-pointer ${
+                  isLightMode ? 'bg-[#060606] text-[#FFFFFF]' : 'golden-shine-btn text-[#1A0E07]'
+                }`}
               >
                 Next
               </button>
@@ -1565,7 +1643,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-full bg-[#060606] text-[#F6E27A] text-xs font-extrabold shrink-0 cursor-pointer"
+                className={`px-4 py-2 rounded-full text-xs font-extrabold shrink-0 cursor-pointer ${
+                  isLightMode ? 'bg-[#060606] text-[#F6E27A]' : 'golden-shine-btn text-[#1A0E07]'
+                }`}
               >
                 Post
               </button>
@@ -1618,7 +1698,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                     {uploadFileName || 'Choose a photo or video from device'}
                   </p>
                 </div>
-                <label className="px-3 py-1.5 rounded-xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold cursor-pointer flex items-center gap-1.5 shrink-0">
+                <label
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer flex items-center gap-1.5 shrink-0 ${
+                    isLightMode ? 'bg-[#060606] text-[#F6E27A]' : 'golden-shine-btn text-[#1A0E07]'
+                  }`}
+                >
                   <Film className="w-3.5 h-3.5" />
                   <span>Browse</span>
                   <input
@@ -1679,7 +1763,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                             }
                       }
                       className={`py-2 rounded-xl text-xs font-extrabold inline-flex items-center justify-center gap-1 cursor-pointer ${
-                        active ? 'bg-[#060606] text-[#F6E27A]' : 'border'
+                        active
+                          ? isLightMode
+                            ? 'bg-[#060606] text-[#F6E27A]'
+                            : 'golden-shine-btn text-[#1A0E07]'
+                          : 'border'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5" />
@@ -1733,7 +1821,9 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               type="button"
               disabled={uploadingFeedPost}
               onClick={handlePublishGalleryPost}
-              className="w-full py-2.5 rounded-2xl bg-[#060606] text-[#F6E27A] text-xs font-extrabold border border-[#D4AF37]/60 cursor-pointer disabled:opacity-60"
+              className={`w-full py-2.5 rounded-2xl text-xs font-extrabold border border-[#D4AF37]/60 cursor-pointer disabled:opacity-60 ${
+                isLightMode ? 'bg-[#060606] text-[#F6E27A]' : 'golden-shine-btn text-[#1A0E07]'
+              }`}
             >
               {uploadingFeedPost ? 'Publishing...' : 'Publish to Feed, Search & Profile'}
             </button>

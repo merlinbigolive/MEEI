@@ -90,6 +90,12 @@
           "type": "number",
           "description": "Monthly VIP subscription price in USD"
         },
+        "videoCallSlot": {
+          "type": "string",
+          "enum": ["9-1 PM", "1-4 PM", "4-8 PM", "8-12 AM", "12-4 AM", "4-8 AM"],
+          "description": "Creator self-selected 4-hour daily window for receiving VIP video calls",
+          "maxLength": 16
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -188,6 +194,12 @@
           "type": "string",
           "description": "Primary live broadcast category",
           "maxLength": 80
+        },
+        "videoCallSlot": {
+          "type": "string",
+          "enum": ["9-1 PM", "1-4 PM", "4-8 PM", "8-12 AM", "12-4 AM", "4-8 AM"],
+          "description": "Creator selected 4-hour window to receive VIP video calls",
+          "maxLength": 16
         },
         "note": {
           "type": "string",
@@ -479,6 +491,12 @@
         "isDirectoryListed": {
           "type": "boolean",
           "description": "Explicit directory visibility flag"
+        },
+        "videoCallSlot": {
+          "type": "string",
+          "enum": ["9-1 PM", "1-4 PM", "4-8 PM", "8-12 AM", "12-4 AM", "4-8 AM"],
+          "description": "Creator selected 4-hour window for receiving VIP video calls",
+          "maxLength": 16
         },
         "updatedAt": {
           "type": "string",
@@ -1121,7 +1139,7 @@
     },
     "VipMemberPerks": {
       "title": "VipMemberPerks",
-      "description": "Paid Golden Shine VIP member benefits state including SVIP User ID, monthly ID changes, daily 10-min creator video call allowance, and purchased top-up minutes.",
+      "description": "Paid Golden Shine VIP member benefits state including SVIP User ID, monthly ID change (1x/month), monthly 30-min creator video call allowance, and purchased top-up minutes.",
       "type": "object",
       "properties": {
         "uid": {
@@ -1132,7 +1150,7 @@
         },
         "customMeeiId": {
           "type": "string",
-          "description": "SVIP custom User ID (2 monthly edits allowed)",
+          "description": "SVIP custom User ID (1 monthly edit allowed)",
           "maxLength": 24
         },
         "countryCode": {
@@ -1142,25 +1160,34 @@
         },
         "idChangeMonthKey": {
           "type": "string",
-          "description": "Calendar month YYYY-MM for tracking 2 monthly ID edits",
+          "description": "Calendar month YYYY-MM for tracking 1 monthly ID edit",
           "maxLength": 10
         },
         "idChangesUsedThisMonth": {
           "type": "number",
-          "description": "Count of SVIP ID changes used in idChangeMonthKey (0 to 2)"
+          "description": "Count of SVIP ID changes used in idChangeMonthKey (0 to 1)"
         },
         "videoCallDayKey": {
           "type": "string",
-          "description": "Calendar date YYYY-MM-DD for tracking 10 daily free video call minutes",
+          "description": "Calendar date YYYY-MM-DD sync marker",
           "maxLength": 12
         },
         "dailyVideoSecondsUsedToday": {
           "type": "number",
-          "description": "Daily free VIP creator video call seconds used today (0 to 600)"
+          "description": "Synced VIP video call seconds counter (0 to 1800)"
+        },
+        "videoCallMonthKey": {
+          "type": "string",
+          "description": "Calendar month YYYY-MM for tracking 30 monthly free video call minutes",
+          "maxLength": 10
+        },
+        "monthlyVideoSecondsUsedThisMonth": {
+          "type": "number",
+          "description": "Monthly free VIP creator video call seconds used this month (0 to 1800)"
         },
         "extraVideoSecondsBalance": {
           "type": "number",
-          "description": "Purchased video call seconds remaining (1200s per 100 INR pack)"
+          "description": "Purchased video call seconds remaining (1800s / 30m per 100 INR pack)"
         },
         "totalTopUpInr": {
           "type": "number",
@@ -1562,7 +1589,7 @@
     },
     "OpeningAd": {
       "title": "OpeningAd",
-      "description": "Full-size App Opening Ad photo (<=5MB) or video (<=5MB, <=10s) submitted by user for admin approval.",
+      "description": "Full-size 9:16 App Opening Ad photo or video submitted by user or published directly by Main Admin via Firebase Cloud Storage.",
       "type": "object",
       "properties": {
         "adId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -1574,6 +1601,10 @@
         "mediaSizeBytes": { "type": "number" },
         "mediaDurationSec": { "type": "number" },
         "mediaKey": { "type": "string", "maxLength": 140 },
+        "mediaUrl": { "type": "string", "maxLength": 1500 },
+        "mediaStoragePath": { "type": "string", "maxLength": 500 },
+        "aspectRatio": { "type": "string", "enum": ["9:16"], "maxLength": 8 },
+        "isActive": { "type": "boolean" },
         "previewDataUrl": { "type": "string", "maxLength": 450000 },
         "scopeType": { "type": "string", "enum": ["own_country", "countries", "global"], "maxLength": 24 },
         "countries": { "type": "array" },
@@ -1619,19 +1650,20 @@
     },
     "VirtualGift": {
       "title": "VirtualGift",
-      "description": "Big-screen virtual gift managed exclusively by Main Admin with Firebase Storage thumbnail and Lottie/MP4/WebP animation assets.",
+      "description": "Small and Big-Screen virtual gift managed exclusively by Main Admin with Firebase Storage thumbnail and Lottie/MP4/GIF/WebP animation assets.",
       "type": "object",
       "properties": {
         "giftId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "maxLength": 80 },
         "category": { "type": "string", "enum": ["Big Screen", "Luxury", "SVIP", "Event"] },
+        "giftSize": { "type": "string", "enum": ["small", "big"] },
         "diamondPrice": { "type": "integer" },
         "beansReward": { "type": "integer" },
         "thumbnailUrl": { "type": "string", "maxLength": 1500 },
         "thumbnailPath": { "type": "string", "maxLength": 500 },
         "animationUrl": { "type": "string", "maxLength": 1500 },
         "animationPath": { "type": "string", "maxLength": 500 },
-        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "none"] },
+        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "gif", "none"] },
         "durationSeconds": { "type": "integer" },
         "isActive": { "type": "boolean" },
         "sortOrder": { "type": "integer" },
@@ -2075,9 +2107,10 @@
         "hostName": { "type": "string", "maxLength": 80 },
         "giftId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "giftName": { "type": "string", "maxLength": 80 },
+        "giftSize": { "type": "string", "enum": ["small", "big"], "maxLength": 12 },
         "thumbnailUrl": { "type": "string", "maxLength": 1500 },
         "animationUrl": { "type": "string", "maxLength": 1500 },
-        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "none"], "maxLength": 16 },
+        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "gif", "none"], "maxLength": 16 },
         "durationSeconds": { "type": "integer" },
         "diamondPrice": { "type": "integer" },
         "diamondsSpent": { "type": "integer" },
@@ -2126,9 +2159,10 @@
         "hostName": { "type": "string", "maxLength": 80 },
         "giftId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "giftName": { "type": "string", "maxLength": 80 },
+        "giftSize": { "type": "string", "enum": ["small", "big"], "maxLength": 12 },
         "thumbnailUrl": { "type": "string", "maxLength": 1500 },
         "animationUrl": { "type": "string", "maxLength": 1500 },
-        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "none"], "maxLength": 16 },
+        "animationType": { "type": "string", "enum": ["lottie", "mp4", "webp", "gif", "none"], "maxLength": 16 },
         "durationSeconds": { "type": "integer" },
         "qty": { "type": "integer" },
         "diamondsSpent": { "type": "integer" },

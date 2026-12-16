@@ -45,7 +45,7 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
     <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Left Column: Tokens & Mobile Install / Export */}
       <div className="lg:col-span-4 space-y-5">
-        <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5">
+        <div className="rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] p-5">
           <div className="flex items-center gap-2.5">
             <Smartphone className="w-5 h-5 text-stone-700 dark:text-stone-300" />
             <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100">
@@ -62,7 +62,7 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
               onClick={() => {
                 void downloadCompleteSourceZip(onShowToast);
               }}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 px-4 py-2.5 text-xs font-bold hover:opacity-90 transition-opacity min-h-[44px] cursor-pointer"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] px-4 py-2.5 text-xs font-bold hover:opacity-90 transition-opacity min-h-[44px] cursor-pointer"
             >
               <Download className="w-4 h-4" />
               <span>Download Complete Source Code (.zip)</span>
@@ -90,7 +90,7 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
           </div>
         </div>
 
-        <div className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 p-5 space-y-3">
+        <div className="rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] p-5 space-y-3">
           <h3 className="font-serif text-base font-bold text-stone-900 dark:text-stone-100">
             Active Design Tokens
           </h3>
@@ -154,8 +154,8 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
       </div>
 
       {/* Right Column: Live Multi-Platform Code Viewer */}
-      <div className="lg:col-span-8 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 overflow-hidden flex flex-col">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-stone-200 dark:border-stone-800">
+      <div className="lg:col-span-8 rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] overflow-hidden flex flex-col">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-b border-stone-200 dark:border-[#E6B84C]/20">
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             {CODE_TABS.map((tab) => {
               const isActive = tab.id === activeTab;
@@ -166,8 +166,8 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
                   onClick={() => setActiveTab(tab.id)}
                   className={`px-3 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 min-h-[38px] ${
                     isActive
-                      ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-950'
-                      : 'text-stone-600 dark:text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800'
+                      ? 'bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] font-bold'
+                      : 'text-stone-600 dark:text-[#D6C2AA] hover:bg-stone-100 dark:hover:bg-[#281910]'
                   }`}
                 >
                   {tab.label}
@@ -179,19 +179,19 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-stone-900 dark:bg-stone-100 text-white dark:text-stone-950 text-xs font-semibold whitespace-nowrap shrink-0 min-h-[38px]"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] text-xs font-semibold whitespace-nowrap shrink-0 min-h-[38px]"
           >
             {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
             <span>{copied ? 'Copied' : 'Copy Code'}</span>
           </button>
         </div>
 
-        <div className="px-4 py-2 border-b border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-stone-950 text-xs text-stone-500 dark:text-stone-400">
+        <div className="px-4 py-2 border-b border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] text-xs text-stone-500 dark:text-[#D6C2AA]">
           {CODE_TABS.find((t) => t.id === activeTab)?.label} ·{' '}
           {CODE_TABS.find((t) => t.id === activeTab)?.subtitle}
         </div>
 
-        <pre className="p-4 text-xs font-mono text-stone-800 dark:text-stone-200 bg-stone-50/50 dark:bg-stone-950 overflow-x-auto leading-relaxed max-h-[540px]">
+        <pre className="p-4 text-xs font-mono text-stone-800 dark:text-[#F3E5D0] bg-stone-50/50 dark:bg-[#120B07] overflow-x-auto leading-relaxed max-h-[540px]">
           <code>{codeOutput}</code>
         </pre>
       </div>

@@ -69,7 +69,6 @@ import {
   ChatDirectoryUserRecord,
   consumeOneViewMessage,
   createCallSession,
-  DAILY_FREE_VIP_VIDEO_SECONDS,
   DirectMessageRecord,
   DirectThreadRecord,
   ensureDirectThread,
@@ -78,6 +77,9 @@ import {
   getDefaultUserPrivacySettings,
   getDirectThreadId,
   googleProvider,
+  isWithinCreatorVideoCallSlot,
+  MONTHLY_FREE_VIP_VIDEO_SECONDS,
+  normalizeCreatorVideoCallSlot,
   sendDirectMessage,
   subscribeToCallCandidates,
   subscribeToCallSession,
@@ -130,11 +132,13 @@ export interface LocalSystemAlert {
 
 interface MeeiMessengerHubProps {
   theme: CreatorTheme;
+  isLightMode?: boolean;
   user: User | null;
   profileName: string;
   profileAvatar: string;
   isVipSubscribed?: boolean;
   vipPerks?: VipMemberPerksRecord | null;
+  creatorVideoCallSlot?: string;
   onOpenVipUpgrade?: () => void;
   onBuyExtraVideoPack?: () => Promise<void>;
   onConsumeVideoSeconds?: (secondsUsed: number) => void;
@@ -262,11 +266,13 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
 }
 
 export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
+  isLightMode = false,
   user,
   profileName,
   profileAvatar,
   isVipSubscribed = false,
   vipPerks = null,
+  creatorVideoCallSlot,
   onOpenVipUpgrade,
   onBuyExtraVideoPack,
   onConsumeVideoSeconds,
@@ -301,7 +307,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   const [strangerCollapsed, setStrangerCollapsed] = useState<boolean>(
     userPrivacy.strangerMessagesCollapse
   );
-  const [isDarkAppTheme, setIsDarkAppTheme] = useState(true);
+  const [isDarkAppTheme, setIsDarkAppTheme] = useState(!isLightMode);
+  useEffect(() => {
+    setIsDarkAppTheme(!isLightMode);
+  }, [isLightMode]);
   const [searchQuery, setSearchQuery] = useState('');
   const [showQuickFilter, setShowQuickFilter] = useState(false);
   const [filterTag, setFilterTag] = useState<FilterTag>('all');
@@ -373,8 +382,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   const [callSeconds, setCallSeconds] = useState(0);
   const [sessionConsumedVideoSec, setSessionConsumedVideoSec] = useState(0);
   const [showVideoQuotaModal, setShowVideoQuotaModal] = useState<
-    'none' | 'need_vip' | 'out_of_minutes'
+    'none' | 'need_vip' | 'out_of_minutes' | 'outside_hours'
   >('none');
+  const [blockedCallSlotLabel, setBlockedCallSlotLabel] = useState<string>('');
   const [buyingVideoPack, setBuyingVideoPack] = useState(false);
   const [isCallMuted, setIsCallMuted] = useState(false);
   const [isCallVideoOn, setIsCallVideoOn] = useState(false);
@@ -385,14 +395,17 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
     desc: string;
   } | null>(null);
 
-  const dailyFreeVideoLeftSec = Math.max(
+  const normalizedOwnCreatorSlot = normalizeCreatorVideoCallSlot(creatorVideoCallSlot);
+  const rejectedOutOfSlotCallIdsRef = useRef<Set<string>>(new Set());
+
+  const monthlyFreeVideoLeftSec = Math.max(
     0,
-    DAILY_FREE_VIP_VIDEO_SECONDS - (vipPerks?.dailyVideoSecondsUsedToday || 0)
+    MONTHLY_FREE_VIP_VIDEO_SECONDS - (vipPerks?.monthlyVideoSecondsUsedThisMonth || 0)
   );
   const extraVideoLeftSec = vipPerks?.extraVideoSecondsBalance || 0;
   const totalVideoLeftSec = Math.max(
     0,
-    dailyFreeVideoLeftSec + extraVideoLeftSec - sessionConsumedVideoSec
+    monthlyFreeVideoLeftSec + extraVideoLeftSec - sessionConsumedVideoSec
   );
 
   const formatShortMmSs = (secs: number) => {
@@ -568,6 +581,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       photoURL: user.photoURL || '',
       isOnline: !userPrivacy.hideOnlineStatus,
       hideOnlineStatus: userPrivacy.hideOnlineStatus,
+      videoCallSlot: normalizedOwnCreatorSlot || undefined,
     }).catch(() => {});
 
     const unsubDir = subscribeToChatDirectory(
@@ -583,7 +597,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       user.uid,
       (calls) => {
         const recentCutoff = Date.now() - 120_000;
-        const incoming = calls.find(
+        const rawIncoming = calls.find(
           (c) =>
             c.calleeUid === user.uid &&
             c.status === 'ringing' &&
@@ -592,7 +606,23 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             !blockedUidSet.has(c.callerUid) &&
             !(userPrivacy.doNotDisturbFromStrangers && !followedUids.includes(c.callerUid))
         );
-        setIncomingCall(incoming || null);
+        if (
+          rawIncoming &&
+          rawIncoming.callType === 'video' &&
+          normalizedOwnCreatorSlot &&
+          !isWithinCreatorVideoCallSlot(normalizedOwnCreatorSlot)
+        ) {
+          if (!rejectedOutOfSlotCallIdsRef.current.has(rawIncoming.callId)) {
+            rejectedOutOfSlotCallIdsRef.current.add(rawIncoming.callId);
+            updateCallStatus({ callId: rawIncoming.callId, status: 'rejected' }).catch(() => {});
+            onShowToast(
+              `Video call blocked — your creator receive window is ${normalizedOwnCreatorSlot}`
+            );
+          }
+          setIncomingCall(null);
+          return;
+        }
+        setIncomingCall(rawIncoming || null);
       },
       () => {}
     );
@@ -604,6 +634,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
         photoURL: user.photoURL || '',
         isOnline: !userPrivacy.hideOnlineStatus,
         hideOnlineStatus: userPrivacy.hideOnlineStatus,
+        videoCallSlot: normalizedOwnCreatorSlot || undefined,
       }).catch(() => {});
     }, 60_000);
 
@@ -618,6 +649,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
         photoURL: user.photoURL || '',
         isOnline: false,
         hideOnlineStatus: userPrivacy.hideOnlineStatus,
+        videoCallSlot: normalizedOwnCreatorSlot || undefined,
       }).catch(() => {});
     };
   }, [
@@ -628,6 +660,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
     userPrivacy.doNotDisturbFromStrangers,
     blockedUidSet,
     followedUids,
+    normalizedOwnCreatorSlot,
+    onShowToast,
   ]);
 
   useEffect(() => {
@@ -812,7 +846,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
     };
   }, [activeCallSessionId, myUid, cleanupWebRtc, onShowToast]);
 
-  // Call Timer tick when connected (+ VIP 10m/day + top-up video quota meter)
+  // Call Timer tick when connected (+ VIP 30m/month + top-up video quota meter)
   useEffect(() => {
     if (!activeCallMeta?.connected) return;
     const timer = window.setInterval(() => {
@@ -834,7 +868,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       flushConsumedVideoSeconds();
       setIsCallVideoOn(false);
       setShowVideoQuotaModal('out_of_minutes');
-      onShowToast('Daily 10 mins complete — Buy 20 mins for ₹100 to continue video');
+      onShowToast('Monthly 30 mins complete — Buy 30 mins for ₹100 to continue video');
     }
   }, [
     activeCallMeta?.connected,
@@ -1758,11 +1792,26 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
     }
   };
 
+  const resolveTargetCreatorVideoSlot = useCallback((): string => {
+    if (!activeConv) return '';
+    if (activeConv.kind === 'real' && activeConv.peerUid) {
+      return normalizeCreatorVideoCallSlot(realPeersMap.get(activeConv.peerUid)?.videoCallSlot);
+    }
+    return normalizedOwnCreatorSlot;
+  }, [activeConv, realPeersMap, normalizedOwnCreatorSlot]);
+
   const startOutboundCall = async (type: CallType) => {
     if (!activeConv) return;
     if (type === 'video') {
       if (!isVipSubscribed) {
         setShowVideoQuotaModal('need_vip');
+        return;
+      }
+      const targetSlot = resolveTargetCreatorVideoSlot();
+      if (targetSlot && !isWithinCreatorVideoCallSlot(targetSlot)) {
+        setBlockedCallSlotLabel(targetSlot);
+        setShowVideoQuotaModal('outside_hours');
+        onShowToast(`This creator available between ${targetSlot}`);
         return;
       }
       if (totalVideoLeftSec <= 0) {
@@ -1904,6 +1953,19 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
   const acceptIncomingCall = async () => {
     if (!incomingCall || !user || !incomingCall.offer) return;
+    if (
+      incomingCall.callType === 'video' &&
+      normalizedOwnCreatorSlot &&
+      !isWithinCreatorVideoCallSlot(normalizedOwnCreatorSlot)
+    ) {
+      const blockedId = incomingCall.callId;
+      setIncomingCall(null);
+      await updateCallStatus({ callId: blockedId, status: 'rejected' }).catch(() => {});
+      onShowToast(
+        `Video call blocked — you can receive calls only between ${normalizedOwnCreatorSlot}`
+      );
+      return;
+    }
     const call = incomingCall;
     const offerPayload = incomingCall.offer;
     setIncomingCall(null);
@@ -2008,6 +2070,19 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
   const toggleCallVideo = () => {
     const next = !isCallVideoOn;
+    if (next) {
+      const targetSlot = resolveTargetCreatorVideoSlot() || normalizedOwnCreatorSlot;
+      if (targetSlot && !isWithinCreatorVideoCallSlot(targetSlot)) {
+        setBlockedCallSlotLabel(targetSlot);
+        setShowVideoQuotaModal('outside_hours');
+        onShowToast(`This creator available between ${targetSlot}`);
+        return;
+      }
+      if (isVipSubscribed && totalVideoLeftSec <= 0) {
+        setShowVideoQuotaModal('out_of_minutes');
+        return;
+      }
+    }
     setIsCallVideoOn(next);
     if (localStreamRef.current) {
       localStreamRef.current.getVideoTracks().forEach((t) => {
@@ -2237,7 +2312,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   return (
     <div
       className={`relative flex-1 min-h-0 flex flex-col overflow-hidden select-none ${
-        isDarkAppTheme ? 'bg-[#08080a] text-white' : 'bg-white text-slate-900'
+        isDarkAppTheme ? 'bg-[#120B07] text-[#FBF6EF]' : 'bg-white text-[#1A1308]'
       }`}
     >
       {/* Hidden device file input */}
@@ -2262,25 +2337,43 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             : 'translate-x-0 opacity-100'
         }`}
       >
-        {/* Pastel Mesh Gradient Header */}
-        <div className="pastel-mesh-header pt-10 pb-5 px-4 rounded-b-[32px] shadow-lg shrink-0 relative z-10">
+        {/* Header Aura (Espresso Gold Dark vs Gala Gold Light) */}
+        <div
+          className={`pt-10 pb-5 px-4 rounded-b-[32px] shadow-lg shrink-0 relative z-10 ${
+            isDarkAppTheme
+              ? 'pastel-mesh-header'
+              : 'meei-gala-header-aura border-b border-[#D09818]/30 text-[#1A1308]'
+          }`}
+        >
           <div className="flex items-center justify-between gap-2 mb-3.5">
             <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-white/85 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search
+                className={`w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none ${
+                  isDarkAppTheme ? 'text-white/85' : 'text-[#8D6D2C]'
+                }`}
+              />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search MEEi chats..."
-                className="w-full bg-[#6e7385]/45 hover:bg-[#6e7385]/55 focus:bg-[#6e7385]/70 backdrop-blur-md text-white placeholder-white/80 text-[12px] pl-8 pr-3 py-1.5 rounded-full outline-none border border-white/15 transition-all"
+                className={`w-full backdrop-blur-md text-[12px] pl-8 pr-3 py-1.5 rounded-full outline-none border transition-all ${
+                  isDarkAppTheme
+                    ? 'bg-[#120B07]/60 hover:bg-[#120B07]/75 focus:bg-[#120B07]/85 text-[#FBF6EF] placeholder-[#D6C2AA] border-[#E6B84C]/35'
+                    : 'bg-white/90 hover:bg-white focus:bg-white text-[#1A1308] placeholder-[#8D6D2C] border-[#D09818]/35'
+                }`}
               />
             </div>
 
             <button
               type="button"
               onClick={() => setIsDarkAppTheme((d) => !d)}
-              title="Toggle Dark OLED / Light UI"
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0 transition-all"
+              title="Toggle Dark / Gala Light UI"
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                isDarkAppTheme
+                  ? 'bg-white/15 hover:bg-white/25 text-white'
+                  : 'bg-white/85 hover:bg-white text-[#4E3B18] border border-[#D09818]/30'
+              }`}
             >
               <SunMoon className="w-4 h-4" />
             </button>
@@ -2289,7 +2382,11 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               type="button"
               onClick={() => setShowQuickFilter((f) => !f)}
               title="Filter Conversations"
-              className="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center shrink-0 transition-all"
+              className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-all ${
+                isDarkAppTheme
+                  ? 'bg-white/15 hover:bg-white/25 text-white'
+                  : 'bg-white/85 hover:bg-white text-[#4E3B18] border border-[#D09818]/30'
+              }`}
             >
               <ChevronDown
                 className={`w-4 h-4 transition-transform duration-200 ${
@@ -2308,8 +2405,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   onClick={() => setFilterTag(tag)}
                   className={`px-3 py-1 rounded-full text-[10.5px] font-semibold transition-all ${
                     filterTag === tag
-                      ? 'bg-black/75 text-white'
-                      : 'bg-white/25 text-white hover:bg-white/35'
+                      ? 'golden-shine-btn'
+                      : isDarkAppTheme
+                      ? 'bg-white/25 text-white hover:bg-white/35'
+                      : 'bg-white/85 text-[#4E3B18] border border-[#D09818]/30 hover:bg-white'
                   }`}
                 >
                   {tag === 'all'
@@ -2323,7 +2422,11 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
           )}
 
           <div className="flex items-end justify-between gap-2 mb-3.5">
-            <h2 className="text-[26px] font-bold text-white leading-[1.06] tracking-[-0.025em]">
+            <h2
+              className={`text-[26px] font-bold leading-[1.06] tracking-[-0.025em] ${
+                isDarkAppTheme ? 'text-white' : 'text-[#1A1308]'
+              }`}
+            >
               Let&apos;s Stay
               <br />
               Connected
@@ -2341,14 +2444,20 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   type="button"
                   disabled={isSigningIn}
                   onClick={handleQuickGmailSignIn}
-                  className="px-2.5 py-1.5 rounded-full bg-black/65 hover:bg-black/80 text-[#e5f362] border border-[#e5f362]/40 text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-all"
+                  className="px-2.5 py-1.5 rounded-full bg-black/65 hover:bg-black/80 text-[#F4C96B] border border-[#F4C96B]/40 text-[10px] font-bold inline-flex items-center gap-1 shrink-0 transition-all"
                 >
                   <LogIn className="w-3 h-3" />
                   <span>{isSigningIn ? 'Signing in...' : 'Gmail Sign in'}</span>
                 </button>
               ) : (
-                <span className="px-2.5 py-1 rounded-full bg-black/45 border border-emerald-400/35 text-[9.5px] font-semibold text-emerald-200 inline-flex items-center gap-1 shrink-0">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                <span
+                  className={`px-2.5 py-1 rounded-full border text-[9.5px] font-semibold inline-flex items-center gap-1 shrink-0 ${
+                    isDarkAppTheme
+                      ? 'bg-black/45 border-emerald-400/35 text-emerald-200'
+                      : 'bg-white/90 border-emerald-600/30 text-emerald-800'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
                   <span>Live DM ({realConversationItems.length})</span>
                 </span>
               )}
@@ -2362,10 +2471,22 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               onClick={() => setShowAddModal(true)}
               className="flex flex-col items-center gap-1 shrink-0 group"
             >
-              <div className="w-[52px] h-[52px] rounded-full bg-[#777b8e]/45 group-hover:bg-[#777b8e]/65 border border-dashed border-white/75 flex items-center justify-center transition-all group-active:scale-95">
-                <Plus className="w-5 h-5 text-white" />
+              <div
+                className={`w-[52px] h-[52px] rounded-full border border-dashed flex items-center justify-center transition-all group-active:scale-95 ${
+                  isDarkAppTheme
+                    ? 'bg-[#281910]/85 group-hover:bg-[#281910] border-[#E6B84C]/65'
+                    : 'bg-white/90 group-hover:bg-white border-[#C4880A]/65'
+                }`}
+              >
+                <Plus className="w-5 h-5 text-[#C4880A]" />
               </div>
-              <span className="text-[10.5px] font-medium text-white/95">Add</span>
+              <span
+                className={`text-[10.5px] font-semibold ${
+                  isDarkAppTheme ? 'text-white/95' : 'text-[#4E3B18]'
+                }`}
+              >
+                Add
+              </span>
             </button>
 
             {realConversationItems.map((peer) => (
@@ -2375,17 +2496,25 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 onClick={() => openRealPeerChat(peer)}
                 className="flex flex-col items-center gap-1 shrink-0 group"
               >
-                <div className="relative w-[52px] h-[52px] rounded-full p-[2px] bg-gradient-to-tr from-[#e5f362] to-emerald-400 group-hover:scale-105 transition-transform shadow-sm">
+                <div className="relative w-[52px] h-[52px] rounded-full p-[2px] bg-gradient-to-tr from-[#F4C96B] to-[#D4AF37] group-hover:scale-105 transition-transform shadow-sm">
                   <img
                     src={peer.avatar}
                     alt={peer.shortName}
-                    className="w-full h-full rounded-full object-cover bg-slate-800"
+                    className="w-full h-full rounded-full object-cover bg-[#1C120C]"
                   />
                   {peer.online && (
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#9c9ab5] absolute bottom-0 right-0" />
+                    <span
+                      className={`w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 absolute bottom-0 right-0 ${
+                        isDarkAppTheme ? 'ring-[#120B07]' : 'ring-white'
+                      }`}
+                    />
                   )}
                 </div>
-                <span className="text-[10.5px] font-medium text-white/95 truncate max-w-[54px]">
+                <span
+                  className={`text-[10.5px] font-semibold truncate max-w-[54px] ${
+                    isDarkAppTheme ? 'text-white/95' : 'text-[#4E3B18]'
+                  }`}
+                >
                   {peer.shortName}
                 </span>
               </button>
@@ -2405,7 +2534,11 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     className="w-full h-full rounded-full object-cover"
                   />
                 </div>
-                <span className="text-[10.5px] font-medium text-white/95 tracking-tight">
+                <span
+                  className={`text-[10.5px] font-semibold tracking-tight ${
+                    isDarkAppTheme ? 'text-white/95' : 'text-[#4E3B18]'
+                  }`}
+                >
                   {contact.shortName}
                 </span>
               </button>
@@ -2417,16 +2550,16 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
         <div
           className={`flex-1 px-4 pt-3 pb-6 overflow-y-auto no-scrollbar transition-colors ${
             isDarkAppTheme
-              ? 'bg-[#08080a] text-white'
-              : 'bg-white text-slate-900'
+              ? 'bg-[#120B07] text-[#FBF6EF]'
+              : 'bg-white text-[#1A1308]'
           }`}
         >
           {/* 3-Box Switcher */}
           <div
             className={`grid grid-cols-3 gap-1.5 p-1 rounded-2xl mb-3 border ${
               isDarkAppTheme
-                ? 'bg-[#12131a] border-white/10'
-                : 'bg-slate-100 border-slate-200'
+                ? 'bg-[#1C120C] border-[#E6B84C]/25'
+                : 'bg-[#FFF8E3] border-[#D09818]/28'
             }`}
           >
             <button
@@ -2434,9 +2567,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               onClick={() => setActiveBoxTab('inbox')}
               className={`py-2 px-1.5 rounded-xl text-[10.5px] font-bold flex items-center justify-center gap-1 transition-all ${
                 activeBoxTab === 'inbox'
-                  ? 'bg-[#e5f362] text-stone-950 shadow-sm'
+                  ? 'golden-shine-btn text-[#1A0E07] shadow-sm'
                   : isDarkAppTheme
-                  ? 'text-white/70 hover:text-white'
+                  ? 'text-[#D6C2AA] hover:text-[#FBF6EF]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -2449,9 +2582,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               onClick={() => setActiveBoxTab('request')}
               className={`py-2 px-1.5 rounded-xl text-[10.5px] font-bold flex items-center justify-center gap-1 transition-all ${
                 activeBoxTab === 'request'
-                  ? 'bg-amber-400 text-stone-950 shadow-sm'
+                  ? 'bg-[#D4AF37] text-[#1A0E07] shadow-sm'
                   : isDarkAppTheme
-                  ? 'text-white/70 hover:text-white'
+                  ? 'text-[#D6C2AA] hover:text-[#FBF6EF]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -2461,8 +2594,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <span
                   className={`min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-extrabold flex items-center justify-center ${
                     activeBoxTab === 'request'
-                      ? 'bg-stone-950 text-amber-300'
-                      : 'bg-amber-500 text-stone-950'
+                      ? 'bg-[#120B07] text-[#F6D365]'
+                      : 'bg-[#F4C96B] text-[#1A0E07]'
                   }`}
                 >
                   {requestCount}
@@ -2475,9 +2608,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               onClick={() => setActiveBoxTab('system')}
               className={`py-2 px-1.5 rounded-xl text-[10.5px] font-bold flex items-center justify-center gap-1 transition-all ${
                 activeBoxTab === 'system'
-                  ? 'bg-sky-400 text-stone-950 shadow-sm'
+                  ? 'bg-[#281910] border border-[#E6B84C]/65 text-[#F6D365] shadow-sm'
                   : isDarkAppTheme
-                  ? 'text-white/70 hover:text-white'
+                  ? 'text-[#D6C2AA] hover:text-[#FBF6EF]'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -2487,8 +2620,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <span
                   className={`min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-extrabold flex items-center justify-center ${
                     activeBoxTab === 'system'
-                      ? 'bg-stone-950 text-sky-300'
-                      : 'bg-sky-500 text-white'
+                      ? 'bg-[#F4C96B] text-[#1A0E07]'
+                      : 'bg-[#D4AF37] text-[#1A0E07]'
                   }`}
                 >
                   {unreadSystemCount}
@@ -2505,7 +2638,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   <div className="flex items-center justify-between mb-1 px-1">
                     <span
                       className={`text-[10px] font-bold uppercase tracking-wider ${
-                        isDarkAppTheme ? 'text-[#e5f362]' : 'text-emerald-700'
+                        isDarkAppTheme ? 'text-[#F4C96B]' : 'text-emerald-700'
                       }`}
                     >
                       Main Message Box (Followed &amp; VIP)
@@ -2592,7 +2725,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   <div className="flex items-center justify-between mb-1 px-1">
                     <span
                       className={`text-[10px] font-bold uppercase tracking-wider ${
-                        isDarkAppTheme ? 'text-[#e5f362]' : 'text-emerald-700'
+                        isDarkAppTheme ? 'text-[#F4C96B]' : 'text-emerald-700'
                       }`}
                     >
                       MEEi Live Users &amp; Direct Chats
@@ -2630,12 +2763,12 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                               <img
                                 src={peer.avatar}
                                 alt={peer.fullName}
-                                className="w-[46px] h-[46px] rounded-full object-cover bg-slate-800"
+                                className="w-[46px] h-[46px] rounded-full object-cover bg-[#1C120C]"
                               />
                               {peer.online && (
                                 <span
                                   className={`w-3 h-3 rounded-full bg-[#38c96a] ring-2 ${
-                                    isDarkAppTheme ? 'ring-[#08080a]' : 'ring-white'
+                                    isDarkAppTheme ? 'ring-[#120B07]' : 'ring-white'
                                   } absolute bottom-0 right-0`}
                                 />
                               )}
@@ -2661,7 +2794,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                               <p
                                 className={`text-[12px] truncate ${
                                   peer.previewType === 'voice'
-                                    ? 'text-[#e5f362] font-medium'
+                                    ? 'text-[#F4C96B] font-medium'
                                     : isDarkAppTheme
                                     ? 'text-white/55'
                                     : 'text-slate-500'
@@ -2748,7 +2881,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                             {contact.online && (
                               <span
                                 className={`w-3 h-3 rounded-full bg-[#38c96a] ring-2 ${
-                                  isDarkAppTheme ? 'ring-[#08080a]' : 'ring-white'
+                                  isDarkAppTheme ? 'ring-[#120B07]' : 'ring-white'
                                 } absolute bottom-0 right-0`}
                               />
                             )}
@@ -2770,7 +2903,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                               className={`text-[12px] truncate ${
                                 last?.type === 'voice'
                                   ? isDarkAppTheme
-                                    ? 'text-[#e5f362] font-medium'
+                                    ? 'text-[#F4C96B] font-medium'
                                     : 'text-emerald-700 font-medium'
                                   : isDarkAppTheme
                                   ? 'text-white/55'
@@ -2804,7 +2937,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                         setSearchQuery('');
                         setFilterTag('all');
                       }}
-                      className="mt-2 text-xs text-[#e5f362] underline"
+                      className="mt-2 text-xs text-[#F4C96B] underline"
                     >
                       Clear search
                     </button>
@@ -2856,7 +2989,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   onClick={() => setStrangerCollapsed(false)}
                   className={`w-full p-3.5 rounded-2xl border text-left flex items-center justify-between gap-2 cursor-pointer ${
                     isDarkAppTheme
-                      ? 'bg-[#12131a] border-amber-400/25 text-white'
+                      ? 'bg-[#1C120C] border-amber-400/25 text-[#FBF6EF]'
                       : 'bg-slate-50 border-amber-300 text-slate-900'
                   }`}
                 >
@@ -2877,7 +3010,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       key={`req_real_${peer.threadId}`}
                       className={`p-3 rounded-2xl border space-y-2.5 ${
                         isDarkAppTheme
-                          ? 'bg-[#12131a] border-white/10'
+                          ? 'bg-[#1C120C] border-[#E6B84C]/25'
                           : 'bg-slate-50 border-slate-200'
                       }`}
                     >
@@ -2918,7 +3051,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                             await acceptMessageRequestThread(peer.threadId).catch(() => {});
                             onShowToast(`Followed ${peer.shortName} · Moved to Main Inbox`);
                           }}
-                          className="py-1.5 px-2 rounded-xl bg-[#e5f362] text-stone-950 text-[10px] font-bold flex items-center justify-center gap-1"
+                          className="py-1.5 px-2 rounded-xl golden-shine-btn text-[#1A0E07] text-[10px] font-bold flex items-center justify-center gap-1"
                         >
                           <UserPlus className="w-3 h-3" />
                           <span>Follow Back</span>
@@ -2939,7 +3072,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       key={entry.id}
                       className={`p-3 rounded-2xl border space-y-2.5 ${
                         isDarkAppTheme
-                          ? 'bg-[#12131a] border-white/10'
+                          ? 'bg-[#1C120C] border-[#E6B84C]/25'
                           : 'bg-slate-50 border-slate-200'
                       }`}
                     >
@@ -2978,7 +3111,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                         <button
                           type="button"
                           onClick={() => onAcceptLocalRequest?.(entry.id, true)}
-                          className="py-1.5 px-2 rounded-xl bg-[#e5f362] text-stone-950 text-[10px] font-bold flex items-center justify-center gap-1"
+                          className="py-1.5 px-2 rounded-xl golden-shine-btn text-[#1A0E07] text-[10px] font-bold flex items-center justify-center gap-1"
                         >
                           <UserCheck className="w-3 h-3" />
                           <span>Follow &amp; Accept</span>
@@ -3003,11 +3136,11 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               <div
                 className={`p-3 rounded-2xl border text-[11px] leading-relaxed ${
                   isDarkAppTheme
-                    ? 'bg-sky-500/10 border-sky-400/30 text-sky-200'
-                    : 'bg-sky-50 border-sky-200 text-sky-900'
+                    ? 'bg-[#281910] border-[#E6B84C]/35 text-[#F3E5D0]'
+                    : 'bg-amber-50 border-amber-200 text-amber-950'
                 }`}
               >
-                <p className="font-bold flex items-center gap-1.5">
+                <p className="font-bold flex items-center gap-1.5 text-[#F4C96B]">
                   <Bell className="w-3.5 h-3.5" />
                   <span>MEEi System Notification Service</span>
                 </p>
@@ -3030,19 +3163,19 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       className={`w-full text-left p-3 rounded-2xl border transition-colors ${
                         isDarkAppTheme
                           ? notice.read
-                            ? 'bg-[#12131a]/65 border-white/10'
-                            : 'bg-[#151b28] border-sky-400/40'
+                            ? 'bg-[#1C120C]/75 border-[#E6B84C]/20'
+                            : 'bg-[#281910] border-[#F4C96B]/45'
                           : notice.read
                           ? 'bg-slate-50 border-slate-200'
-                          : 'bg-sky-50 border-sky-300'
+                          : 'bg-amber-50 border-amber-300'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 min-w-0">
                           {!notice.read && (
-                            <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+                            <span className="w-2 h-2 rounded-full bg-[#F4C96B] shrink-0" />
                           )}
-                          <span className="px-1.5 py-0.5 rounded-md bg-sky-500/20 text-sky-300 text-[8.5px] font-extrabold uppercase shrink-0">
+                          <span className="px-1.5 py-0.5 rounded-md bg-[#F4C96B]/20 text-[#F6D365] text-[8.5px] font-extrabold uppercase shrink-0">
                             {notice.category.replace('_', ' ')}
                           </span>
                           <h4 className="text-xs font-bold truncate">{notice.title}</h4>
@@ -3067,14 +3200,14 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* SCREEN 2: ACTIVE CHAT SCREEN + LUXURY CAPSULE DOCK                */}
       {/* ================================================================= */}
       <div
-        className={`absolute inset-0 bg-[#08080a] text-white flex flex-col pt-9 transition-all duration-300 ${
+        className={`absolute inset-0 bg-[#120B07] text-[#FBF6EF] flex flex-col pt-9 transition-all duration-300 ${
           screen === 'chat' && activeConv
             ? 'translate-x-0 opacity-100'
             : 'translate-x-full opacity-0 pointer-events-none'
         }`}
       >
         {/* Top Chat Header */}
-        <div className="flex items-center justify-between px-3 py-2 border-b border-white/10 bg-[#111217]/95 backdrop-blur-md shrink-0 relative z-20">
+        <div className="flex items-center justify-between px-3 py-2 border-b border-[#E6B84C]/20 bg-[#1C120C]/95 backdrop-blur-md shrink-0 relative z-20">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -3094,10 +3227,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               <img
                 src={activeConv?.avatar || getFallbackAvatar('M')}
                 alt={activeConv?.fullName || 'Contact'}
-                className="w-8.5 h-8.5 rounded-full object-cover ring-1 ring-white/20"
+                className="w-8.5 h-8.5 rounded-full object-cover ring-1 ring-[#E6B84C]/40"
               />
               {activeConv?.online && (
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#111217] absolute bottom-0 right-0" />
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#1C120C] absolute bottom-0 right-0" />
               )}
             </div>
 
@@ -3169,24 +3302,24 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   setLangSearchQuery('');
                 }}
                 title="Select Translation Language"
-                className="flex items-center gap-1 bg-white/10 hover:bg-white/15 text-[#e5f362] text-[10px] font-semibold px-2 py-1.5 rounded-full border border-white/10 transition-all"
+                className="flex items-center gap-1 bg-white/10 hover:bg-white/15 text-[#F4C96B] text-[10px] font-semibold px-2 py-1.5 rounded-full border border-white/10 transition-all"
               >
                 <span>{currentLangInfo.flag}</span>
                 <span>{currentLangInfo.name}</span>
-                <ChevronDown className="w-3 h-3 text-[#e5f362]" />
+                <ChevronDown className="w-3 h-3 text-[#F4C96B]" />
               </button>
 
               {showLangPicker && (
-              <div className="absolute right-0 top-9 w-[248px] max-h-[300px] bg-[#141620]/98 backdrop-blur-2xl border border-[#f5d07a]/30 rounded-2xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.92)] z-40 flex flex-col">
+              <div className="absolute right-0 top-9 w-[248px] max-h-[300px] bg-[#1C120C]/98 backdrop-blur-2xl border border-[#E6B84C]/35 rounded-2xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.92)] z-40 flex flex-col">
                 <div className="relative mb-1.5 shrink-0">
-                  <Search className="w-3.5 h-3.5 text-[#e5f362]/85 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-3.5 h-3.5 text-[#F4C96B]/85 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     type="text"
                     autoFocus
                     value={langSearchQuery}
                     onChange={(e) => setLangSearchQuery(e.target.value)}
                     placeholder="Search language..."
-                    className="w-full bg-white/10 focus:bg-white/15 text-white placeholder-white/45 text-[11px] pl-8 pr-7 py-1.5 rounded-xl outline-none border border-white/10 focus:border-[#e5f362]/60"
+                    className="w-full bg-white/10 focus:bg-white/15 text-white placeholder-white/45 text-[11px] pl-8 pr-7 py-1.5 rounded-xl outline-none border border-white/10 focus:border-[#F4C96B]/60"
                   />
                   <button
                     type="button"
@@ -3212,7 +3345,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                           onClick={() => handleSelectLanguage(code)}
                           className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-left transition-all ${
                             selected
-                              ? 'bg-[#e5f362]/20 border border-[#e5f362]/50 text-[#e5f362]'
+                              ? 'bg-[#F4C96B]/20 border border-[#F4C96B]/50 text-[#F4C96B]'
                               : 'hover:bg-white/10 border border-transparent text-white/90'
                           }`}
                         >
@@ -3228,7 +3361,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                             </div>
                           </div>
                           {selected && (
-                            <Check className="w-3.5 h-3.5 text-[#e5f362] shrink-0" />
+                            <Check className="w-3.5 h-3.5 text-[#F4C96B] shrink-0" />
                           )}
                         </button>
                       );
@@ -3243,9 +3376,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
         {/* Selected Voice Audio Bar */}
         {isAudioPlaying && selectedVoiceId && (
-          <div className="px-3.5 py-1.5 bg-[#e5f362]/15 border-b border-[#e5f362]/30 flex items-center justify-between text-[11px] shrink-0">
-            <div className="flex items-center gap-2 text-[#e5f362] font-medium">
-              <span className="w-2 h-2 rounded-full bg-[#e5f362] animate-ping" />
+          <div className="px-3.5 py-1.5 bg-[#F4C96B]/15 border-b border-[#F4C96B]/30 flex items-center justify-between text-[11px] shrink-0">
+            <div className="flex items-center gap-2 text-[#F4C96B] font-medium">
+              <span className="w-2 h-2 rounded-full bg-[#F4C96B] animate-ping" />
               <span>Voice message selected · Playing audio</span>
             </div>
             <button
@@ -3316,19 +3449,19 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       onClick={() => openOneViewModal(m)}
                       className={`text-left max-w-[82%] w-[230px] p-2.5 rounded-2xl ${
                         isMe ? 'rounded-br-sm' : 'rounded-bl-sm'
-                      } bg-gradient-to-br from-[#232638] to-[#141620] border border-[#e5f362]/50 shadow-[0_8px_24px_rgba(229,243,98,0.12)] hover:border-[#e5f362] transition-all`}
+                      } bg-gradient-to-br from-[#281910] to-[#1C120C] border border-[#F4C96B]/50 shadow-[0_8px_24px_rgba(244,201,107,0.14)] hover:border-[#F4C96B] transition-all`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#e5f362] text-black text-[9px] font-extrabold uppercase">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F4C96B] text-[#1A0E07] text-[9px] font-extrabold uppercase">
                           <EyeOff className="w-2.5 h-2.5" />
                           <span>1x One View</span>
                         </span>
-                        <span className="text-[9px] font-mono text-[#e5f362]">
+                        <span className="text-[9px] font-mono text-[#F4C96B]">
                           {ruleBadge}
                         </span>
                       </div>
                       <div className="flex items-center gap-2 bg-black/45 rounded-xl p-2 border border-white/10">
-                        <div className="w-8 h-8 rounded-lg bg-[#e5f362]/15 text-[#e5f362] flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-[#F4C96B]/15 text-[#F4C96B] flex items-center justify-center shrink-0">
                           {kind === 'video' ? (
                             <Film className="w-4 h-4" />
                           ) : isVisual ? (
@@ -3370,8 +3503,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     }
                     className={`text-left max-w-[82%] w-[228px] p-2.5 rounded-2xl ${
                       isMe
-                        ? 'rounded-br-sm bg-[#1a1c26] border border-[#f5d07a]/25 text-white'
-                        : 'rounded-bl-sm bg-[#171820] border border-white/10 text-white'
+                        ? 'rounded-br-sm bg-[#281910] border border-[#E6B84C]/30 text-[#FBF6EF]'
+                        : 'rounded-bl-sm bg-[#1C120C] border border-[#E6B84C]/20 text-[#FBF6EF]'
                     }`}
                   >
                     {isVisual && m.mediaUrl && (
@@ -3381,13 +3514,13 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                           alt={m.fileName || 'Attachment'}
                           className="w-full h-full object-cover"
                         />
-                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[8.5px] font-bold uppercase text-[#e5f362]">
+                        <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/70 text-[8.5px] font-bold uppercase text-[#F4C96B]">
                           {kind}
                         </span>
                       </div>
                     )}
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-white/10 text-[#e5f362] flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-xl bg-white/10 text-[#F4C96B] flex items-center justify-center shrink-0">
                         {kind === 'photo' ? (
                           <ImageIcon className="w-4 h-4" />
                         ) : kind === 'png' ? (
@@ -3456,17 +3589,17 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     title="Tap once to select & play audio"
                     className={`relative text-left overflow-hidden max-w-[84%] w-[240px] px-3 py-2.5 rounded-2xl transition-all duration-200 ${
                       isMe
-                        ? 'rounded-br-sm bg-gradient-to-tr from-[#9c9ab5] to-[#a8c6c2] text-slate-950'
-                        : 'rounded-bl-sm bg-[#181922] text-white'
+                        ? 'rounded-br-sm bg-gradient-to-tr from-[#FFF0A8] via-[#F4C96B] to-[#D4AF37] text-[#1A0E07]'
+                        : 'rounded-bl-sm bg-[#1C120C] text-[#FBF6EF]'
                     } ${
                       isSelected
-                        ? 'ring-2 ring-[#e5f362] shadow-[0_0_24px_rgba(229,243,98,0.28)] scale-[1.01]'
-                        : 'border border-white/10 hover:border-white/25'
+                        ? 'ring-2 ring-[#F4C96B] shadow-[0_0_24px_rgba(244,201,107,0.32)] scale-[1.01]'
+                        : 'border border-[#E6B84C]/25 hover:border-[#E6B84C]/45'
                     }`}
                   >
                     <div
                       className={`absolute inset-y-0 left-0 pointer-events-none transition-all duration-75 ${
-                        isMe ? 'bg-black/15' : 'bg-[#e5f362]/15'
+                        isMe ? 'bg-black/15' : 'bg-[#F4C96B]/15'
                       }`}
                       style={{ width: `${isPlayingThis ? audioProgressPct : 0}%` }}
                     />
@@ -3475,9 +3608,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       <div
                         className={`w-7.5 h-7.5 rounded-full flex items-center justify-center shrink-0 shadow-sm ${
                           isMe
-                            ? 'bg-black/85 text-[#e5f362]'
+                            ? 'bg-[#120B07]/90 text-[#F4C96B]'
                             : isSelected
-                            ? 'bg-[#e5f362] text-black'
+                            ? 'bg-[#F4C96B] text-[#1A0E07]'
                             : 'bg-white/15 text-white'
                         }`}
                       >
@@ -3494,9 +3627,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                             key={idx}
                             className={`w-[2px] rounded-full ${
                               isMe
-                                ? 'bg-slate-900/75'
+                                ? 'bg-[#1A0E07]/75'
                                 : isSelected
-                                ? 'bg-[#e5f362]'
+                                ? 'bg-[#F4C96B]'
                                 : 'bg-white/65'
                             } ${isPlayingThis ? 'eq-active' : ''}`}
                             style={{
@@ -3509,7 +3642,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
                       <span
                         className={`font-mono text-[10px] font-bold shrink-0 ${
-                          isMe ? 'text-slate-900' : 'text-white/85'
+                          isMe ? 'text-[#1A0E07]' : 'text-white/85'
                         }`}
                       >
                         {m.duration || '0:04'}
@@ -3519,7 +3652,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     <div
                       className={`relative z-10 mt-1.5 pt-1 border-t flex items-center justify-between text-[9.5px] ${
                         isMe
-                          ? 'border-black/10 text-slate-900/80'
+                          ? 'border-black/15 text-[#1A0E07]/85'
                           : 'border-white/10 text-white/65'
                       }`}
                     >
@@ -3548,8 +3681,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <div
                   className={`max-w-[82%] px-3 py-2 rounded-2xl text-[12.5px] leading-relaxed ${
                     isMe
-                      ? 'bg-gradient-to-tr from-[#9c9ab5] to-[#a8c6c2] text-slate-950 font-medium rounded-br-sm shadow-md'
-                      : 'bg-[#171820] text-white border border-white/10 rounded-bl-sm'
+                      ? 'bg-gradient-to-tr from-[#FFF0A8] via-[#F4C96B] to-[#D4AF37] text-[#1A0E07] font-semibold rounded-br-sm shadow-md'
+                      : 'bg-[#1C120C] text-[#FBF6EF] border border-[#E6B84C]/25 rounded-bl-sm'
                   }`}
                 >
                   <div>{isTranslated ? tr.text : m.text}</div>
@@ -3557,7 +3690,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     <div
                       className={`mt-1.5 pt-1 border-t text-[10.5px] italic ${
                         isMe
-                          ? 'border-black/15 text-slate-800'
+                          ? 'border-black/15 text-[#281910]'
                           : 'border-white/10 text-white/60'
                       }`}
                     >
@@ -3570,8 +3703,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       onClick={() => handleToggleTranslation(m)}
                       className={`inline-flex items-center gap-1 text-[9.5px] font-semibold px-2 py-0.5 rounded-full transition-all ${
                         isMe
-                          ? 'bg-black/10 hover:bg-black/20 text-slate-900'
-                          : 'bg-white/10 hover:bg-white/15 text-[#e5f362]'
+                          ? 'bg-black/10 hover:bg-black/20 text-[#1A0E07]'
+                          : 'bg-white/10 hover:bg-white/15 text-[#F4C96B]'
                       }`}
                     >
                       <Languages className="w-2.5 h-2.5" />
@@ -3592,10 +3725,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
           {isShowcaseTyping && (
             <div className="flex items-start">
-              <div className="bg-[#171820] border border-white/10 px-3.5 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-1">
-                <span className="w-1.5 h-1.5 rounded-full bg-white/70 dot-1" />
-                <span className="w-1.5 h-1.5 rounded-full bg-white/70 dot-2" />
-                <span className="w-1.5 h-1.5 rounded-full bg-white/70 dot-3" />
+              <div className="bg-[#1C120C] border border-[#E6B84C]/25 px-3.5 py-2.5 rounded-2xl rounded-bl-sm flex items-center gap-1">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F4C96B]/80 dot-1" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F4C96B]/80 dot-2" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#F4C96B]/80 dot-3" />
               </div>
             </div>
           )}
@@ -3606,10 +3739,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
         {/* =============================================================== */}
         {/* LUXURY FLOATING CAPSULE DOCK + DRAWERS                          */}
         {/* =============================================================== */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 px-2.5 pt-5 pb-2.5 flex flex-col gap-1.5 z-20 bg-gradient-to-t from-[#08080a] via-[#08080a]/80 to-transparent">
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 px-2.5 pt-5 pb-2.5 flex flex-col gap-1.5 z-20 bg-gradient-to-t from-[#120B07] via-[#120B07]/85 to-transparent">
           {/* Attachment Drawer */}
           {activeDrawer === 'attachment' && (
-            <div className="pointer-events-auto relative overflow-hidden bg-[#13151e]/95 backdrop-blur-2xl border border-[#f5d07a]/25 rounded-3xl p-3 shadow-[0_20px_50px_rgba(0,0,0,0.88)]">
+            <div className="pointer-events-auto relative overflow-hidden bg-[#1C120C]/95 backdrop-blur-2xl border border-[#E6B84C]/35 rounded-3xl p-3 shadow-[0_20px_50px_rgba(0,0,0,0.88)]">
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-1.5">
                   <span className="text-[11px] font-bold text-white">
@@ -3626,7 +3759,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     }}
                     className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-bold border transition-all ${
                       isOneViewEnabled
-                        ? 'bg-[#e5f362] text-black border-[#e5f362]'
+                        ? 'bg-[#F4C96B] text-black border-[#F4C96B]'
                         : 'bg-white/10 text-white/75 border-white/15'
                     }`}
                   >
@@ -3725,7 +3858,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               <button
                 type="button"
                 onClick={() => deviceFileInputRef.current?.click()}
-                className="w-full py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-dashed border-white/25 text-[10.5px] font-semibold text-[#e5f362] flex items-center justify-center gap-1.5 transition-all"
+                className="w-full py-1.5 rounded-2xl bg-white/10 hover:bg-white/15 border border-dashed border-white/25 text-[10.5px] font-semibold text-[#F4C96B] flex items-center justify-center gap-1.5 transition-all"
               >
                 <Upload className="w-3.5 h-3.5" />
                 <span>Pick Real File / Photo / Video from Device</span>
@@ -3735,7 +3868,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
           {/* Emoji & Big Animated Stickers Drawer */}
           {activeDrawer === 'emoji' && (
-            <div className="pointer-events-auto relative overflow-hidden bg-[#13151e]/95 backdrop-blur-2xl border border-[#f5d07a]/25 rounded-3xl px-3 pt-2.5 pb-2 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+            <div className="pointer-events-auto relative overflow-hidden bg-[#1C120C]/95 backdrop-blur-2xl border border-[#E6B84C]/35 rounded-3xl px-3 pt-2.5 pb-2 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
               <div className="flex items-center justify-between gap-2 mb-1.5">
                 <div className="flex items-center gap-1 bg-black/55 p-0.5 rounded-full border border-white/10">
                   <button
@@ -3746,7 +3879,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     }}
                     className={`px-2.5 py-1 rounded-full text-[9.5px] font-semibold transition-all ${
                       emojiMode === 'small'
-                        ? 'bg-gradient-to-r from-[#f7d686] to-[#e5f362] text-black shadow-sm'
+                        ? 'golden-shine-btn text-[#1A0E07] shadow-sm'
                         : 'text-white/75 hover:text-white'
                     }`}
                   >
@@ -3760,7 +3893,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     }}
                     className={`px-2.5 py-1 rounded-full text-[9.5px] font-semibold transition-all ${
                       emojiMode === 'big'
-                        ? 'bg-gradient-to-r from-[#f7d686] to-[#e5f362] text-black shadow-sm'
+                        ? 'golden-shine-btn text-[#1A0E07] shadow-sm'
                         : 'text-white/75 hover:text-white'
                     }`}
                   >
@@ -3796,7 +3929,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       onClick={() => setStickerCategory(cat.key)}
                       className={`px-2.5 py-1 rounded-full text-[9.5px] font-semibold shrink-0 transition-all ${
                         stickerCategory === cat.key
-                          ? 'bg-[#e5f362] text-black font-bold'
+                          ? 'bg-[#F4C96B] text-[#1A0E07] font-bold'
                           : 'bg-white/10 text-white/80 hover:bg-white/20'
                       }`}
                     >
@@ -3829,12 +3962,12 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                       key={st.label}
                       type="button"
                       onClick={() => handleSendBigEmoji(st.emoji)}
-                      className="group flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-2xl bg-white/[0.05] hover:bg-white/[0.14] border border-white/[0.08] hover:border-[#f5d07a]/40 transition-all"
+                      className="group flex flex-col items-center justify-center gap-0.5 py-1.5 px-1 rounded-2xl bg-white/[0.05] hover:bg-white/[0.14] border border-white/[0.08] hover:border-[#F4C96B]/45 transition-all"
                     >
                       <span className={`text-2xl leading-none ${st.anim}`}>
                         {st.emoji}
                       </span>
-                      <span className="text-[8.5px] font-semibold text-amber-100/80 group-hover:text-[#e5f362]">
+                      <span className="text-[8.5px] font-semibold text-amber-100/80 group-hover:text-[#F4C96B]">
                         {st.label}
                       </span>
                     </button>
@@ -3846,10 +3979,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
           {/* Virtual QWERTY Keyboard Drawer */}
           {activeDrawer === 'keyboard' && (
-            <div className="pointer-events-auto relative overflow-hidden bg-[#13151e]/94 backdrop-blur-2xl border border-[#f5d07a]/25 rounded-3xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
+            <div className="pointer-events-auto relative overflow-hidden bg-[#1C120C]/95 backdrop-blur-2xl border border-[#E6B84C]/35 rounded-3xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.85)]">
               <div className="flex items-center justify-between px-1 pb-1 text-[9.5px] text-amber-200/70">
                 <span className="font-mono tracking-wider uppercase flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f7d686]" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FFF0A8]" />
                   MEEi Smart Keyboard
                 </span>
                 <button
@@ -3894,7 +4027,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                             prev.length === 0 ? k : prev + k.toLowerCase()
                           )
                         }
-                        className="flex-1 h-7 rounded-lg bg-white/10 hover:bg-white/20 active:bg-[#e5f362] active:text-black text-white text-[11px] font-semibold"
+                        className="flex-1 h-7 rounded-lg bg-white/10 hover:bg-white/20 active:bg-[#F4C96B] active:text-black text-white text-[11px] font-semibold"
                       >
                         {k}
                       </button>
@@ -3928,7 +4061,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   <button
                     type="button"
                     onClick={() => handleSendTextOrEmoji()}
-                    className="px-3 h-7 rounded-lg bg-[#e5f362] text-black text-[10.5px] font-bold"
+                    className="px-3 h-7 rounded-lg bg-[#F4C96B] text-black text-[10.5px] font-bold"
                   >
                     Send
                   </button>
@@ -3970,7 +4103,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <button
                   type="button"
                   onClick={sendRecordedVoiceMessage}
-                  className="px-3 py-1.5 rounded-full bg-gradient-to-r from-[#f7d686] to-[#e5f362] text-black text-[11px] font-bold flex items-center gap-1 shrink-0"
+                  className="px-3 py-1.5 rounded-full golden-shine-btn text-[#1A0E07] text-[11px] font-bold flex items-center gap-1 shrink-0"
                 >
                   <Send className="w-3 h-3" />
                   <span>Send</span>
@@ -4003,11 +4136,11 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     )
                   }
                   title="Attach Photo, Video, File or 1x One View"
-                  className="relative w-8.5 h-8.5 rounded-full bg-white/[0.08] hover:bg-white/15 text-white/85 hover:text-[#e5f362] border border-white/10 flex items-center justify-center shrink-0"
+                  className="relative w-8.5 h-8.5 rounded-full bg-white/[0.08] hover:bg-white/15 text-white/85 hover:text-[#F4C96B] border border-white/10 flex items-center justify-center shrink-0"
                 >
                   <Paperclip className="w-3.5 h-3.5" />
                   {isOneViewEnabled && (
-                    <span className="absolute -top-1 -right-1 px-1 py-[1px] rounded-full bg-[#e5f362] text-black text-[7.5px] font-extrabold leading-none">
+                    <span className="absolute -top-1 -right-1 px-1 py-[1px] rounded-full bg-[#F4C96B] text-[#1A0E07] text-[7.5px] font-extrabold leading-none">
                       1x
                     </span>
                   )}
@@ -4025,7 +4158,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <button
                   type="submit"
                   title="Send Message"
-                  className="w-8.5 h-8.5 rounded-full bg-gradient-to-tr from-[#f7d686] via-[#d7e58b] to-[#a8c6c2] text-slate-950 flex items-center justify-center shrink-0 hover:brightness-110 active:scale-95 transition-all"
+                  className="w-8.5 h-8.5 rounded-full golden-shine-btn text-[#1A0E07] flex items-center justify-center shrink-0 hover:brightness-110 active:scale-95 transition-all"
                 >
                   <Send className="w-3.5 h-3.5" />
                 </button>
@@ -4087,7 +4220,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 className={`luxury-nav-tab relative z-10 flex flex-col items-center justify-center py-1 rounded-[16px] ${
                   dockTab === 'bade'
                     ? 'is-active text-[#fff4d4]'
-                    : 'text-[#f7d686] hover:text-[#ffe49e]'
+                    : 'text-[#FFF0A8] hover:text-[#ffe49e]'
                 }`}
               >
                 <span className="tab-icon-wrap mb-0.5">
@@ -4120,8 +4253,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 onClick={() => startOutboundCall('video')}
                 className={`luxury-nav-tab relative z-10 flex flex-col items-center justify-center py-1 rounded-[16px] ${
                   dockTab === 'video'
-                    ? 'is-active text-[#f2ff7a]'
-                    : 'text-[#e5f362] hover:text-[#f2ff7a]'
+                    ? 'is-active text-[#FFF0A8]'
+                    : 'text-[#F4C96B] hover:text-[#FFF0A8]'
                 }`}
               >
                 <span className="tab-icon-wrap mb-0.5">
@@ -4155,7 +4288,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
           </div>
 
           <div className="relative flex items-center justify-center">
-            <span className="absolute w-36 h-36 rounded-full border border-[#e5f362]/45 call-pulse-1" />
+            <span className="absolute w-36 h-36 rounded-full border border-[#F4C96B]/45 call-pulse-1" />
             <span className="absolute w-36 h-36 rounded-full border border-emerald-400/35 call-pulse-2" />
             <img
               src={
@@ -4187,7 +4320,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               <span className="w-14 h-14 rounded-full bg-emerald-500 hover:bg-emerald-400 text-black flex items-center justify-center shadow-xl animate-pulse">
                 <PhoneCall className="w-6 h-6" />
               </span>
-              <span className="text-xs font-bold text-[#e5f362]">Accept</span>
+              <span className="text-xs font-bold text-[#F4C96B]">Accept</span>
             </button>
           </div>
         </div>
@@ -4241,7 +4374,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
           {/* Privacy Blackout Curtain when Screenshot / Recording / Blur Triggered */}
           {captureShieldCurtain && (
-            <div className="absolute inset-0 z-30 bg-[#050609]/96 backdrop-blur-2xl flex flex-col items-center justify-center p-6 text-center">
+            <div className="absolute inset-0 z-30 bg-[#120B07]/96 backdrop-blur-2xl flex flex-col items-center justify-center p-6 text-center">
               <div className="w-15 h-15 rounded-2xl bg-rose-500/20 border border-rose-400/40 text-rose-400 flex items-center justify-center mb-3 shadow-lg">
                 <ShieldOff className="w-8 h-8" />
               </div>
@@ -4258,7 +4391,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <button
                   type="button"
                   onClick={() => setCaptureShieldCurtain(null)}
-                  className="px-4 py-2 rounded-full bg-[#e5f362] text-black text-xs font-bold hover:brightness-105"
+                  className="px-4 py-2 rounded-full bg-[#F4C96B] text-black text-xs font-bold hover:brightness-105"
                 >
                   Resume Protected View
                 </button>
@@ -4280,7 +4413,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               <span>Anti-Screenshot &amp; Anti-Recording Active</span>
             </div>
 
-            <span className="px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[9px] font-mono uppercase tracking-widest text-[#e5f362] mb-1">
+            <span className="px-2.5 py-0.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-[9px] font-mono uppercase tracking-widest text-[#F4C96B] mb-1">
               {isCallVideoOn ? 'MEEi 1080p HD Video Call' : 'MEEi HD Voice Call'}
             </span>
             <h3 className="text-xl font-bold tracking-tight">
@@ -4300,7 +4433,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   onClick={() => setShowVideoQuotaModal('out_of_minutes')}
                   className="px-2 py-0.5 rounded-full bg-amber-400 text-black font-bold text-[9.5px]"
                 >
-                  +20m ₹{EXTRA_VIDEO_PACK_INR}
+                  +30m ₹{EXTRA_VIDEO_PACK_INR}
                 </button>
               </div>
             )}
@@ -4347,7 +4480,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               }`}
             >
               <div className="relative flex items-center justify-center">
-                <span className="absolute w-32 h-32 rounded-full border border-[#e5f362]/40 call-pulse-1" />
+                <span className="absolute w-32 h-32 rounded-full border border-[#F4C96B]/40 call-pulse-1" />
                 <span className="absolute w-32 h-32 rounded-full border border-emerald-400/30 call-pulse-2" />
                 <img
                   src={activeCallMeta.peerAvatar}
@@ -4361,7 +4494,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
           {/* Video PiP Self Preview */}
           {isCallVideoOn && (
             <div
-              className={`relative z-20 self-end w-22 h-28 rounded-2xl overflow-hidden border-2 border-white/30 shadow-2xl bg-slate-900 my-auto mb-2 ${
+              className={`relative z-20 self-end w-22 h-28 rounded-2xl overflow-hidden border-2 border-white/30 shadow-2xl bg-[#1C120C] my-auto mb-2 ${
                 captureShieldCurtain ? 'call-media-shielded' : ''
               }`}
             >
@@ -4374,7 +4507,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   className="w-full h-full object-cover scale-x-[-1]"
                 />
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-slate-700 to-slate-900 flex flex-col items-center justify-center text-center p-2">
+                <div className="w-full h-full bg-gradient-to-br from-[#281910] to-[#120B07] flex flex-col items-center justify-center text-center p-2">
                   <UserIcon className="w-6 h-6 text-white/60 mb-1" />
                   <span className="text-[9px] font-semibold text-white/75">
                     MEEi Cam
@@ -4416,7 +4549,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               <span
                 className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
                   isCallVideoOn
-                    ? 'bg-[#e5f362] text-black'
+                    ? 'bg-[#F4C96B] text-black'
                     : 'bg-white/15 hover:bg-white/25'
                 }`}
               >
@@ -4504,7 +4637,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             </button>
           </div>
 
-          <div className="relative flex-1 my-3 rounded-3xl overflow-hidden bg-zinc-900 flex items-center justify-center">
+          <div className="relative flex-1 my-3 rounded-3xl overflow-hidden bg-[#1C120C] flex items-center justify-center">
             <img
               src={showcaseContacts[storyIndex].storyImg}
               alt="Story"
@@ -4563,7 +4696,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             />
             <button
               type="submit"
-              className="p-2.5 rounded-full bg-[#e5f362] text-black hover:brightness-105"
+              className="p-2.5 rounded-full golden-shine-btn text-[#1A0E07] hover:brightness-105"
             >
               <Send className="w-4 h-4" />
             </button>
@@ -4575,11 +4708,11 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* SCREEN 5: 1x ONE VIEW RECIPIENT MODAL                             */}
       {/* ================================================================= */}
       {oneViewModalMsg && (
-        <div className="absolute inset-0 bg-black/95 backdrop-blur-xl z-50 flex flex-col justify-between pt-12 pb-6 px-4 text-white">
+        <div className="absolute inset-0 bg-[#120B07]/95 backdrop-blur-xl z-50 flex flex-col justify-between pt-12 pb-6 px-4 text-[#FBF6EF]">
           <div className="space-y-2">
             <div className="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#e5f362] transition-all duration-300"
+                className="h-full bg-[#F4C96B] transition-all duration-300"
                 style={{
                   width: oneViewExpired
                     ? '0%'
@@ -4589,10 +4722,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             </div>
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full bg-[#e5f362] text-black text-[9.5px] font-extrabold uppercase">
+                <span className="px-2.5 py-0.5 rounded-full bg-[#F4C96B] text-[#1A0E07] text-[9.5px] font-extrabold uppercase">
                   1x One View
                 </span>
-                <span className="font-mono text-xs font-bold text-[#e5f362]">
+                <span className="font-mono text-xs font-bold text-[#F4C96B]">
                   {oneViewExpired
                     ? oneViewModalMsg.kind === 'video'
                       ? 'Deleted'
@@ -4610,7 +4743,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             </div>
           </div>
 
-          <div className="relative flex-1 my-4 rounded-3xl overflow-hidden bg-[#12131a] border border-white/15 flex items-center justify-center shadow-2xl">
+          <div className="relative flex-1 my-4 rounded-3xl overflow-hidden bg-[#1C120C] border border-[#E6B84C]/30 flex items-center justify-center shadow-2xl">
             {oneViewExpired ? (
               <div className="flex flex-col items-center justify-center p-6 text-center">
                 <div className="w-14 h-14 rounded-2xl bg-rose-500/15 border border-rose-400/30 text-rose-400 flex items-center justify-center mb-3">
@@ -4641,9 +4774,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   className="w-full h-full object-cover bg-black"
                 />
               ) : (
-                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#1b2236] via-[#281d38] to-[#13292b]">
-                  <div className="w-18 h-18 rounded-full bg-[#e5f362]/15 border border-[#e5f362]/40 flex items-center justify-center mb-3">
-                    <PlayCircle className="w-10 h-10 text-[#e5f362]" />
+                <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-[#281910] via-[#1C120C] to-[#120B07]">
+                  <div className="w-18 h-18 rounded-full bg-[#F4C96B]/15 border border-[#F4C96B]/40 flex items-center justify-center mb-3">
+                    <PlayCircle className="w-10 h-10 text-[#F4C96B]" />
                   </div>
                   <div className="text-sm font-bold text-white mb-1">
                     {oneViewModalMsg.fileName}
@@ -4653,7 +4786,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   </p>
                   <div className="w-44 h-2 bg-white/15 rounded-full overflow-hidden mt-4">
                     <div
-                      className="h-full bg-[#e5f362] transition-all duration-150"
+                      className="h-full bg-[#F4C96B] transition-all duration-150"
                       style={{ width: `${simVideoPct}%` }}
                     />
                   </div>
@@ -4670,8 +4803,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               />
             ) : (
               <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center">
-                <div className="w-16 h-16 rounded-2xl bg-[#e5f362]/15 border border-[#e5f362]/40 flex items-center justify-center mb-3">
-                  <FileText className="w-8 h-8 text-[#e5f362]" />
+                <div className="w-16 h-16 rounded-2xl bg-[#F4C96B]/15 border border-[#F4C96B]/40 flex items-center justify-center mb-3">
+                  <FileText className="w-8 h-8 text-[#F4C96B]" />
                 </div>
                 <div className="text-sm font-bold text-white mb-1">
                   {oneViewModalMsg.fileName}
@@ -4679,7 +4812,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <div className="text-[11px] text-white/60 mb-3">
                   {oneViewModalMsg.meta} · 5s One View Attachment
                 </div>
-                <span className="px-3 py-1 rounded-full bg-white/10 text-[10px] text-[#e5f362] font-mono">
+                <span className="px-3 py-1 rounded-full bg-white/10 text-[10px] text-[#F4C96B] font-mono">
                   Auto-locks when timer hits 0s
                 </span>
               </div>
@@ -4697,7 +4830,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* ================================================================= */}
       {showAddModal && (
         <div className="absolute inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="w-full bg-[#181920] border border-white/15 rounded-3xl p-4 text-white shadow-2xl max-h-[85%] overflow-y-auto no-scrollbar">
+          <div className="w-full bg-[#1C120C] border border-[#E6B84C]/35 rounded-3xl p-4 text-[#FBF6EF] shadow-2xl max-h-[85%] overflow-y-auto no-scrollbar">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-bold">New Chat on MEEi</h3>
               <button
@@ -4711,7 +4844,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
             {user ? (
               <div className="mb-4">
-                <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#e5f362] mb-2">
+                <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#F4C96B] mb-2">
                   Live MEEi Users Directory
                 </p>
                 {realConversationItems.length === 0 ? (
@@ -4745,7 +4878,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                             </p>
                           </div>
                         </div>
-                        <span className="px-2 py-1 rounded-full bg-[#e5f362] text-black text-[10px] font-bold shrink-0">
+                        <span className="px-2 py-1 rounded-full bg-[#F4C96B] text-black text-[10px] font-bold shrink-0">
                           Chat
                         </span>
                       </button>
@@ -4762,7 +4895,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 <button
                   type="button"
                   onClick={handleQuickGmailSignIn}
-                  className="w-full py-2 rounded-xl bg-[#e5f362] text-black font-bold text-xs"
+                  className="w-full py-2 rounded-xl bg-[#F4C96B] text-black font-bold text-xs"
                 >
                   Continue with Gmail
                 </button>
@@ -4780,7 +4913,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   value={customPeerName}
                   onChange={(e) => setCustomPeerName(e.target.value)}
                   placeholder="Contact Name (e.g. Aarav Sharma)"
-                  className="w-full bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#e5f362]"
+                  className="w-full bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#F4C96B]"
                 />
                 <input
                   type="text"
@@ -4788,7 +4921,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   value={customPeerMsg}
                   onChange={(e) => setCustomPeerMsg(e.target.value)}
                   placeholder="First Message (e.g. Hey! How is your week going?)"
-                  className="w-full bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#e5f362]"
+                  className="w-full bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#F4C96B]"
                 />
                 <button
                   type="submit"
@@ -4802,10 +4935,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
         </div>
       )}
 
-      {/* VIP Creator Video Call Quota / Top-Up Modal (10m/day free + ₹100 / 20 mins) */}
+      {/* VIP Creator Video Call Quota / Schedule / Top-Up Modal (30m/month free + ₹100 / 30 mins) */}
       {showVideoQuotaModal !== 'none' && (
         <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-[330px] rounded-3xl bg-[#161210] border border-amber-400/45 p-4 text-white space-y-3 shadow-2xl">
+          <div className="w-full max-w-[330px] rounded-3xl bg-[#1C120C] border border-amber-400/45 p-4 text-white space-y-3 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-full golden-shine-btn flex items-center justify-center shrink-0">
@@ -4815,10 +4948,14 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   <h4 className="text-sm font-bold text-white">
                     {showVideoQuotaModal === 'need_vip'
                       ? 'Golden VIP Video Call'
-                      : 'Video Call Minutes Top-Up'}
+                      : showVideoQuotaModal === 'outside_hours'
+                        ? 'Creator Call Window'
+                        : 'Video Call Minutes Top-Up'}
                   </h4>
                   <p className="text-[10.5px] text-amber-300">
-                    10 mins/day VIP · Extra 20 mins ₹{EXTRA_VIDEO_PACK_INR}
+                    {showVideoQuotaModal === 'outside_hours'
+                      ? `Available ${blockedCallSlotLabel || normalizedOwnCreatorSlot || '1-4 PM'}`
+                      : `30 mins/month VIP · Extra 30 mins ₹${EXTRA_VIDEO_PACK_INR}`}
                   </p>
                 </div>
               </div>
@@ -4836,7 +4973,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               <div className="space-y-3">
                 <p className="text-xs text-stone-300 leading-relaxed">
                   Subscribe to <strong className="text-amber-300">{profileName} Golden VIP</strong> to unlock{' '}
-                  <strong>10 mins/day</strong> creator video calls, SVIP User ID changes (2x/month), Golden Shine badge, and priority Direct Inbox access.
+                  <strong>30 mins/month</strong> creator video calls, VIP User ID change (1x/month), Golden Shine badge, and priority Direct Inbox access
+                  {normalizedOwnCreatorSlot ? ` (Available ${normalizedOwnCreatorSlot}).` : '.'}
                 </p>
                 <button
                   type="button"
@@ -4850,13 +4988,31 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   <span>Activate Golden VIP</span>
                 </button>
               </div>
+            ) : showVideoQuotaModal === 'outside_hours' ? (
+              <div className="space-y-3">
+                <div className="p-3 rounded-2xl bg-black/50 border border-amber-400/25 space-y-1">
+                  <p className="text-xs font-bold text-amber-200">
+                    This creator available between {blockedCallSlotLabel || normalizedOwnCreatorSlot || '1-4 PM'}
+                  </p>
+                  <p className="text-[11px] text-stone-300 leading-snug">
+                    Creator receives VIP video calls only during their chosen 4-hour schedule set during Premium Creator application.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowVideoQuotaModal('none')}
+                  className="w-full min-h-[40px] rounded-full bg-white/10 hover:bg-white/15 text-xs font-bold text-white"
+                >
+                  Okay, Got It
+                </button>
+              </div>
             ) : (
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="p-2.5 rounded-2xl bg-black/50 border border-white/10">
-                    <p className="text-[10px] text-stone-400">Daily 10m Left</p>
+                    <p className="text-[10px] text-stone-400">Monthly 30m Left</p>
                     <p className="font-mono font-bold text-amber-300 mt-0.5 tabular-nums">
-                      {formatShortMmSs(Math.max(0, dailyFreeVideoLeftSec - sessionConsumedVideoSec))}
+                      {formatShortMmSs(Math.max(0, monthlyFreeVideoLeftSec - sessionConsumedVideoSec))}
                     </p>
                   </div>
                   <div className="p-2.5 rounded-2xl bg-black/50 border border-white/10">
@@ -4868,8 +5024,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                 </div>
 
                 <p className="text-[11px] text-stone-300 leading-snug">
-                  Daily 10 minutes finish hone par aap sirf <strong>₹100</strong> me{' '}
-                  <strong>20 extra video call minutes</strong> add kar sakte ho.
+                  Monthly 30 minutes finish hone par aap sirf <strong>₹100</strong> me{' '}
+                  <strong>30 extra video call minutes</strong> add kar sakte ho.
                 </p>
 
                 <button
@@ -4886,8 +5042,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   <Video className="w-4 h-4" />
                   <span>
                     {buyingVideoPack
-                      ? 'Adding 20 Mins...'
-                      : `Buy 20 Minutes · ₹${EXTRA_VIDEO_PACK_INR}`}
+                      ? 'Adding 30 Mins...'
+                      : `Buy 30 Minutes · ₹${EXTRA_VIDEO_PACK_INR}`}
                   </span>
                 </button>
               </div>

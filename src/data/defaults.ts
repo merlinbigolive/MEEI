@@ -9,54 +9,41 @@ export const GENERATED_IMAGES = {
   cameraTote: '/src/assets/images/shop_camera_tote_1796811091472.jpg',
 } as const;
 
-export const THEME_PRESETS: Record<string, CreatorTheme> = {
+export type MeeiThemeKey = 'espresso' | 'gala';
+
+export const THEME_PRESETS: Record<MeeiThemeKey, CreatorTheme> = {
   espresso: {
-    name: 'Espresso Gold (Default)',
-    canvasBg: '#120F0D',
-    cardBg: '#1C1714',
-    elevBg: '#26201C',
+    name: 'Espresso Gold Shine',
+    canvasBg: '#120B07',
+    cardBg: '#1C120C',
+    elevBg: '#281910',
     accentColor: '#F4C96B',
-    textPrimary: '#FFFFFF',
-    textSecondary: '#F3EFEA',
-    textMuted: '#D6CEC4',
-    borderSubtle: 'rgba(255, 255, 255, 0.14)',
-    ctaBg: '#FFFFFF',
-    ctaText: '#0D0A08',
+    textPrimary: '#FBF6EF',
+    textSecondary: '#F3E5D0',
+    textMuted: '#D6C2AA',
+    borderSubtle: 'rgba(244, 201, 107, 0.22)',
+    ctaBg: '#F4C96B',
+    ctaText: '#1A0E07',
     radius: 16,
   },
-  ivory: {
-    name: 'Ivory Daylight Couture',
-    canvasBg: '#FAF7F2',
-    cardBg: '#FFFFFF',
-    elevBg: '#F1EAE0',
-    accentColor: '#8B5A0B',
-    textPrimary: '#070707',
-    textSecondary: '#1E1A16',
-    textMuted: '#3E362E',
-    borderSubtle: 'rgba(7, 7, 7, 0.16)',
-    ctaBg: '#070707',
+  gala: {
+    name: 'Gala Gold Light',
+    canvasBg: '#FFFFFF',
+    cardBg: '#FFFDF7',
+    elevBg: '#FFF4D4',
+    accentColor: '#C4880A',
+    textPrimary: '#1A1308',
+    textSecondary: '#4E3B18',
+    textMuted: '#8D6D2C',
+    borderSubtle: 'rgba(208, 152, 24, 0.28)',
+    ctaBg: '#D8960E',
     ctaText: '#FFFFFF',
-    radius: 18,
-  },
-  sapphire: {
-    name: 'Midnight Sapphire Noir',
-    canvasBg: '#0A0F1E',
-    cardBg: '#121A2F',
-    elevBg: '#1A2542',
-    accentColor: '#F5C451',
-    textPrimary: '#FFFFFF',
-    textSecondary: '#E2E8F0',
-    textMuted: '#CBD5E1',
-    borderSubtle: 'rgba(203, 213, 225, 0.24)',
-    ctaBg: '#F5C451',
-    ctaText: '#0A0F1E',
-    radius: 18,
+    radius: 16,
   },
 };
 
-export function resolveMeeiThemeKey(key?: string | null): 'espresso' | 'ivory' | 'sapphire' {
-  if (key === 'ivory' || key === 'linen') return 'ivory';
-  if (key === 'sapphire' || key === 'slate' || key === 'forest') return 'sapphire';
+export function resolveMeeiThemeKey(key?: string | null): MeeiThemeKey {
+  if (key === 'gala' || key === 'ivory' || key === 'linen' || key === 'light') return 'gala';
   return 'espresso';
 }
 
@@ -89,6 +76,7 @@ export const DEFAULT_CREATOR_STATE: CreatorAppState = {
     bannerUrl: GENERATED_IMAGES.heroBanner,
     avatarUrl: GENERATED_IMAGES.avatarPortrait,
     url: 'https://bio.link/mayajohnson',
+    videoCallSlot: '1-4 PM',
   },
   socials: [
     { id: 'fb', name: 'Facebook', enabled: true, handle: 'Maya Johnson', url: 'https://facebook.com/mayajohnson' },

@@ -1,26 +1,28 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { signInWithPopup } from 'firebase/auth';
 import {
+  ConfirmationResult,
+  RecaptchaVerifier,
+  signInWithPhoneNumber,
+  signInWithPopup,
+} from 'firebase/auth';
+import {
+  ArrowLeft,
   ArrowRight,
+  CheckCircle2,
   ExternalLink,
   Link2,
+  Phone,
   RotateCcw,
   Sparkles,
   UserCheck,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { INTRO_VIDEO_URL } from '../data/defaults';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, googleProvider, OpeningAdRecord, syncUserProfile } from '../firebase';
 import { getCountryNameByCode } from '../data/countries';
 import { loadOpeningAdBlobUrl } from '../utils/openingAdMedia';
 import { isValidHttpsUrl, pickNextOpeningAdFromPool } from '../utils/pricing';
-
-interface MeeiEarlySplashController {
-  active?: boolean;
-  ended?: boolean;
-  dismiss?: () => void;
-}
 
 interface CapacitorRuntimeBridge {
   isNativePlatform?: () => boolean;
@@ -33,28 +35,42 @@ interface CapacitorRuntimeBridge {
 
 declare global {
   interface Window {
-    __meeiEarlySplash?: MeeiEarlySplashController;
     Capacitor?: CapacitorRuntimeBridge;
+    recaptchaVerifier?: RecaptchaVerifier;
   }
 }
 
 interface OpeningSplashLoginProps {
   onComplete: () => void;
-  initialStage?: 'video' | 'login';
+  initialStage?: 'splash' | 'video' | 'login';
   approvedOpeningAds?: OpeningAdRecord[];
   onOpenAdPublisherProfile?: (ad: OpeningAdRecord) => void;
 }
 
+const COUNTRY_CODES = [
+  { code: '+91', label: 'IN +91' },
+  { code: '+1', label: 'US +1' },
+  { code: '+44', label: 'UK +44' },
+  { code: '+971', label: 'AE +971' },
+  { code: '+65', label: 'SG +65' },
+  { code: '+60', label: 'MY +60' },
+  { code: '+62', label: 'ID +62' },
+  { code: '+63', label: 'PH +63' },
+  { code: '+880', label: 'BD +880' },
+  { code: '+92', label: 'PK +92' },
+];
+
 export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   onComplete,
-  initialStage = 'video',
+  initialStage = 'splash',
   approvedOpeningAds = [],
   onOpenAdPublisherProfile,
 }) => {
-  const earlySplashHandled =
-    typeof window !== 'undefined' && Boolean(window.__meeiEarlySplash?.ended);
-  const [stage, setStage] = useState<'video' | 'login'>(() =>
-    initialStage === 'video' && earlySplashHandled ? 'login' : initialStage
+  const normalizedInitialStage: 'splash' | 'opening_media' | 'login' =
+    initialStage === 'login' ? 'login' : 'splash';
+
+  const [stage, setStage] = useState<'splash' | 'opening_media' | 'login'>(
+    normalizedInitialStage
   );
   const [muted, setMuted] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
@@ -62,24 +78,26 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
   const [skipSecondsLeft, setSkipSecondsLeft] = useState<number>(4);
   const [adMediaUrl, setAdMediaUrl] = useState<string>('');
   const [websitePreviewAd, setWebsitePreviewAd] = useState<OpeningAdRecord | null>(null);
-  const [videoReady, setVideoReady] = useState(false);
-  const [isReplaying, setIsReplaying] = useState(false);
+
+  // Real Firebase Phone Authentication state
+  const [phoneMode, setPhoneMode] = useState(false);
+  const [dialCode, setDialCode] = useState('+91');
+  const [phoneDigits, setPhoneDigits] = useState('');
+  const [otpCode, setOtpCode] = useState('');
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [confirmationResult, setConfirmationResult] = useState<ConfirmationResult | null>(null);
+  const [phoneStatusNote, setPhoneStatusNote] = useState<string | null>(null);
+  const [phoneConsoleHelp, setPhoneConsoleHelp] = useState<{
+    reason: 'disabled' | 'billing' | 'domain';
+    host: string;
+  } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
-  const hasPlayedAdvanceRef = useRef(false);
-  const splashFallbackRef = useRef<number | null>(null);
+  const recaptchaContainerRef = useRef<HTMLDivElement | null>(null);
+  const recaptchaVerifierRef = useRef<RecaptchaVerifier | null>(null);
 
-  const earlySplashActive =
-    typeof window !== 'undefined' &&
-    Boolean(window.__meeiEarlySplash?.active && !window.__meeiEarlySplash?.ended);
-
-  // Keep Android's native launch screen visible until the intro's first frame
-  // is actually playing, preventing the WebView's unpainted white/blank frame.
   const hideNativeSplash = useCallback(() => {
-    if (splashFallbackRef.current !== null) {
-      window.clearTimeout(splashFallbackRef.current);
-      splashFallbackRef.current = null;
-    }
     try {
       const cap = typeof window !== 'undefined' ? window.Capacitor : undefined;
       if (cap?.isNativePlatform?.()) {
@@ -90,57 +108,36 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     }
   }, []);
 
-  const adsKey = approvedOpeningAds.map((a) => `${a.adId}:${a.slotNumber || 1}`).join('|');
+  useEffect(() => {
+    hideNativeSplash();
+  }, [hideNativeSplash]);
+
+  // Only include active approved 9:16 opening ads/banners
+  const activePool = useMemo(
+    () => approvedOpeningAds.filter((a) => a.isActive !== false),
+    [approvedOpeningAds]
+  );
+  const adsKey = activePool
+    .map((a) => `${a.adId}:${a.slotNumber || 1}:${a.mediaUrl || ''}:${a.updatedAtMs}`)
+    .join('|');
   const activeOpeningAd = useMemo(
-    () => pickNextOpeningAdFromPool(approvedOpeningAds),
+    () => pickNextOpeningAdFromPool(activePool),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [adsKey]
   );
-  const hasActivePaidAd = Boolean(activeOpeningAd && adMediaUrl);
 
-  const goToLoginStage = useCallback(() => {
-    window.__meeiEarlySplash?.dismiss?.();
-    hideNativeSplash();
-    setWebsitePreviewAd(null);
-    setStage('login');
-  }, [hideNativeSplash]);
-
-  // Dismiss any early HTML intro splash if showing Paid Opening Ad or Login stage
-  useEffect(() => {
-    if (stage === 'login' || hasActivePaidAd || isReplaying) {
-      window.__meeiEarlySplash?.dismiss?.();
-      if (stage === 'login') {
-        hideNativeSplash();
-      }
-    }
-  }, [stage, hasActivePaidAd, isReplaying, hideNativeSplash]);
-
-  // Listen for index.html early splash completion so intro plays once and opens Login
-  useEffect(() => {
-    if (stage !== 'video' || hasActivePaidAd || isReplaying) return;
-    if (typeof window === 'undefined') return;
-
-    if (window.__meeiEarlySplash?.ended) {
-      goToLoginStage();
-      return;
-    }
-
-    const handleEarlySplashEnded = () => {
-      goToLoginStage();
-    };
-    window.addEventListener('meei-early-splash-ended', handleEarlySplashEnded);
-    return () => {
-      window.removeEventListener('meei-early-splash-ended', handleEarlySplashEnded);
-    };
-  }, [stage, hasActivePaidAd, isReplaying, goToLoginStage]);
-
-  // Load Opening Ad media blob or data URL if approved ad exists
+  // Resolve active 9:16 opening media: Cloud Storage URL first -> IndexedDB blob -> preview data URL
   useEffect(() => {
     let cancelled = false;
     let objectUrl: string | null = null;
 
     if (!activeOpeningAd) {
       setAdMediaUrl('');
+      return;
+    }
+
+    if (activeOpeningAd.mediaUrl) {
+      setAdMediaUrl(activeOpeningAd.mediaUrl);
       return;
     }
 
@@ -169,185 +166,111 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
         URL.revokeObjectURL(objectUrl);
       }
     };
-  }, [activeOpeningAd?.adId, activeOpeningAd?.mediaKey, activeOpeningAd?.previewDataUrl]);
+  }, [
+    activeOpeningAd?.adId,
+    activeOpeningAd?.mediaUrl,
+    activeOpeningAd?.mediaKey,
+    activeOpeningAd?.previewDataUrl,
+  ]);
 
-  // 4-Second Skip Countdown strictly for Paid Opening Ad
+  const hasActiveOpeningMedia = Boolean(activeOpeningAd && adMediaUrl);
+
+  const advanceAfterSplash = useCallback(() => {
+    setWebsitePreviewAd(null);
+    if (hasActiveOpeningMedia) {
+      setStage('opening_media');
+    } else {
+      setStage('login');
+    }
+  }, [hasActiveOpeningMedia]);
+
+  const goToLoginStage = useCallback(() => {
+    setWebsitePreviewAd(null);
+    setStage('login');
+  }, []);
+
+  // White MEEi Splash Animation auto-advance (2.0s)
   useEffect(() => {
-    if (stage !== 'video' || !hasActivePaidAd || websitePreviewAd) return;
+    if (stage !== 'splash') return;
+    const timer = window.setTimeout(() => {
+      advanceAfterSplash();
+    }, 2050);
+    return () => window.clearTimeout(timer);
+  }, [stage, advanceAfterSplash]);
+
+  // 4-Second Skip countdown for Admin / Sponsor 9:16 Opening Video / Poster
+  useEffect(() => {
+    if (stage !== 'opening_media' || !hasActiveOpeningMedia || websitePreviewAd) return;
     setSkipSecondsLeft(4);
     const interval = window.setInterval(() => {
       setSkipSecondsLeft((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [stage, hasActivePaidAd, activeOpeningAd?.adId, websitePreviewAd]);
+  }, [stage, hasActiveOpeningMedia, activeOpeningAd?.adId, websitePreviewAd]);
 
-  // Helper to force APK / Android WebView / iOS / Web autoplay reliably
-  const attemptVideoPlayback = useCallback((el: HTMLVideoElement | null, isMuted: boolean) => {
-    if (!el) return;
-    try {
-      el.defaultMuted = isMuted;
-      el.muted = isMuted;
-      el.playsInline = true;
-      el.setAttribute('playsinline', 'true');
-      el.setAttribute('webkit-playsinline', 'true');
-      el.setAttribute('autoplay', 'true');
-      if (isMuted) {
-        el.setAttribute('muted', '');
-      } else {
-        el.removeAttribute('muted');
-      }
-
-      const playPromise = el.play();
-      if (playPromise && typeof playPromise.then === 'function') {
-        playPromise.catch(() => {
-          if (!isMuted) {
-            el.defaultMuted = true;
-            el.muted = true;
-            el.setAttribute('muted', '');
-            setMuted(true);
-            el.play().catch(() => {});
-          }
-        });
-      }
-    } catch {
-      // Ignore autoplay errors before user gesture
-    }
-  }, []);
-
-  const attachIntroVideoRef = useCallback(
-    (node: HTMLVideoElement | null) => {
-      videoRef.current = node;
-      if (node) {
-        node.defaultMuted = true;
-        node.muted = muted;
-        node.playsInline = true;
-        node.setAttribute('playsinline', 'true');
-        node.setAttribute('webkit-playsinline', 'true');
-        node.setAttribute('muted', '');
-      }
-    },
-    [muted]
-  );
-
-  // Resolve local MP4 source for both HTTP/HTTPS and file:// Android WebView
-  const resolvedIntroUrl = useMemo(() => {
-    if (typeof window !== 'undefined' && window.location.protocol === 'file:') {
-      return `.${INTRO_VIDEO_URL}`;
-    }
-    return INTRO_VIDEO_URL;
-  }, []);
-
-  // Main splash playback lifecycle + Android APK stall/blocker watchdog
+  // Auto-advance after photo poster (7s) or safeguard if video fails
   useEffect(() => {
-    if (stage !== 'video' || websitePreviewAd) {
-      hideNativeSplash();
+    if (stage !== 'opening_media' || websitePreviewAd) return;
+    if (!hasActiveOpeningMedia) {
+      goToLoginStage();
       return;
     }
 
-    // If index.html early splash is already playing the default intro, let it finish without spawning a duplicate player
-    if (!hasActivePaidAd && !isReplaying && earlySplashActive) {
-      return;
-    }
-
-    hasPlayedAdvanceRef.current = false;
-
-    if (hasActivePaidAd && activeOpeningAd?.mediaKind === 'photo') {
-      setVideoReady(true);
+    if (activeOpeningAd?.mediaKind === 'photo') {
       const autoTimer = window.setTimeout(() => {
         goToLoginStage();
-      }, 9000);
-      const photoFallback = window.setTimeout(hideNativeSplash, 2000);
-      return () => {
-        window.clearTimeout(autoTimer);
-        window.clearTimeout(photoFallback);
-      };
+      }, 7500);
+      return () => window.clearTimeout(autoTimer);
     }
 
     const el = videoRef.current;
-    if (!el) return;
-
-    try {
-      if (el.currentTime > 0 && el.ended) {
-        el.currentTime = 0;
+    if (el) {
+      try {
+        el.muted = muted;
+        el.defaultMuted = muted;
+        el.playsInline = true;
+        el.play().catch(() => {
+          el.muted = true;
+          el.defaultMuted = true;
+          setMuted(true);
+          el.play().catch(() => {});
+        });
+      } catch {
+        // Ignore playback error before gesture
       }
-    } catch {
-      // ignore reset errors before metadata loads
     }
-
-    attemptVideoPlayback(el, muted);
-
-    const retryPlayback = () => {
-      if (stage === 'video' && !websitePreviewAd) {
-        attemptVideoPlayback(videoRef.current, muted);
-      }
-    };
-
-    const handleVisibility = () => {
-      if (document.visibilityState === 'visible') {
-        retryPlayback();
-      }
-    };
-
-    window.addEventListener('focus', retryPlayback);
-    document.addEventListener('visibilitychange', handleVisibility);
-
-    const retry1 = window.setTimeout(retryPlayback, 180);
-    const retry2 = window.setTimeout(retryPlayback, 700);
-
-    const stallWatchdog = window.setTimeout(() => {
-      const currentEl = videoRef.current;
-      if (!currentEl || hasPlayedAdvanceRef.current) return;
-      attemptVideoPlayback(currentEl, true);
-    }, 2500);
-
-    splashFallbackRef.current = window.setTimeout(() => {
-      hideNativeSplash();
-      const currentEl = videoRef.current;
-      if (!hasPlayedAdvanceRef.current && (!currentEl || currentEl.paused || currentEl.currentTime < 0.1)) {
-        goToLoginStage();
-      }
-    }, 6500);
-
-    return () => {
-      window.removeEventListener('focus', retryPlayback);
-      document.removeEventListener('visibilitychange', handleVisibility);
-      window.clearTimeout(retry1);
-      window.clearTimeout(retry2);
-      window.clearTimeout(stallWatchdog);
-      if (splashFallbackRef.current !== null) {
-        window.clearTimeout(splashFallbackRef.current);
-        splashFallbackRef.current = null;
-      }
-    };
   }, [
     stage,
-    hasActivePaidAd,
-    isReplaying,
-    earlySplashActive,
-    activeOpeningAd?.adId,
+    hasActiveOpeningMedia,
     activeOpeningAd?.mediaKind,
-    adMediaUrl,
+    activeOpeningAd?.adId,
     websitePreviewAd,
-    attemptVideoPlayback,
-    goToLoginStage,
     muted,
-    hideNativeSplash,
+    goToLoginStage,
   ]);
 
-  // Keep DOM muted state synchronized when user toggles Sound button
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     el.muted = muted;
     el.defaultMuted = muted;
-    if (muted) {
-      el.setAttribute('muted', '');
-    } else {
-      el.removeAttribute('muted');
-    }
   }, [muted]);
 
-  const handleTapActiveAd = () => {
+  // Clean up invisible RecaptchaVerifier on unmount or when leaving phone login mode
+  useEffect(() => {
+    return () => {
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // Ignore clear errors
+        }
+        recaptchaVerifierRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleTapActiveOpeningMedia = () => {
     if (!activeOpeningAd) return;
     if (
       activeOpeningAd.destinationType === 'website' &&
@@ -357,11 +280,11 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       setWebsitePreviewAd(activeOpeningAd);
       return;
     }
-    if (onOpenAdPublisherProfile) {
+    if (onOpenAdPublisherProfile && activeOpeningAd.targetProfileUid) {
       onOpenAdPublisherProfile(activeOpeningAd);
       return;
     }
-    onComplete();
+    goToLoginStage();
   };
 
   const handleContinueWithGmail = async () => {
@@ -386,10 +309,10 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       } else if (message.includes('unauthorized-domain')) {
         const host = typeof window !== 'undefined' ? window.location.hostname : '';
         setAuthError(
-          `This domain (${host || 'preview'}) is not yet authorized in Firebase Auth. Approve the Firebase setup prompt or add "${host}" in Firebase Console → Authentication → Settings → Authorized domains.`
+          `Domain (${host || 'preview'}) is not authorized yet in Firebase Console → Authentication → Settings → Authorized domains.`
         );
       } else if (message.includes('popup-blocked')) {
-        setAuthError('Pop-up was blocked by browser. Please allow pop-ups and tap Continue With Gmail again.');
+        setAuthError('Pop-up was blocked by browser. Allow pop-ups and tap Continue With Gmail again.');
       } else {
         setAuthError(message);
       }
@@ -398,86 +321,252 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     }
   };
 
-  if (stage === 'video') {
-    // Paid Opening Ad View (keeps 4-second Skip Ad countdown strictly for paid ads)
-    if (hasActivePaidAd && activeOpeningAd) {
-      const isPhotoOpeningAd = activeOpeningAd.mediaKind === 'photo';
-      const canSkip = skipSecondsLeft === 0;
-      const isWebsiteDest =
-        activeOpeningAd.destinationType === 'website' &&
-        isValidHttpsUrl(activeOpeningAd.targetWebsiteUrl || '');
+  const handleSendPhoneOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError(null);
+    setPhoneStatusNote(null);
+    setPhoneConsoleHelp(null);
 
-      return (
-        <div className="fixed inset-0 z-[100] bg-black overflow-hidden">
+    const cleanedDigits = phoneDigits.replace(/[^0-9]/g, '');
+    if (cleanedDigits.length < 7 || cleanedDigits.length > 15) {
+      setAuthError('Enter a valid phone number without spaces (7–15 digits).');
+      return;
+    }
+
+    const fullPhone = `${dialCode}${cleanedDigits}`;
+    setSendingOtp(true);
+    try {
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+        recaptchaVerifierRef.current = null;
+      }
+
+      if (!recaptchaContainerRef.current) {
+        throw new Error('Verification container is not ready. Please try again.');
+      }
+
+      // Mount into a fresh child node so repeated OTP attempts never hit "reCAPTCHA has already been rendered"
+      recaptchaContainerRef.current.innerHTML = '';
+      const freshMount = document.createElement('div');
+      recaptchaContainerRef.current.appendChild(freshMount);
+
+      auth.useDeviceLanguage();
+      const verifier = new RecaptchaVerifier(auth, freshMount, {
+        size: 'invisible',
+      });
+      recaptchaVerifierRef.current = verifier;
+      await verifier.render();
+
+      const confirm = await signInWithPhoneNumber(auth, fullPhone, verifier);
+      setConfirmationResult(confirm);
+      setPhoneStatusNote(`6-digit OTP sent to ${fullPhone}`);
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error
+          ? String((error as { code?: unknown }).code || '')
+          : '';
+      const msg = error instanceof Error ? error.message : String(error);
+      const host = typeof window !== 'undefined' ? window.location.hostname : '';
+
+      if (
+        code === 'auth/operation-not-allowed' ||
+        code === 'auth/configuration-not-found' ||
+        msg.includes('operation-not-allowed') ||
+        msg.includes('configuration-not-found')
+      ) {
+        setPhoneConsoleHelp({ reason: 'disabled', host });
+        setAuthError(
+          'Firebase Phone sign-in is disabled on this project. Enable Phone in Firebase Console (free Test Phone Numbers work without billing; live SMS requires Blaze).'
+        );
+      } else if (code === 'auth/billing-not-enabled' || msg.includes('billing-not-enabled')) {
+        setPhoneConsoleHelp({ reason: 'billing', host });
+        setAuthError(
+          'Live SMS requires Blaze billing in Firebase Console. For free testing on Starter Tier, add your number under Phone numbers for testing in Firebase Console.'
+        );
+      } else if (
+        code === 'auth/unauthorized-domain' ||
+        code === 'auth/captcha-check-failed' ||
+        code === 'auth/invalid-app-credential' ||
+        msg.includes('unauthorized-domain') ||
+        msg.includes('captcha-check-failed') ||
+        msg.includes('invalid-app-credential')
+      ) {
+        setPhoneConsoleHelp({ reason: 'domain', host });
+        setAuthError(
+          `Add "${host || 'this domain'}" to Firebase Console → Authentication → Settings → Authorized domains.`
+        );
+      } else if (code === 'auth/too-many-requests' || msg.includes('too-many-requests')) {
+        setAuthError('Too many SMS attempts. Please wait a bit before retrying.');
+      } else if (code === 'auth/invalid-phone-number' || msg.includes('invalid-phone-number')) {
+        setAuthError('Please check your country code and mobile number format.');
+      } else {
+        setAuthError(msg);
+      }
+
+      if (recaptchaVerifierRef.current) {
+        try {
+          recaptchaVerifierRef.current.clear();
+        } catch {
+          // ignore
+        }
+        recaptchaVerifierRef.current = null;
+      }
+      if (recaptchaContainerRef.current) {
+        recaptchaContainerRef.current.innerHTML = '';
+      }
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!confirmationResult) return;
+    const code = otpCode.trim();
+    if (code.length < 4) {
+      setAuthError('Enter the 6-digit verification code sent to your phone.');
+      return;
+    }
+
+    setAuthError(null);
+    setVerifyingOtp(true);
+    try {
+      const cred = await confirmationResult.confirm(code);
+      if (cred.user) {
+        await syncUserProfile({
+          uid: cred.user.uid,
+          displayName: cred.user.displayName,
+          email: cred.user.email,
+          photoURL: cred.user.photoURL,
+          phoneNumber: cred.user.phoneNumber,
+        });
+      }
+      onComplete();
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('invalid-verification-code')) {
+        setAuthError('Incorrect OTP code. Please check the code and try again.');
+      } else if (msg.includes('code-expired')) {
+        setAuthError('OTP expired. Tap Resend OTP to get a fresh code.');
+      } else {
+        setAuthError(msg);
+      }
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
+  // STAGE 1: WHITE ANIMATED MEEi SPLASH (NO INTRO VIDEO)
+  if (stage === 'splash') {
+    return (
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Enter MEEi"
+        onClick={advanceAfterSplash}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') advanceAfterSplash();
+        }}
+        className="fixed inset-0 z-[100] bg-white text-stone-950 flex flex-col items-center justify-center px-6 select-none cursor-pointer overflow-hidden"
+      >
+        <div className="relative flex flex-col items-center justify-center">
+          {/* Warm champagne aura halo + crisp orbital ring on pure white canvas */}
+          <div
+            aria-hidden="true"
+            className="meei-splash-halo absolute w-64 h-64 rounded-full pointer-events-none"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(212, 175, 55, 0.16) 0%, rgba(246, 211, 101, 0.06) 48%, rgba(255, 255, 255, 0) 72%)',
+            }}
+          />
+          <div
+            aria-hidden="true"
+            className="meei-splash-orbit absolute w-48 h-48 rounded-full border border-amber-500/30 pointer-events-none"
+            style={{
+              borderTopColor: '#B47B1B',
+              borderRightColor: 'rgba(180, 123, 27, 0.15)',
+            }}
+          />
+
+          <h1 className="meei-splash-brand relative z-10 font-serif text-7xl sm:text-8xl font-bold tracking-tight text-stone-950">
+            MEEi
+          </h1>
+
+          <div
+            aria-hidden="true"
+            className="meei-splash-line relative z-10 mt-3 h-[2px] w-20 rounded-full bg-gradient-to-r from-amber-700/20 via-amber-600 to-amber-700/20"
+          />
+
+          <p className="meei-splash-tagline relative z-10 mt-3 text-xs sm:text-sm font-semibold tracking-[0.26em] uppercase text-stone-500">
+            Social Live Fun
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // STAGE 2: ADMIN-CONTROLLED 9:16 OPENING VIDEO OR POSTER (ONLY IF SET & ACTIVE BY MAIN ADMIN)
+  if (stage === 'opening_media' && hasActiveOpeningMedia && activeOpeningAd) {
+    const isPhotoOpeningAd = activeOpeningAd.mediaKind === 'photo';
+    const canSkip = skipSecondsLeft === 0;
+    const isWebsiteDest =
+      activeOpeningAd.destinationType === 'website' &&
+      isValidHttpsUrl(activeOpeningAd.targetWebsiteUrl || '');
+
+    return (
+      <div className="fixed inset-0 z-[100] bg-stone-950 flex items-center justify-center overflow-hidden">
+        {/* Centered 9:16 Portrait Stage (edge-to-edge on mobile, crisp 9:16 poster/video frame on wider screens) */}
+        <div className="relative w-full h-full sm:h-[min(92vh,820px)] sm:w-auto sm:aspect-[9/16] sm:rounded-[32px] overflow-hidden bg-black shadow-2xl sm:border sm:border-white/15">
           <div
             role="button"
             tabIndex={0}
-            aria-label={isWebsiteDest ? 'Visit sponsor website' : 'Open sponsor profile'}
-            onClick={handleTapActiveAd}
+            aria-label={isWebsiteDest ? 'Visit featured website' : 'Open featured link'}
+            onClick={handleTapActiveOpeningMedia}
             onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') handleTapActiveAd();
+              if (e.key === 'Enter' || e.key === ' ') handleTapActiveOpeningMedia();
             }}
             className="relative w-full h-full overflow-hidden cursor-pointer"
           >
             {isPhotoOpeningAd ? (
               <img
                 src={adMediaUrl}
-                alt={activeOpeningAd.title || 'MEEi Opening Ad'}
-                onLoad={hideNativeSplash}
-                onError={() => { hideNativeSplash(); setAdMediaUrl(''); }}
-                className="absolute inset-0 w-full h-full object-cover object-center block"
+                alt={activeOpeningAd.title || 'MEEi Opening Poster'}
+                onError={goToLoginStage}
+                className="w-full h-full object-cover object-center block"
               />
             ) : (
               <video
                 key={adMediaUrl}
-                ref={attachIntroVideoRef}
+                ref={videoRef}
                 src={adMediaUrl}
                 autoPlay
                 muted={muted}
                 playsInline
                 preload="auto"
-                onLoadedData={(e) => {
-                  setVideoReady(true);
-                  const video = e.currentTarget;
-                  // Hide the Android launch screen only after the first video frame is decoded.
-                  if (typeof video.requestVideoFrameCallback === 'function') {
-                    video.requestVideoFrameCallback(() => hideNativeSplash());
-                  } else {
-                    window.setTimeout(hideNativeSplash, 80);
-                  }
-                  attemptVideoPlayback(videoRef.current, muted);
-                }}
-                onCanPlay={() => {
-                  setVideoReady(true);
-                  attemptVideoPlayback(videoRef.current, muted);
-                }}
-                onPlaying={hideNativeSplash}
-                onTimeUpdate={(e) => {
-                  if (e.currentTarget.currentTime > 0.1) {
-                    hasPlayedAdvanceRef.current = true;
-                  }
-                }}
+                disablePictureInPicture
                 onEnded={goToLoginStage}
-                onError={() => {
-                  setAdMediaUrl('');
-                }}
-                className="absolute inset-0 w-full h-full object-cover object-center block"
+                onError={goToLoginStage}
+                className="meei-splash-video w-full h-full object-cover object-center block"
               />
             )}
           </div>
 
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/45 pointer-events-none" />
 
-          {/* Top Sponsored & 4-Second Skip Bar (Paid Opening Ad only) */}
-          <div className="absolute top-6 inset-x-5 pt-safe flex items-center justify-between gap-3">
+          {/* Top Info & Skip Control */}
+          <div className="absolute top-5 inset-x-4 pt-safe flex items-center justify-between gap-3">
             <button
               type="button"
-              onClick={handleTapActiveAd}
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-[#f5d680]/45 text-white text-[11px] font-bold max-w-[68%] cursor-pointer"
+              onClick={handleTapActiveOpeningMedia}
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md border border-[#f5d680]/45 text-white text-[11px] font-bold max-w-[66%] cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#f5d680] shrink-0" />
               <span className="truncate">
-                Slot #{activeOpeningAd.slotNumber || 1} · {activeOpeningAd.title} (
+                {activeOpeningAd.title} (
                 {activeOpeningAd.scopeType === 'global'
                   ? 'Global'
                   : activeOpeningAd.countries
@@ -492,18 +581,19 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
               type="button"
               disabled={!canSkip}
               onClick={() => canSkip && goToLoginStage()}
-              className={`min-h-[38px] px-4 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg transition-all ${
+              className={`min-h-[40px] px-4 rounded-full text-xs font-extrabold inline-flex items-center gap-1.5 shadow-lg transition-all ${
                 canSkip
-                  ? 'bg-gradient-to-r from-[#f6d365] to-[#d49635] text-[#221107] hover:brightness-105 cursor-pointer'
+                  ? 'bg-white text-stone-950 hover:bg-stone-100 cursor-pointer'
                   : 'bg-black/65 backdrop-blur-md border border-white/25 text-white/80 cursor-not-allowed'
               }`}
             >
-              <span>{canSkip ? 'Skip Ad' : `Skip in ${skipSecondsLeft}s`}</span>
+              <span>{canSkip ? 'Skip' : `Skip in ${skipSecondsLeft}s`}</span>
               {canSkip && <ArrowRight className="w-3.5 h-3.5" />}
             </button>
           </div>
 
-          <div className="absolute bottom-8 inset-x-6 pb-safe flex items-center justify-between gap-3">
+          {/* Bottom Action & Sound Bar */}
+          <div className="absolute bottom-7 inset-x-4 pb-safe flex items-center justify-between gap-3">
             {!isPhotoOpeningAd ? (
               <button
                 type="button"
@@ -511,29 +601,34 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                   e.stopPropagation();
                   setMuted((prev) => !prev);
                 }}
-                aria-label={muted ? 'Unmute opening ad video' : 'Mute opening ad video'}
+                aria-label={muted ? 'Unmute video' : 'Mute video'}
                 className="min-w-[44px] min-h-[44px] px-3.5 rounded-full bg-black/55 backdrop-blur-md border border-white/20 text-white flex items-center justify-center gap-2 text-xs font-medium hover:bg-black/75 transition-colors cursor-pointer"
               >
                 {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
                 <span>{muted ? 'Sound off' : 'Sound on'}</span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={handleTapActiveAd}
-                className="px-3.5 py-2.5 rounded-full bg-black/65 backdrop-blur-md border border-[#f5d680]/45 text-[#fff0b8] text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                {isWebsiteDest ? <Link2 className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                <span>{isWebsiteDest ? 'Tap to Visit Website' : 'Tap to View Profile'}</span>
-              </button>
+              <span className="px-3 py-1.5 rounded-full bg-black/50 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white/85">
+                9:16 Opening Poster
+              </span>
             )}
 
             <button
               type="button"
-              onClick={handleTapActiveAd}
+              onClick={handleTapActiveOpeningMedia}
               className="min-h-[44px] px-4 rounded-full bg-gradient-to-r from-[#f6d365] to-[#d49635] text-[#221107] font-extrabold text-xs inline-flex items-center gap-1.5 shadow-lg cursor-pointer"
             >
-              <span>{isWebsiteDest ? 'Visit Link' : 'Open Profile'}</span>
+              {isWebsiteDest ? (
+                <>
+                  <Link2 className="w-3.5 h-3.5" />
+                  <span>Visit Link</span>
+                </>
+              ) : (
+                <>
+                  <UserCheck className="w-3.5 h-3.5" />
+                  <span>Explore</span>
+                </>
+              )}
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -548,7 +643,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                 className="w-full max-w-xs rounded-3xl bg-[#171311] border border-[#E6B84C]/55 p-5 space-y-3.5 text-[#FBF6EF] shadow-2xl"
               >
                 <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#FFF0B8]">
-                  Sponsored Website Link
+                  Featured Link
                 </div>
                 <h3 className="text-sm font-extrabold">{websitePreviewAd.title}</h3>
                 <p className="text-[11px] text-[#D8CFC4] break-all rounded-xl bg-[#100C0A] border border-white/10 p-2.5">
@@ -562,157 +657,272 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                     className="w-full py-2.5 px-4 rounded-xl golden-shine-btn text-xs font-extrabold inline-flex items-center justify-center gap-1.5"
                   >
                     <ExternalLink className="w-4 h-4" />
-                    <span>Open Sponsor Website</span>
+                    <span>Open Website</span>
                   </a>
                   <button
                     type="button"
                     onClick={goToLoginStage}
                     className="w-full py-2 rounded-xl bg-[#241E1A] border border-white/15 text-xs font-bold text-[#D8CFC4] cursor-pointer"
                   >
-                    Continue to App
+                    Continue to Login
                   </button>
                 </div>
               </div>
             </div>
           )}
         </div>
-      );
-    }
-
-    // If index.html early splash is actively playing the default intro, keep a clean black layer behind it
-    if (!isReplaying && earlySplashActive) {
-      return <div className="fixed inset-0 z-[100] bg-black" />;
-    }
-
-    // Default: Original MEEi Intro Video (plays directly with zero pre-video splash/logo screen, then opens Login)
-    return (
-      <div
-        className="fixed inset-0 z-[100] bg-black overflow-hidden"
-        onClick={() => {
-          if (muted) setMuted(false);
-        }}
-      >
-        {!videoReady && (
-          <img
-            src={typeof window !== 'undefined' && window.location.protocol === 'file:' ? './intro-poster.jpg' : '/intro-poster.jpg'}
-            alt=""
-            aria-hidden="true"
-            onLoad={() => {
-              requestAnimationFrame(() => requestAnimationFrame(hideNativeSplash));
-            }}
-            className="absolute inset-0 z-10 w-full h-full object-cover object-center block pointer-events-none"
-          />
-        )}
-        <video
-          key="meei-intro-video"
-          ref={attachIntroVideoRef}
-          autoPlay
-          muted={muted}
-          playsInline
-          preload="auto"
-          poster={typeof window !== 'undefined' && window.location.protocol === 'file:' ? './intro-poster.jpg' : '/intro-poster.jpg'}
-          disablePictureInPicture
-          onLoadedMetadata={() => {
-            attemptVideoPlayback(videoRef.current, muted);
-          }}
-          onLoadedData={(e) => {
-            setVideoReady(true);
-            const video = e.currentTarget;
-            if (typeof video.requestVideoFrameCallback === 'function') {
-              video.requestVideoFrameCallback(() => hideNativeSplash());
-            } else {
-              window.setTimeout(hideNativeSplash, 80);
-            }
-            attemptVideoPlayback(videoRef.current, muted);
-          }}
-          onCanPlay={() => {
-            setVideoReady(true);
-            attemptVideoPlayback(videoRef.current, muted);
-          }}
-          onPlaying={() => {
-            setVideoReady(true);
-            hideNativeSplash();
-          }}
-          onTimeUpdate={(e) => {
-            if (e.currentTarget.currentTime > 0.05) {
-              hasPlayedAdvanceRef.current = true;
-              setVideoReady(true);
-            }
-          }}
-          onEnded={goToLoginStage}
-          onError={() => {
-            hideNativeSplash();
-            goToLoginStage();
-          }}
-          className={`meei-splash-video absolute inset-0 z-20 w-full h-full object-cover object-center block bg-transparent transition-opacity duration-100 ${videoReady ? 'opacity-100' : 'opacity-0'}`}
-        >
-          <source src={resolvedIntroUrl} type="video/mp4" />
-        </video>
       </div>
     );
   }
 
+  // STAGE 3: SINGLE WHITE LOGIN PAGE
   return (
-    <div className="fixed inset-0 z-50 bg-white text-stone-950 flex flex-col items-center justify-between px-6 py-10 pt-safe pb-safe overflow-y-auto">
-      <div className="w-full max-w-sm flex justify-end">
+    <div className="meei-login-enter fixed inset-0 z-50 bg-white text-stone-950 flex flex-col items-center justify-between px-6 py-8 pt-safe pb-safe overflow-y-auto">
+      {/* Top quiet utility bar */}
+      <div className="w-full max-w-sm flex items-center justify-between min-h-[44px]">
+        {phoneMode ? (
+          <button
+            type="button"
+            onClick={() => {
+              setPhoneMode(false);
+              setConfirmationResult(null);
+              setOtpCode('');
+              setAuthError(null);
+              setPhoneStatusNote(null);
+              setPhoneConsoleHelp(null);
+            }}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full text-xs font-semibold text-stone-600 hover:text-stone-950 hover:bg-stone-100 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back</span>
+          </button>
+        ) : (
+          <span />
+        )}
+
         <button
           type="button"
           onClick={() => {
-            setVideoReady(false);
-            setIsReplaying(true);
-            setStage('video');
+            setAuthError(null);
+            setStage('splash');
           }}
-          className="inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-full text-xs font-medium text-stone-500 hover:text-stone-900 hover:bg-stone-100 transition-colors cursor-pointer"
+          className="inline-flex items-center gap-1.5 min-h-[44px] px-3 rounded-full text-xs font-medium text-stone-500 hover:text-stone-950 hover:bg-stone-100 transition-colors cursor-pointer"
         >
           <RotateCcw className="w-3.5 h-3.5" />
-          <span>{hasActivePaidAd ? 'Replay opening ad' : 'Replay intro'}</span>
+          <span>{hasActiveOpeningMedia ? 'Replay opening' : 'Replay splash'}</span>
         </button>
       </div>
 
-      <div className="w-full max-w-sm flex flex-col items-center text-center my-auto py-8">
+      {/* Centered Single Login Identity + CTAs */}
+      <div className="w-full max-w-sm flex flex-col items-center text-center my-auto py-6">
         <h1 className="font-serif text-6xl sm:text-7xl font-bold tracking-tight text-stone-950 select-none">
           MEEi
         </h1>
-        <p className="mt-3 text-sm sm:text-base font-semibold tracking-[0.22em] uppercase text-stone-500">
+        <p className="mt-2.5 text-sm sm:text-base font-semibold tracking-[0.22em] uppercase text-stone-500">
           Social Live Fun
         </p>
 
-        <div className="w-full mt-12 space-y-3">
-          <button
-            type="button"
-            onClick={handleContinueWithGmail}
-            disabled={signingIn}
-            className="w-full min-h-[54px] px-6 rounded-full bg-white border border-stone-300 shadow-sm hover:shadow-md hover:border-stone-400 active:scale-[0.99] transition-all flex items-center justify-center gap-3 text-sm font-semibold text-stone-900 disabled:opacity-60 cursor-pointer"
-          >
-            <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="#EA4335"
-                d="M12 10.2v3.9h5.5c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.48 0-.72-.06-1.41-.19-2.08H12z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 22c2.75 0 5.06-.91 6.75-2.46l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64C4.57 19.74 8.01 22 12 22z"
-              />
-              <path
-                fill="#4A90E2"
-                d="M6.3 13.76c-.2-.61-.32-1.26-.32-1.93s.12-1.32.32-1.93V7.26H2.89A9.96 9.96 0 002 11.83c0 1.61.39 3.13 1.09 4.57l3.21-2.64z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M12 5.7c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 2.66 14.75 1.8 12 1.8 8.01 1.8 4.57 4.06 2.89 7.26l3.41 2.64C7.1 7.49 9.35 5.7 12 5.7z"
-              />
-            </svg>
-            <span>{signingIn ? 'Signing in...' : 'Continue With Gmail'}</span>
-          </button>
+        <div className="w-full mt-11 space-y-3">
+          {!phoneMode ? (
+            <>
+              <button
+                type="button"
+                onClick={handleContinueWithGmail}
+                disabled={signingIn}
+                className="w-full min-h-[54px] px-6 rounded-full bg-white border border-stone-300 shadow-sm hover:shadow-md hover:border-stone-400 active:scale-[0.99] transition-all flex items-center justify-center gap-3 text-sm font-semibold text-stone-900 disabled:opacity-60 cursor-pointer"
+              >
+                <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#EA4335"
+                    d="M12 10.2v3.9h5.5c-.24 1.25-.96 2.31-2.04 3.02l3.3 2.56c1.92-1.77 3.03-4.38 3.03-7.48 0-.72-.06-1.41-.19-2.08H12z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 22c2.75 0 5.06-.91 6.75-2.46l-3.3-2.56c-.91.61-2.08.98-3.45.98-2.65 0-4.9-1.79-5.7-4.2H2.89v2.64C4.57 19.74 8.01 22 12 22z"
+                  />
+                  <path
+                    fill="#4A90E2"
+                    d="M6.3 13.76c-.2-.61-.32-1.26-.32-1.93s.12-1.32.32-1.93V7.26H2.89A9.96 9.96 0 002 11.83c0 1.61.39 3.13 1.09 4.57l3.21-2.64z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M12 5.7c1.5 0 2.84.52 3.9 1.53l2.92-2.92C17.05 2.66 14.75 1.8 12 1.8 8.01 1.8 4.57 4.06 2.89 7.26l3.41 2.64C7.1 7.49 9.35 5.7 12 5.7z"
+                  />
+                </svg>
+                <span>{signingIn ? 'Signing in...' : 'Continue With Gmail'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setAuthError(null);
+                  setPhoneStatusNote(null);
+                  setPhoneConsoleHelp(null);
+                  setPhoneMode(true);
+                }}
+                disabled={signingIn}
+                className="w-full min-h-[54px] px-6 rounded-full bg-stone-950 text-white shadow-sm hover:bg-stone-800 active:scale-[0.99] transition-all flex items-center justify-center gap-3 text-sm font-semibold disabled:opacity-60 cursor-pointer"
+              >
+                <Phone className="w-4 h-4 shrink-0" />
+                <span>Login With Phone</span>
+              </button>
+            </>
+          ) : (
+            <div className="w-full text-left rounded-3xl border border-stone-200 bg-stone-50/70 p-4 space-y-3 shadow-sm">
+              {!confirmationResult ? (
+                <form onSubmit={handleSendPhoneOtp} className="space-y-3">
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      Mobile Number
+                    </label>
+                    <div className="flex gap-2">
+                      <select
+                        value={dialCode}
+                        onChange={(e) => setDialCode(e.target.value)}
+                        aria-label="Country dial code"
+                        className="min-h-[46px] px-2.5 rounded-2xl bg-white border border-stone-300 text-xs font-semibold text-stone-900 focus:outline-none focus:border-stone-900"
+                      >
+                        {COUNTRY_CODES.map((c) => (
+                          <option key={c.code} value={c.code}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="tel"
+                        inputMode="numeric"
+                        value={phoneDigits}
+                        onChange={(e) => setPhoneDigits(e.target.value)}
+                        placeholder="9876543210"
+                        className="flex-1 min-w-0 min-h-[46px] px-3.5 rounded-2xl bg-white border border-stone-300 text-sm font-medium text-stone-950 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
+                      />
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={sendingOtp}
+                    className="w-full min-h-[48px] px-5 rounded-full bg-stone-950 text-white text-sm font-semibold hover:bg-stone-800 transition-colors disabled:opacity-60 cursor-pointer"
+                  >
+                    {sendingOtp ? 'Sending OTP...' : 'Send Verification OTP'}
+                  </button>
+                </form>
+              ) : (
+                <form onSubmit={handleVerifyPhoneOtp} className="space-y-3">
+                  {phoneStatusNote && (
+                    <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-2xl px-3 py-2">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>{phoneStatusNote}</span>
+                    </div>
+                  )}
+                  <div>
+                    <label className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 mb-1.5">
+                      Enter 6-Digit OTP
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value)}
+                      placeholder="123456"
+                      className="w-full min-h-[48px] px-4 rounded-2xl bg-white border border-stone-300 text-center font-mono text-lg tracking-[0.35em] font-bold text-stone-950 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmationResult(null);
+                        setOtpCode('');
+                        setPhoneStatusNote(null);
+                      }}
+                      className="min-h-[48px] px-4 rounded-full border border-stone-300 bg-white text-xs font-semibold text-stone-700 hover:bg-stone-100 cursor-pointer"
+                    >
+                      Change
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={verifyingOtp}
+                      className="flex-1 min-h-[48px] px-5 rounded-full bg-stone-950 text-white text-sm font-semibold hover:bg-stone-800 transition-colors disabled:opacity-60 cursor-pointer"
+                    >
+                      {verifyingOtp ? 'Verifying...' : 'Verify & Login'}
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              <button
+                type="button"
+                onClick={handleContinueWithGmail}
+                disabled={signingIn}
+                className="w-full pt-1 text-center text-xs font-semibold text-stone-600 hover:text-stone-950 underline underline-offset-4 cursor-pointer"
+              >
+                Or Continue With Gmail instead
+              </button>
+            </div>
+          )}
+
+          {/* Invisible Firebase Phone Auth reCAPTCHA mount point */}
+          <div ref={recaptchaContainerRef} id="meei-phone-recaptcha" />
 
           {authError && (
-            <p className="text-xs text-rose-600 font-medium px-2" role="alert">
+            <p className="text-xs text-rose-600 font-medium px-2 leading-relaxed" role="alert">
               {authError}
             </p>
+          )}
+
+          {phoneMode && phoneConsoleHelp && (
+            <div className="w-full text-left rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 space-y-2 text-[11px] text-stone-800">
+              <p className="font-bold text-stone-950">
+                Firebase Console Phone Setup ({firebaseConfig.projectId})
+              </p>
+              <ol className="list-decimal pl-4 space-y-1 text-stone-700 leading-relaxed">
+                <li>
+                  Open <span className="font-semibold">Authentication → Sign-in method</span> and
+                  enable <span className="font-semibold">Phone</span>.
+                </li>
+                <li>
+                  For free testing without billing, add a number under{' '}
+                  <span className="font-semibold">Phone numbers for testing</span> (live SMS to any
+                  number requires Blaze).
+                </li>
+                {phoneConsoleHelp.host && (
+                  <li>
+                    Under <span className="font-semibold">Settings → Authorized domains</span>, add{' '}
+                    <code className="px-1 py-0.5 rounded bg-white border border-amber-200 text-[10px]">
+                      {phoneConsoleHelp.host}
+                    </code>
+                    .
+                  </li>
+                )}
+              </ol>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <a
+                  href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/providers`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-stone-950 text-white text-[10.5px] font-semibold hover:bg-stone-800"
+                >
+                  <span>Enable Phone Provider</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+                <a
+                  href={`https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-white border border-stone-300 text-stone-900 text-[10.5px] font-semibold hover:bg-stone-100"
+                >
+                  <span>Authorized Domains</span>
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              </div>
+            </div>
           )}
         </div>
       </div>
 
+      {/* Subtle footer action */}
       <div className="w-full max-w-sm text-center">
         <button
           type="button"
