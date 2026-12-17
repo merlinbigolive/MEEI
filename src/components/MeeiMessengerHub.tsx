@@ -2433,12 +2433,10 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             </h2>
 
             <div className="flex flex-col items-end gap-1 shrink-0">
-              {isVipSubscribed && (
-                <span className="golden-shine-btn px-2 py-0.5 rounded-full text-[9px] font-extrabold inline-flex items-center gap-1 shadow">
-                  <Crown className="w-2.5 h-2.5" />
-                  <span>VIP SHINE</span>
-                </span>
-              )}
+              <span className="golden-shine-btn px-2 py-0.5 rounded-full text-[9px] font-extrabold inline-flex items-center gap-1 shadow">
+                <Crown className="w-2.5 h-2.5" />
+                <span>{isVipSubscribed ? 'Prime Host' : 'Host'}</span>
+              </span>
               {!user ? (
                 <button
                   type="button"

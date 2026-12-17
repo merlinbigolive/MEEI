@@ -1908,7 +1908,7 @@ export function getMeeiPublicId(uidOrSeed?: string | null): string {
     hash = (hash * 31 + seed.charCodeAt(i)) % 900000;
   }
   const num = 100000 + Math.abs(hash);
-  return `MEEI-${num}`;
+  return String(num);
 }
 
 export async function hashPrivateRoomCode(code5: string): Promise<string> {
@@ -2432,6 +2432,42 @@ export function getCurrentMonthKey(): string {
   return new Date().toISOString().slice(0, 7);
 }
 
+export function getMonthKeyDiff(earlierKey: string, laterKey: string): number {
+  const m1 = /^(\d{4})-(\d{2})$/.exec((earlierKey || '').trim());
+  const m2 = /^(\d{4})-(\d{2})$/.exec((laterKey || '').trim());
+  if (!m1 || !m2) return 0;
+  const y1 = Number(m1[1]);
+  const mo1 = Number(m1[2]);
+  const y2 = Number(m2[1]);
+  const mo2 = Number(m2[2]);
+  return Math.max(0, (y2 - y1) * 12 + (mo2 - mo1));
+}
+
+export function getUserIdChangeStatus(
+  perks: VipMemberPerksRecord | null | undefined,
+  isPrimeSubscriber: boolean
+): {
+  canChange: boolean;
+  remainingChanges: number;
+  cooldownMonths: number;
+  monthsRemaining: number;
+} {
+  const curMonth = getCurrentMonthKey();
+  const cooldownMonths = isPrimeSubscriber ? 1 : 6;
+  const usedBefore = (perks?.idChangesUsedThisMonth || 0) >= 1;
+  const monthsElapsed = perks?.idChangeMonthKey
+    ? getMonthKeyDiff(perks.idChangeMonthKey, curMonth)
+    : cooldownMonths;
+  const inCooldown = usedBefore && monthsElapsed < cooldownMonths;
+  const monthsRemaining = inCooldown ? Math.max(1, cooldownMonths - monthsElapsed) : 0;
+  return {
+    canChange: !inCooldown,
+    remainingChanges: inCooldown ? 0 : 1,
+    cooldownMonths,
+    monthsRemaining,
+  };
+}
+
 export function getCurrentDayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
@@ -2484,17 +2520,14 @@ function mapDocToVipPerks(uid: string, data: Record<string, unknown>): VipMember
     uid: String(data.uid || uid),
     customMeeiId: String(data.customMeeiId || getMeeiPublicId(uid)),
     countryCode: String(data.countryCode || 'IN'),
-    idChangeMonthKey: curMonth,
-    idChangesUsedThisMonth:
-      savedMonth === curMonth
-        ? Math.max(
-            0,
-            Math.min(
-              MONTHLY_VIP_ID_CHANGE_LIMIT,
-              Math.trunc(Number(data.idChangesUsedThisMonth || 0))
-            )
-          )
-        : 0,
+    idChangeMonthKey: savedMonth,
+    idChangesUsedThisMonth: Math.max(
+      0,
+      Math.min(
+        MONTHLY_VIP_ID_CHANGE_LIMIT,
+        Math.trunc(Number(data.idChangesUsedThisMonth || 0))
+      )
+    ),
     videoCallDayKey: curDay,
     dailyVideoSecondsUsedToday: clampedMonthlyUsed,
     videoCallMonthKey: curMonth,
@@ -2581,24 +2614,23 @@ export async function changeSvipUserId(params: {
   uid: string;
   countryCode: string;
   customSlug: string;
+  isSubscribed?: boolean;
 }): Promise<VipMemberPerksRecord> {
   const path = `vipPerks/${params.uid}`;
   const ref = doc(db, 'vipPerks', params.uid);
   const requestedCountry =
     params.countryCode.trim().toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4) ||
     OWN_COUNTRY_CODE;
-  const cleanSlug = params.customSlug
-    .trim()
-    .toUpperCase()
-    .replace(/[^A-Z0-9_-]/g, '')
-    .slice(0, 16);
+  const cleanId = params.customSlug.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-  if (cleanSlug.length < 3) {
-    throw new Error('User ID must be at least 3 letters or numbers');
+  if (!/^[A-Z0-9]{6}$/.test(cleanId)) {
+    throw new Error('User ID must be exactly 6 letters or numbers (A-Z, 0-9)');
   }
 
   const curMonth = getCurrentMonthKey();
   const curDay = getCurrentDayKey();
+  const isPrime = Boolean(params.isSubscribed);
+  const cooldownMonths = isPrime ? 1 : 6;
 
   try {
     return await runTransaction(db, async (tx) => {
@@ -2607,24 +2639,24 @@ export async function changeSvipUserId(params: {
         ? mapDocToVipPerks(params.uid, snap.data() as Record<string, unknown>)
         : createDefaultVipPerks(params.uid);
 
-      const ownCountry = (base.countryCode || OWN_COUNTRY_CODE).toUpperCase();
-      if (requestedCountry !== ownCountry) {
-        throw new Error('VIP privilege allows own country User IDs only');
-      }
-
-      const formattedId = `${ownCountry}-${cleanSlug}`.slice(0, 24);
-      const used = base.idChangeMonthKey === curMonth ? base.idChangesUsedThisMonth : 0;
-      if (used >= MONTHLY_VIP_ID_CHANGE_LIMIT) {
-        throw new Error('Monthly limit reached (1/1 VIP User ID change used this month)');
+      const ownCountry = (base.countryCode || requestedCountry || OWN_COUNTRY_CODE).toUpperCase();
+      const monthsElapsed = getMonthKeyDiff(base.idChangeMonthKey, curMonth);
+      if (base.idChangesUsedThisMonth >= 1 && monthsElapsed < cooldownMonths) {
+        const leftMonths = Math.max(1, cooldownMonths - monthsElapsed);
+        throw new Error(
+          isPrime
+            ? 'Monthly limit reached (1/1 Prime User ID change used this month)'
+            : `Normal users can change User ID once every 6 months (${leftMonths} month(s) remaining)`
+        );
       }
 
       const nextRecord: VipMemberPerksRecord = {
         ...base,
         uid: params.uid,
-        customMeeiId: formattedId,
+        customMeeiId: cleanId,
         countryCode: ownCountry,
         idChangeMonthKey: curMonth,
-        idChangesUsedThisMonth: used + 1,
+        idChangesUsedThisMonth: 1,
         videoCallDayKey: curDay,
         videoCallMonthKey: curMonth,
         dailyVideoSecondsUsedToday: base.monthlyVideoSecondsUsedThisMonth,
@@ -2657,7 +2689,7 @@ export async function changeSvipUserId(params: {
       error instanceof Error &&
       (error.message.includes('Monthly limit') ||
         error.message.includes('User ID must') ||
-        error.message.includes('own country'))
+        error.message.includes('once every 6 months'))
     ) {
       throw error;
     }

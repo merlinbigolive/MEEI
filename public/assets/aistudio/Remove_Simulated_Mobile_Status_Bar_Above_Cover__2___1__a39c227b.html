@@ -1,0 +1,2730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Maya Johnson — Travel & Lifestyle Creator</title>
+
+  <!-- Google Fonts: Editorial Serif, Clean UI Sans, Handwritten Cover Script -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Phosphor Icons -->
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+
+  <style>
+    :root {
+      --font-serif: 'Cormorant Garamond', Georgia, serif;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-script: 'Caveat', cursive;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      margin: 0;
+      padding: 0;
+      background: radial-gradient(circle at 25% 10%, #2a2019 0%, #120e0b 55%, #080605 100%);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      overflow-x: hidden;
+    }
+
+    /* =========================================================
+       STRICT TWO-THEME SYSTEM: ESPRESSO GOLD & GALA GOLD LITE
+       ========================================================= */
+
+    /* 1. ESPRESSO GOLD (Rich Dark Luxury Theme) */
+    .theme-espresso-gold {
+      --bg-app: #120E0B;
+      --bg-surface: #1C1612;
+      --bg-surface-alt: #271F1A;
+      --border-subtle: rgba(229, 185, 107, 0.24);
+      --border-strong: rgba(255, 248, 238, 0.14);
+
+      --text-primary: #FAF5EE;
+      --text-secondary: #D4C7BA;
+      --text-muted: #9C8E80;
+
+      /* Bio Text: Crisp Bold Pure White */
+      --bio-color: #FFFFFF;
+
+      --accent-gold: #E5B96B;
+      --accent-gold-soft: rgba(229, 185, 107, 0.15);
+
+      /* High-Contrast Follow & Message Buttons */
+      --btn-follow-bg: linear-gradient(135deg, #D9A441 0%, #F7D88B 50%, #C7902E 100%);
+      --btn-follow-text: #14100D;
+      --btn-follow-border: #F5D076;
+      --btn-following-bg: #271F1A;
+      --btn-following-text: #F7D88B;
+
+      --btn-msg-bg: #FFFFFF;
+      --btn-msg-text: #120E0B;
+      --btn-msg-border: #FFFFFF;
+
+      /* Rounded-Square Social Icons */
+      --social-bg: #221B16;
+      --social-text: #FAF5EE;
+      --social-border: rgba(229, 185, 107, 0.30);
+
+      /* Featured Video Card */
+      --featured-badge-bg: rgba(229, 185, 107, 0.18);
+      --featured-badge-text: #F5D076;
+      --cta-bg: #FFFFFF;
+      --cta-text: #120E0B;
+
+      /* Latest Posts Bottom Label Box */
+      --post-footer-bg: #FFFFFF;
+      --post-footer-text: #120E0B;
+      --post-arrow-bg: #120E0B;
+      --post-arrow-text: #FFFFFF;
+
+      /* Seamless Cover Fade into #120E0B */
+      --hero-fade: linear-gradient(
+        to bottom,
+        rgba(18, 14, 11, 0.14) 0%,
+        rgba(18, 14, 11, 0.02) 42%,
+        rgba(18, 14, 11, 0.72) 78%,
+        #120E0B 100%
+      );
+      --avatar-ring: #FFFFFF;
+      --shadow-card: 0 10px 26px rgba(0, 0, 0, 0.45);
+    }
+
+    /* 2. GALA GOLD LITE (Warm Alabaster Ivory & Bronze Gold Theme) */
+    .theme-gala-lite {
+      --bg-app: #FBF8F3;
+      --bg-surface: #FFFFFF;
+      --bg-surface-alt: #F3EDE3;
+      --border-subtle: rgba(184, 134, 45, 0.32);
+      --border-strong: rgba(27, 20, 16, 0.14);
+
+      --text-primary: #1B1410;
+      --text-secondary: #4E4035;
+      --text-muted: #76675B;
+
+      /* Bio Text: Crisp Bold Pure Black */
+      --bio-color: #000000;
+
+      --accent-gold: #B8862D;
+      --accent-gold-soft: rgba(184, 134, 45, 0.14);
+
+      /* High-Contrast Follow & Message Buttons */
+      --btn-follow-bg: #1B1410;
+      --btn-follow-text: #F7D88B;
+      --btn-follow-border: #1B1410;
+      --btn-following-bg: #EFE6D8;
+      --btn-following-text: #1B1410;
+
+      --btn-msg-bg: linear-gradient(135deg, #C79128 0%, #EBC369 52%, #B88122 100%);
+      --btn-msg-text: #120E0B;
+      --btn-msg-border: #B8862D;
+
+      /* Rounded-Square Social Icons */
+      --social-bg: #EFE8DC;
+      --social-text: #1B1410;
+      --social-border: rgba(184, 134, 45, 0.38);
+
+      /* Featured Video Card */
+      --featured-badge-bg: rgba(184, 134, 45, 0.16);
+      --featured-badge-text: #85580D;
+      --cta-bg: #1B1410;
+      --cta-text: #FFFDF9;
+
+      /* Latest Posts Bottom Label Box */
+      --post-footer-bg: #FFFFFF;
+      --post-footer-text: #1B1410;
+      --post-arrow-bg: #1B1410;
+      --post-arrow-text: #FFFDF9;
+
+      /* Seamless Cover Fade into #FBF8F3 */
+      --hero-fade: linear-gradient(
+        to bottom,
+        rgba(35, 26, 20, 0.16) 0%,
+        rgba(35, 26, 20, 0.02) 42%,
+        rgba(251, 248, 243, 0.80) 78%,
+        #FBF8F3 100%
+      );
+      --avatar-ring: #FFFFFF;
+      --shadow-card: 0 8px 22px rgba(35, 26, 20, 0.08);
+    }
+
+    /* Typography Helpers */
+    .font-editorial { font-family: var(--font-serif); }
+    .font-script { font-family: var(--font-script); }
+
+    /* Bold Metallic Gold Shine Subtitle Tagline — Sweeps Left-to-Right (0% -> 100%) in BOTH Themes */
+    .gold-shine-tagline {
+      background: linear-gradient(
+        90deg,
+        #A67217 0%,
+        #E4B452 24%,
+        #FFF6CC 50%,
+        #E4B452 76%,
+        #B37D1E 100%
+      );
+      background-size: 220% auto;
+      background-position: 0% center;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      font-weight: 800;
+      filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.28));
+      animation: goldShineLeftToRight 3.8s linear infinite;
+    }
+
+    .theme-gala-lite .gold-shine-tagline {
+      background: linear-gradient(
+        90deg,
+        #754B07 0%,
+        #C58E24 24%,
+        #FFE99C 50%,
+        #C58E24 76%,
+        #8A5A0B 100%
+      );
+      background-size: 220% auto;
+      background-position: 0% center;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.75));
+      animation: goldShineLeftToRight 3.8s linear infinite;
+    }
+
+    @keyframes goldShineLeftToRight {
+      0% { background-position: 0% center; }
+      100% { background-position: 100% center; }
+    }
+
+    /* Golden Metallic Shine UPLOAD Button */
+    .btn-gold-shine {
+      background: linear-gradient(135deg, #B57E1F 0%, #E9C16E 34%, #FFF3C7 52%, #D49E3B 72%, #A67119 100%);
+      background-size: 200% auto;
+      background-position: 0% center;
+      color: #120E0B;
+      font-weight: 800;
+      border: 1.5px solid rgba(255, 246, 214, 0.9);
+      box-shadow: 0 6px 18px rgba(212, 158, 59, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+      animation: goldShineLeftToRight 3.8s linear infinite;
+      transition: transform 0.16s ease, box-shadow 0.16s ease;
+    }
+    .btn-gold-shine:hover {
+      box-shadow: 0 8px 24px rgba(229, 185, 107, 0.6);
+    }
+    .btn-gold-shine:active {
+      transform: scale(0.96);
+    }
+
+    /* Centered Mobile Viewport Frame (max-width: 430px) */
+    .phone-frame {
+      width: 100%;
+      max-width: 430px;
+      height: 868px;
+      max-height: calc(100vh - 58px);
+      border-radius: 46px;
+      border: 9px solid #221E1C;
+      box-shadow:
+        0 32px 84px rgba(0, 0, 0, 0.78),
+        0 0 0 2px rgba(229, 185, 107, 0.28),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    @media (max-width: 480px) {
+      body {
+        background: var(--bg-app);
+      }
+      .phone-frame {
+        max-width: 100%;
+        height: calc(100vh - 50px);
+        max-height: none;
+        border-radius: 26px 26px 0 0;
+        border: none;
+        box-shadow: none;
+      }
+    }
+
+    .phone-scroll {
+      height: 100%;
+      overflow-y: auto;
+      overflow-x: hidden;
+      scroll-behavior: smooth;
+      scrollbar-width: none;
+    }
+    .phone-scroll::-webkit-scrollbar {
+      display: none;
+    }
+
+    .phone-frame.cover-expanded .phone-scroll {
+      overflow-y: hidden;
+      touch-action: none;
+    }
+
+    /* =========================================================
+       HERO COVER & AVATAR PULL-DOWN EXPANSION ANIMATIONS
+       ========================================================= */
+    .hero-wrapper {
+      position: relative;
+      width: 100%;
+      height: 295px;
+      transition: height 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .phone-frame.cover-expanded .hero-wrapper {
+      height: 100%;
+    }
+
+    .hero-gradient-overlay {
+      background: var(--hero-fade);
+      transition: opacity 0.35s ease;
+    }
+
+    .phone-frame.cover-expanded .hero-gradient-overlay {
+      opacity: 0.05;
+    }
+
+    .profile-sheet {
+      position: relative;
+      z-index: 20;
+      margin-top: -125px;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+      will-change: transform;
+    }
+
+    .phone-frame.cover-expanded .profile-sheet {
+      transform: translateY(110%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Circular Avatar Drag & Story Ring */
+    .avatar-drag-target {
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .avatar-drag-target:active {
+      cursor: grabbing;
+    }
+
+    .story-ring-active {
+      padding: 3px;
+      background: linear-gradient(135deg, #B88122 0%, #FFE699 45%, #D49E3B 75%, #FFF2C2 100%);
+      box-shadow: 0 0 20px rgba(229, 185, 107, 0.55);
+    }
+
+    @keyframes bounceDownSubtle {
+      0%, 100% { transform: translateY(0); }
+      50% { transform: translateY(3px); }
+    }
+    .pull-hint-arrow {
+      animation: bounceDownSubtle 1.9s infinite ease-in-out;
+    }
+
+    /* Bold High-Contrast Visitor Follow & Message Buttons */
+    .btn-follow {
+      background: var(--btn-follow-bg);
+      color: var(--btn-follow-text);
+      border: 1.5px solid var(--btn-follow-border);
+      font-weight: 800;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.24);
+      transition: transform 0.16s ease, opacity 0.16s ease;
+    }
+    .btn-follow.is-following {
+      background: var(--btn-following-bg);
+      color: var(--btn-following-text);
+      border-color: var(--accent-gold);
+    }
+    .btn-follow:active {
+      transform: scale(0.97);
+    }
+
+    .btn-message {
+      background: var(--btn-msg-bg);
+      color: var(--btn-msg-text);
+      border: 1.5px solid var(--btn-msg-border);
+      font-weight: 800;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.18);
+      transition: transform 0.16s ease, opacity 0.16s ease;
+    }
+    .btn-message:active {
+      transform: scale(0.97);
+    }
+
+    /* Rounded-Square Social Pill Buttons */
+    .social-squircle {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background-color: var(--social-bg);
+      color: var(--social-text);
+      border: 1px solid var(--social-border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.16);
+      transition: transform 0.18s ease, border-color 0.18s ease;
+      flex-shrink: 0;
+    }
+    .social-squircle:hover {
+      transform: translateY(-2px);
+      border-color: var(--accent-gold);
+    }
+    .social-squircle:active {
+      transform: scale(0.94);
+    }
+
+    /* Guarantee #socialLinksRow is always visible in both themes and modes */
+    #socialLinksRow {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      opacity: 1;
+      visibility: visible;
+      min-height: 40px;
+      width: 100%;
+    }
+
+    /* Toast Notification */
+    .toast-banner {
+      transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================
+       TOP CONTROL BAR: VISITOR / OWNER MODE ONLY (THEME MOVED TO EDIT PROFILE)
+       ========================================================= -->
+  <header class="w-full max-w-[540px] px-3 py-1.5 flex items-center justify-between gap-2 z-50">
+    <!-- Visitor vs Owner View Switch -->
+    <div class="flex items-center bg-[#1C1612] border border-[#362D27] p-1 rounded-full shadow-lg" role="tablist" aria-label="View Mode">
+      <button id="btnModeVisitor" onclick="setViewMode('visitor')"
+        class="px-3.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all bg-[#E5B96B] text-[#120E0B] shadow">
+        <i class="ph-bold ph-eye text-sm"></i>
+        <span>Visitor</span>
+      </button>
+      <button id="btnModeOwner" onclick="setViewMode('owner')"
+        class="px-3.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all text-[#D4C7BA] hover:text-white">
+        <i class="ph-bold ph-pencil-simple text-sm"></i>
+        <span>Owner</span>
+      </button>
+    </div>
+
+    <!-- Read-Only Active Theme Indicator Pill (Theme switcher lives inside Edit Profile) -->
+    <div id="activeThemePill"
+         class="px-3 py-1 rounded-full bg-[#1C1612] border border-[#362D27] text-[11px] font-bold text-[#F5D076] flex items-center gap-1.5 shadow-lg">
+      <span id="activeThemeDot" class="w-2 h-2 rounded-full bg-[#120E0B] border border-[#E5B96B]"></span>
+      <span id="activeThemeLabel">Espresso Gold</span>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       MOBILE VIEWPORT FRAME (max-width: 430px)
+       ========================================================= -->
+  <main id="phoneFrame" class="phone-frame theme-espresso-gold">
+
+    <!-- FULL-COVER EXPANDED OVERLAY CONTROLS -->
+    <div id="expandedCoverControls"
+         class="absolute inset-x-0 top-10 z-40 px-4 flex items-center justify-between opacity-0 pointer-events-none transition-opacity duration-300">
+      <button onclick="collapseFullCover(true)"
+              class="px-3.5 py-2 rounded-full bg-black/70 backdrop-blur-md text-white text-xs font-bold flex items-center gap-1.5 border border-white/25 shadow-lg active:scale-95">
+        <i class="ph-bold ph-arrow-left text-sm"></i>
+        <span>Back</span>
+      </button>
+
+      <div class="px-3 py-1.5 rounded-full bg-black/60 backdrop-blur-md text-white/95 text-[11px] font-medium border border-white/20 flex items-center gap-1.5">
+        <i class="ph-bold ph-arrow-down"></i>
+        <span>Pull down or Back to restore</span>
+      </div>
+    </div>
+
+    <!-- Pull-to-Refresh Pill when Cover is Expanded -->
+    <div id="pullRefreshPill"
+         class="absolute top-20 left-1/2 -translate-x-1/2 z-40 px-4 py-1.5 rounded-full bg-white text-[#120E0B] text-xs font-bold shadow-2xl opacity-0 pointer-events-none transition-all duration-200 flex items-center gap-2">
+      <i class="ph-bold ph-arrows-clockwise animate-spin"></i>
+      <span>Release to restore profile</span>
+    </div>
+
+    <!-- Toast Notification inside Frame -->
+    <div id="phoneToast"
+         class="toast-banner absolute bottom-5 left-4 right-4 z-50 px-4 py-3 rounded-2xl shadow-2xl border flex items-center gap-2.5 opacity-0 translate-y-6 pointer-events-none"
+         style="background-color: var(--bg-surface); border-color: var(--accent-gold); color: var(--text-primary);">
+      <i class="ph-fill ph-check-circle text-lg" style="color: var(--accent-gold);"></i>
+      <span id="phoneToastText" class="text-xs font-semibold">Saved</span>
+    </div>
+
+    <!-- SCROLLABLE PROFILE VIEWPORT -->
+    <div id="phoneScroll" class="phone-scroll">
+
+      <!-- =====================================================
+           1. CLEAN COVER BANNER (1 ACTIVE PHOTO/VIDEO — ZERO CLUTTER)
+           ===================================================== -->
+      <section id="heroWrapper" class="hero-wrapper select-none">
+        <!-- Single Active Cover Photo or Muted Autoplay Looping Video -->
+        <div id="coverMediaStage" class="w-full h-full relative bg-[#1c1612]"></div>
+
+        <!-- Handwritten Cover Script (Top-Left) -->
+        <div class="absolute top-11 left-4 z-10 pointer-events-none select-none">
+          <p id="scriptTextDisplay"
+             class="font-script text-[25px] leading-[0.94] text-white whitespace-pre-line"
+             style="text-shadow: 0 2px 10px rgba(0,0,0,0.55);">Travel
+Explore
+Create
+  ♡</p>
+        </div>
+
+        <!-- Smooth Gradient Fade into App Background -->
+        <div class="hero-gradient-overlay absolute inset-0 pointer-events-none"></div>
+
+        <!-- Top-Right Cover Action Cluster: Settings (Gear) + Edit/Pencil (Owner Only) + Three-Dot Menu -->
+        <div class="absolute top-11 right-4 z-20 flex items-center gap-1.5">
+          <button id="btnCoverSettings" onclick="openSettingsModal()" aria-label="Profile Settings" title="Settings"
+                  class="hidden w-9 h-9 rounded-full bg-white/20 backdrop-blur-md text-white border border-white/25 flex items-center justify-center hover:bg-white/30 transition active:scale-95">
+            <i class="ph-bold ph-gear text-base"></i>
+          </button>
+          <button id="btnCoverEditPencil" onclick="openProfileEditModal(event)" aria-label="Edit Profile" title="Edit Profile & Theme"
+                  class="hidden w-9 h-9 rounded-full bg-white/20 backdrop-blur-md text-white border border-white/25 flex items-center justify-center hover:bg-white/30 transition active:scale-95">
+            <i class="ph-bold ph-pencil-simple text-base"></i>
+          </button>
+          <button onclick="openThreeDotsMenu()" aria-label="More Options" title="More"
+                  class="w-9 h-9 rounded-full bg-white/20 backdrop-blur-md text-white border border-white/25 flex items-center justify-center hover:bg-white/30 transition active:scale-95">
+            <i class="ph-bold ph-dots-three text-lg"></i>
+          </button>
+        </div>
+      </section>
+
+      <!-- =====================================================
+           2. PROFILE IDENTITY & CONTENT SHEET
+           ===================================================== -->
+      <div id="profileSheet" class="profile-sheet px-4 pb-8">
+
+        <!-- Centered Circular Avatar (88px) + Right-Side Owner "Edit Cover" Button -->
+        <div class="relative flex flex-col items-center">
+          <div class="relative flex items-center justify-center w-full">
+            <!-- Circular Avatar (Tap = Story, Pull down = Full-Screen Cover) -->
+            <div id="avatarDragTarget"
+                 title="Tap for Story • Pull down for Full Cover"
+                 class="avatar-drag-target story-ring-active relative w-[88px] h-[88px] rounded-full shadow-2xl">
+              <img id="profileAvatarImg"
+                   src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=85"
+                   onerror="this.src='https://placehold.co/200x200/271f1a/faf5ee?text=MJ'"
+                   alt="Maya Johnson"
+                   class="w-full h-full object-cover rounded-full border-[2px]"
+                   style="border-color: var(--avatar-ring);" />
+
+              <!-- Active Story Badge -->
+              <span id="storyActiveBadge"
+                    class="absolute -top-0.5 -left-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-extrabold uppercase tracking-wider bg-[#E5B96B] text-[#120E0B] border border-[#120E0B] shadow">
+                Story
+              </span>
+
+              <!-- Owner Avatar Camera Badge -->
+              <button id="btnOwnerEditAvatar" onclick="openProfileEditModal(event)"
+                      class="hidden absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#E5B96B] text-[#120E0B] border-2 border-[#120E0B] flex items-center justify-center shadow-md"
+                      title="Edit Profile Photo">
+                <i class="ph-bold ph-camera text-xs"></i>
+              </button>
+            </div>
+
+            <!-- OWNER ONLY: Sleek Edit Cover Icon Button near avatar -->
+            <button id="btnOwnerEditCover" onclick="openCoverManagerModal()"
+                    title="Edit Cover (Up to 3 Photos/Videos)"
+                    class="hidden absolute right-1 bottom-2 px-2.5 py-1.5 rounded-full bg-black/80 backdrop-blur-md text-[#F7D88B] border border-[#E5B96B]/75 text-[10.5px] font-bold flex items-center gap-1 shadow-xl hover:bg-black transition active:scale-95">
+              <i class="ph-bold ph-camera-rotate text-xs"></i>
+              <span>Edit Cover</span>
+            </button>
+          </div>
+
+          <!-- Subtle Pull & Story Cue -->
+          <div class="mt-1 flex items-center gap-1 text-[10px] font-medium opacity-85"
+               style="color: var(--text-muted);">
+            <i class="ph-bold ph-caret-down pull-hint-arrow" style="color: var(--accent-gold);"></i>
+            <span>Tap photo for Story • Pull down for full cover</span>
+          </div>
+        </div>
+
+        <!-- Name + Verified Badge + Bold Gold Shine Tagline + Bold White/Black Bio -->
+        <div class="text-center mt-1 px-1">
+          <div class="inline-flex items-center justify-center gap-1.5">
+            <h1 id="displayName" class="font-editorial text-[31px] font-bold tracking-tight leading-none"
+                style="color: var(--text-primary);">
+              Maya Johnson
+            </h1>
+            <span class="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-[#1D9BF0] text-white shadow-sm shrink-0" title="Verified">
+              <i class="ph-bold ph-check text-[10px]"></i>
+            </span>
+          </div>
+
+          <!-- Pure Metallic Gold Shine Bold Subtitle Tagline (Left-to-Right) -->
+          <p id="displaySubtitle"
+             class="gold-shine-tagline mt-1.5 text-[10.5px] tracking-[0.20em] uppercase">
+            TRAVEL · LIFESTYLE · CONTENT CREATOR
+          </p>
+
+          <!-- Bio Text: Crisp Bold Pure White in Espresso Gold, Crisp Bold Pure Black in Gala Gold Lite -->
+          <p id="displayBio"
+             class="mt-2 text-[12px] font-bold leading-[1.45] max-w-[335px] mx-auto"
+             style="color: var(--bio-color);">
+            Exploring beautiful places, sharing travel tips, style inspiration and real moments around the world. ✈️
+          </p>
+
+          <!-- Owner Quick Profile Edit Trigger -->
+          <div id="ownerProfileEditBar" class="hidden mt-2.5">
+            <button onclick="openProfileEditModal(event)"
+                    class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold border shadow-sm active:scale-95"
+                    style="background-color: var(--accent-gold-soft); border-color: var(--accent-gold); color: var(--text-primary);">
+              <i class="ph-bold ph-note-pencil"></i>
+              <span>Edit Profile & Theme</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ===================================================
+             VISITOR ACTION BAR: BOLD HIGH-CONTRAST FOLLOW & MESSAGE BUTTONS
+             =================================================== -->
+        <div id="visitorActionRow" class="mt-3.5 px-2">
+          <div class="grid grid-cols-2 gap-2.5 max-w-[320px] mx-auto">
+            <button id="btnFollowAction" onclick="toggleFollow()"
+                    class="btn-follow py-2.5 px-4 rounded-full text-xs tracking-wide flex items-center justify-center gap-1.5">
+              <i id="followIcon" class="ph-bold ph-user-plus text-sm"></i>
+              <span id="followLabel">Follow</span>
+            </button>
+            <button onclick="openMessageModal()"
+                    class="btn-message py-2.5 px-4 rounded-full text-xs tracking-wide flex items-center justify-center gap-1.5">
+              <i class="ph-bold ph-chat-circle-dots text-sm"></i>
+              <span>Message</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- ===================================================
+             4-COLUMN HORIZONTAL STATS STRIP: Fans · Following · Beans · Diamonds
+             =================================================== -->
+        <div class="mt-3.5 px-1">
+          <div class="grid grid-cols-4 divide-x rounded-2xl py-2.5 px-1 border"
+               style="background-color: var(--bg-surface); border-color: var(--border-subtle); box-shadow: var(--shadow-card);">
+            <div class="text-center px-1" style="border-color: var(--border-strong);">
+              <p id="statFansDisplay" class="text-[13px] font-extrabold leading-tight" style="color: var(--text-primary);">148.2K</p>
+              <p class="text-[10px] font-semibold mt-0.5" style="color: var(--text-secondary);">Fans</p>
+            </div>
+            <div class="text-center px-1" style="border-color: var(--border-strong);">
+              <p id="statFollowingDisplay" class="text-[13px] font-extrabold leading-tight" style="color: var(--text-primary);">428</p>
+              <p class="text-[10px] font-semibold mt-0.5" style="color: var(--text-secondary);">Following</p>
+            </div>
+            <div class="text-center px-1" style="border-color: var(--border-strong);">
+              <p id="statBeansDisplay" class="text-[13px] font-extrabold leading-tight" style="color: var(--text-primary);">892.5K</p>
+              <p class="text-[10px] font-semibold mt-0.5" style="color: var(--text-secondary);">Beans</p>
+            </div>
+            <div class="text-center px-1" style="border-color: var(--border-strong);">
+              <p id="statDiamondsDisplay" class="text-[13px] font-extrabold leading-tight" style="color: var(--text-primary);">64.1K</p>
+              <p class="text-[10px] font-semibold mt-0.5" style="color: var(--text-secondary);">Diamonds</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ===================================================
+             SOCIAL LINKS ROW + WEBSITE ICON:
+             Facebook, Instagram, X, YouTube, TikTok, Twitch, Website
+             =================================================== -->
+        <div id="socialLinksSection" class="mt-3.5 flex flex-col items-center w-full" style="opacity: 1; visibility: visible;">
+          <div id="socialLinksRow" aria-label="Social and Website Links">
+            <!-- Rendered by JS -->
+          </div>
+
+          <button id="btnOwnerEditSocials" onclick="openSocialEditModal('socials')"
+                  class="hidden mt-2 text-[11px] font-bold underline underline-offset-4 flex items-center gap-1"
+                  style="color: var(--accent-gold);">
+            <i class="ph-bold ph-link"></i>
+            <span>Edit Social Links & Website</span>
+          </button>
+        </div>
+
+        <!-- ===================================================
+             OWNER ONLY: LEFT-ALIGNED GOLDEN SHINE "UPLOAD" BUTTON
+             =================================================== -->
+        <div id="ownerGoldenUploadBar" class="hidden mt-3.5 flex items-center justify-start px-0.5">
+          <button onclick="openCreatorUploadModal('post')"
+                  class="btn-gold-shine px-4 py-2 rounded-full text-[11.5px] tracking-wider uppercase flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-[#120E0B] text-[#F5D076] flex items-center justify-center">
+              <i class="ph-bold ph-plus text-xs"></i>
+            </span>
+            <span>UPLOAD</span>
+          </button>
+        </div>
+
+        <!-- ===================================================
+             4-COLUMN CATEGORY HIGHLIGHTS GRID
+             =================================================== -->
+        <section class="mt-4">
+          <div id="ownerCatBar" class="hidden flex items-center justify-end mb-1.5">
+            <button onclick="openCategoryEditModal()"
+                    class="text-[11px] font-bold flex items-center gap-1"
+                    style="color: var(--accent-gold);">
+              <i class="ph-bold ph-pencil-simple"></i> Edit 4 Cards
+            </button>
+          </div>
+
+          <div id="categoryGrid" class="grid grid-cols-4 gap-2">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+
+        <!-- ===================================================
+             FEATURED VIDEO CARD (16:9 LANDSCAPE)
+             =================================================== -->
+        <section class="mt-3.5">
+          <div class="rounded-[16px] p-2.5 border transition-all"
+               style="background-color: var(--bg-surface); border-color: var(--border-subtle); box-shadow: var(--shadow-card);">
+            <div class="grid grid-cols-12 gap-2.5 items-center">
+              <!-- Left Half: 16:9 Video Preview + Centered Circular Play Button -->
+              <div onclick="openFeaturedVideoModal(0)"
+                   class="col-span-6 relative h-[126px] rounded-[12px] overflow-hidden cursor-pointer group">
+                <img id="featuredThumbImg"
+                     src="https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?auto=format&fit=crop&w=600&q=85"
+                     onerror="this.src='https://placehold.co/400x300/271f1a/faf5ee?text=Santorini'"
+                     alt="A Day in Santorini"
+                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+                <div class="absolute inset-0 bg-black/20 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                  <div class="w-10 h-10 rounded-full bg-white/30 backdrop-blur-md border border-white/60 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                    <i class="ph-fill ph-play text-base ml-0.5"></i>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right Half: Pill Badge, Serif Title, Description, Watch CTA -->
+              <div class="col-span-6 pr-0.5 flex flex-col justify-between">
+                <div>
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="inline-block px-2 py-0.5 rounded-full text-[8px] font-bold tracking-[0.12em] uppercase"
+                          style="background-color: var(--featured-badge-bg); color: var(--featured-badge-text);">
+                      FEATURED VIDEO
+                    </span>
+                    <button id="btnOwnerEditFeatured" onclick="openFeaturedEditModal()"
+                            class="hidden text-[11px]" style="color: var(--accent-gold);" title="Edit Video">
+                      <i class="ph-bold ph-pencil-simple"></i>
+                    </button>
+                  </div>
+
+                  <h2 id="featuredTitle" class="font-editorial text-[19px] font-bold leading-[1.12] mt-1"
+                      style="color: var(--text-primary);">
+                    A Day in Santorini
+                  </h2>
+
+                  <p id="featuredDesc" class="text-[10px] leading-[1.35] mt-1 line-clamp-3"
+                     style="color: var(--text-secondary);">
+                    Exploring hidden gems, eating local food and enjoying the most beautiful views in Greece.
+                  </p>
+                </div>
+
+                <button onclick="openFeaturedVideoModal(0)"
+                        class="mt-2.5 w-full py-1.5 px-2.5 rounded-full text-[10px] font-bold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition"
+                        style="background-color: var(--cta-bg); color: var(--cta-text);">
+                  <span class="w-4 h-3 rounded-[3px] bg-[#120E0B] text-white inline-flex items-center justify-center">
+                    <i class="ph-fill ph-play text-[7px]"></i>
+                  </span>
+                  <span>Watch on YouTube</span>
+                  <i class="ph-bold ph-caret-right text-[9px]"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Additional Uploaded Landscape Long Videos Row -->
+            <div id="extraLongVideosList" class="hidden mt-2.5 pt-2.5 border-t space-y-2"
+                 style="border-color: var(--border-strong);">
+            </div>
+          </div>
+        </section>
+
+        <!-- ===================================================
+             LATEST POSTS & 9:16 REELS GRID (4-COLUMN CARD GRID)
+             =================================================== -->
+        <section class="mt-4">
+          <div class="flex items-center justify-between mb-2 px-0.5">
+            <h2 class="font-editorial text-[19px] font-bold" style="color: var(--text-primary);">
+              Latest Posts
+            </h2>
+            <div class="flex items-center gap-2">
+              <button id="btnOwnerEditPosts" onclick="openPostsEditModal()"
+                      class="hidden text-[11px] font-bold flex items-center gap-1"
+                      style="color: var(--accent-gold);">
+                <i class="ph-bold ph-pencil-simple"></i> Edit
+              </button>
+              <button onclick="openAllPostsModal()"
+                      class="text-[11px] font-semibold flex items-center gap-1 hover:opacity-80"
+                      style="color: var(--text-secondary);">
+                <span>View All</span>
+                <i class="ph-bold ph-arrow-right text-xs"></i>
+              </button>
+            </div>
+          </div>
+
+          <div id="latestPostsGrid" class="grid grid-cols-4 gap-2">
+            <!-- Rendered by JS -->
+          </div>
+        </section>
+
+        <!-- ===================================================
+             MINIMAL LUXURY FOOTER (NO NEWSLETTER / NO PRODUCT SHOP)
+             =================================================== -->
+        <footer class="mt-6 pt-3 text-center">
+          <div class="flex items-center justify-center gap-2.5 text-[13px] font-editorial font-bold"
+               style="color: var(--text-primary);">
+            <span class="w-12 h-[1px]" style="background-color: var(--border-strong);"></span>
+            <span id="footerName">Maya Johnson</span>
+            <span style="color: var(--accent-gold);">♥</span>
+            <span class="w-12 h-[1px]" style="background-color: var(--border-strong);"></span>
+          </div>
+          <div class="mt-1.5 flex items-center justify-center gap-3 text-[10px]"
+               style="color: var(--text-muted);">
+            <button onclick="showToast('Privacy Policy')" class="hover:underline">Privacy</button>
+            <span>|</span>
+            <button onclick="showToast('Terms of Service')" class="hover:underline">Terms</button>
+            <span>|</span>
+            <button onclick="openMessageModal()" class="hover:underline">Contact</button>
+          </div>
+        </footer>
+
+      </div><!-- /profileSheet -->
+    </div><!-- /phoneScroll -->
+
+    <!-- =========================================================
+         FULL-SCREEN 9:16 STORY VIEWER OVERLAY
+         ========================================================= -->
+    <div id="storyViewerOverlay"
+         class="hidden absolute inset-0 z-50 bg-black flex flex-col justify-between select-none">
+      <!-- Top Progress Bars & Creator Header -->
+      <div class="relative z-20 pt-10 px-3 bg-gradient-to-b from-black/80 via-black/40 to-transparent pb-6">
+        <div id="storyProgressBars" class="flex items-center gap-1 mb-2.5"></div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-2">
+            <img id="storyViewerAvatar" src="" class="w-8 h-8 rounded-full object-cover border border-[#E5B96B]" />
+            <div>
+              <p id="storyViewerName" class="text-xs font-bold text-white leading-tight"></p>
+              <p id="storyViewerTime" class="text-[10px] text-white/75"></p>
+            </div>
+          </div>
+          <button onclick="closeStoryViewer()"
+                  class="w-8 h-8 rounded-full bg-white/15 backdrop-blur-md text-white flex items-center justify-center">
+            <i class="ph-bold ph-x text-sm"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Center 9:16 Story Media -->
+      <div id="storyMediaStage" class="absolute inset-0 flex items-center justify-center bg-black"></div>
+
+      <!-- Left/Right Tap Navigation Zones -->
+      <div class="absolute inset-y-24 inset-x-0 z-10 flex">
+        <div onclick="prevStorySlide()" class="w-1/3 h-full cursor-pointer"></div>
+        <div onclick="nextStorySlide()" class="w-2/3 h-full cursor-pointer"></div>
+      </div>
+
+      <!-- Bottom Caption, Tags & Reply Bar -->
+      <div class="relative z-20 p-4 bg-gradient-to-t from-black/90 via-black/55 to-transparent">
+        <p id="storyViewerCaption" class="text-xs font-semibold text-white mb-1"></p>
+        <p id="storyViewerTags" class="text-[11px] font-bold text-[#F5D076] mb-3"></p>
+        <form onsubmit="sendStoryReply(event)" class="flex items-center gap-2">
+          <input id="storyReplyInput" type="text" placeholder="Send a reply to story..."
+                 class="flex-1 px-3.5 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs text-white placeholder-white/65 outline-none" />
+          <button type="submit" class="w-9 h-9 rounded-full bg-[#E5B96B] text-[#120E0B] flex items-center justify-center shrink-0">
+            <i class="ph-bold ph-paper-plane-tilt text-sm"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- =========================================================
+         IN-FRAME MODAL DRAWER (DM, VIDEO, POST, CREATOR UPLOAD STUDIO)
+         ========================================================= -->
+    <div id="modalBackdrop"
+         class="hidden absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end justify-center p-3">
+      <div id="modalCard"
+           class="w-full rounded-3xl p-4 border shadow-2xl max-h-[86%] overflow-y-auto"
+           style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary);">
+      </div>
+    </div>
+
+  </main>
+
+  <script>
+    /* =====================================================================
+       STATE & DEFAULT CONTENT
+       ===================================================================== */
+    const STORAGE_KEY = 'maya_creator_profile_v9';
+
+    const defaultState = {
+      viewMode: 'visitor',
+      theme: 'espresso-gold',
+      isFollowing: false,
+      followersCount: 148200,
+      followingCount: 428,
+      beansCount: 892500,
+      diamondsCount: 64100,
+      isCoverExpanded: false,
+      activeCoverIndex: 0,
+      covers: [
+        {
+          id: 'cov-1',
+          type: 'image',
+          url: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=900&q=85',
+          label: 'Santorini Sun Cover'
+        },
+        {
+          id: 'cov-2',
+          type: 'video',
+          url: 'https://assets.mixkit.co/videos/preview/mixkit-waves-in-the-water-1164-large.mp4',
+          label: 'Aegean Sea Motion Video'
+        },
+        {
+          id: 'cov-3',
+          type: 'image',
+          url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=85',
+          label: 'Amalfi Golden Coast'
+        }
+      ],
+      profile: {
+        name: 'Maya Johnson',
+        subtitle: 'TRAVEL · LIFESTYLE · CONTENT CREATOR',
+        bio: 'Exploring beautiful places, sharing travel tips, style inspiration and real moments around the world. ✈️',
+        scriptText: 'Travel\nExplore\nCreate\n  ♡',
+        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=85'
+      },
+      /* Strictly Facebook, Instagram, X, YouTube, TikTok, Twitch + Website */
+      socials: [
+        { key: 'facebook', name: 'Facebook', icon: 'ph-facebook-logo', url: 'https://facebook.com', enabled: true },
+        { key: 'instagram', name: 'Instagram', icon: 'ph-instagram-logo', url: 'https://instagram.com', enabled: true },
+        { key: 'x', name: 'X', icon: 'ph-x-logo', url: 'https://x.com', enabled: true },
+        { key: 'youtube', name: 'YouTube', icon: 'ph-youtube-logo', url: 'https://youtube.com', enabled: true },
+        { key: 'tiktok', name: 'TikTok', icon: 'ph-tiktok-logo', url: 'https://tiktok.com', enabled: true },
+        { key: 'twitch', name: 'Twitch', icon: 'ph-twitch-logo', url: 'https://twitch.tv', enabled: true },
+        { key: 'website', name: 'Website', icon: 'ph-globe', url: 'https://mayajohnson.travel', enabled: true }
+      ],
+      categories: [
+        {
+          id: 'cat-1',
+          title: 'My Outfits',
+          subtitle: 'Shop my looks',
+          icon: 'ph-camera',
+          image: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=500&q=80',
+          details: 'Curated linen sets, oversized tortoiseshell sunglasses, woven resort totes, and sunset dinner dresses.'
+        },
+        {
+          id: 'cat-2',
+          title: 'Travel Blog',
+          subtitle: 'Tips & Guides',
+          icon: 'ph-map-pin',
+          image: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?auto=format&fit=crop&w=500&q=80',
+          details: 'Step-by-step itineraries, boutique cliffside hotels, and quiet golden-hour photo spots across Greece & Italy.'
+        },
+        {
+          id: 'cat-3',
+          title: 'Destinations',
+          subtitle: 'My favorite places',
+          icon: 'ph-airplane-tilt',
+          image: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?auto=format&fit=crop&w=500&q=80',
+          details: 'Oia Santorini, Positano, Lake Como, Mallorca, and Kyoto — interactive maps & seasonal recommendations.'
+        },
+        {
+          id: 'cat-4',
+          title: 'My Essentials',
+          subtitle: 'Travel must-haves',
+          icon: 'ph-handbag',
+          image: 'https://images.unsplash.com/photo-1521369909029-2afed882baee?auto=format&fit=crop&w=500&q=80',
+          details: 'Compact mirrorless camera kit, SPF 50 glow serum, packable straw hat, and universal travel adapter.'
+        }
+      ],
+      longVideos: [
+        {
+          id: 'vid-featured',
+          title: 'A Day in Santorini',
+          description: 'Exploring hidden gems, eating local food and enjoying the most beautiful views in Greece.',
+          thumbnail: 'https://images.unsplash.com/photo-1570077188670-e3a8d69ac5ff?auto=format&fit=crop&w=700&q=85',
+          videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-waves-in-the-water-1164-large.mp4',
+          tags: '#Santorini #GreeceTravel #LuxuryVlog',
+          duration: '14:28'
+        }
+      ],
+      posts: [
+        {
+          id: 'post-1',
+          kind: 'post',
+          aspect: '9:16',
+          title: 'My 5 Travel Tips for Greece',
+          image: 'https://images.unsplash.com/photo-1533105079780-92b9be482077?auto=format&fit=crop&w=500&q=80',
+          mediaUrl: '',
+          caption: '1. Catch sunrise in Oia before 7 AM. 2. Book caldera ferries early. 3. Pack breathable linen.',
+          tags: '#Greece #SantoriniTips #TravelGuide',
+          likes: 4820
+        },
+        {
+          id: 'post-2',
+          kind: 'post',
+          aspect: '9:16',
+          title: "What's in My Travel Bag?",
+          image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=500&q=80',
+          mediaUrl: '',
+          caption: 'Every carry-on essential I never fly without: leather passport sleeve, classic frames, and 35mm lens.',
+          tags: '#WhatsInMyBag #TravelEssentials #Style',
+          likes: 3190
+        },
+        {
+          id: 'post-3',
+          kind: 'reel',
+          aspect: '9:16',
+          title: 'Top 10 Beaches in Europe',
+          image: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=500&q=80',
+          mediaUrl: 'https://assets.mixkit.co/videos/preview/mixkit-waves-in-the-water-1164-large.mp4',
+          caption: 'Crystal turquoise coves from Zakynthos to Sardinia that feel like a private paradise.',
+          tags: '#EuropeSummer #Reels #HiddenBeaches',
+          likes: 8410
+        },
+        {
+          id: 'post-4',
+          kind: 'post',
+          aspect: '9:16',
+          title: 'A Week in Amalfi Coast',
+          image: 'https://images.unsplash.com/photo-1534008897995-27a23e859048?auto=format&fit=crop&w=500&q=80',
+          mediaUrl: '',
+          caption: 'Lemon groves, cliffside terraces, and sunset boat rides along Positano and Ravello.',
+          tags: '#AmalfiCoast #Italy #Positano',
+          likes: 6250
+        }
+      ],
+      stories: [
+        {
+          id: 'story-1',
+          type: 'image',
+          url: 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=700&q=85',
+          caption: 'Morning espresso overlooking the caldera ☕✨',
+          tags: '#SantoriniMorning #Oia #TravelDiary',
+          timeAgo: '2h ago'
+        }
+      ],
+      messages: [
+        {
+          from: 'creator',
+          text: 'Hey! Thanks for visiting my profile ✨ Feel free to ask about travel guides or brand collaborations.',
+          time: 'Just now'
+        }
+      ]
+    };
+
+    let state = loadState();
+    let activeStoryIndex = 0;
+    let storyTimer = null;
+
+    function loadState() {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return {
+            ...defaultState,
+            ...parsed,
+            profile: { ...defaultState.profile, ...(parsed.profile || {}) },
+            socials: parsed.socials && parsed.socials.length ? parsed.socials : defaultState.socials,
+            covers: parsed.covers && parsed.covers.length ? parsed.covers : defaultState.covers,
+            longVideos: parsed.longVideos && parsed.longVideos.length ? parsed.longVideos : defaultState.longVideos,
+            posts: parsed.posts && parsed.posts.length ? parsed.posts : defaultState.posts,
+            stories: parsed.stories ? parsed.stories : defaultState.stories
+          };
+        }
+      } catch (e) {
+        console.warn('Storage load fallback:', e);
+      }
+      return JSON.parse(JSON.stringify(defaultState));
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Storage save skipped:', e);
+      }
+    }
+
+    /* =====================================================================
+       RENDER FUNCTIONS
+       ===================================================================== */
+    function renderAll() {
+      applyThemeUI();
+      applyViewModeUI();
+      renderCoverStage();
+      renderProfileInfo();
+      renderStatsBar();
+      renderStoryRingState();
+      renderSocialLinks();
+      renderCategories();
+      renderFeaturedAndLongVideos();
+      renderPosts();
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode === 'owner' ? 'owner' : 'visitor';
+      saveState();
+      applyViewModeUI();
+    }
+
+    function applyThemeUI() {
+      const frame = document.getElementById('phoneFrame');
+      const dot = document.getElementById('activeThemeDot');
+      const label = document.getElementById('activeThemeLabel');
+
+      frame.classList.remove('theme-espresso-gold', 'theme-gala-lite');
+      if (state.theme === 'gala-lite') {
+        frame.classList.add('theme-gala-lite');
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#FBF8F3] border border-[#E5B96B]';
+        if (label) label.textContent = 'Gala Gold Lite';
+      } else {
+        frame.classList.add('theme-espresso-gold');
+        if (dot) dot.className = 'w-2 h-2 rounded-full bg-[#120E0B] border border-[#E5B96B]';
+        if (label) label.textContent = 'Espresso Gold';
+      }
+
+      const modalEsp = document.getElementById('modalThemeEspresso');
+      const modalLite = document.getElementById('modalThemeLite');
+      if (modalEsp && modalLite) {
+        if (state.theme === 'gala-lite') {
+          modalLite.className = 'py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 border-2 border-[#B8862D] bg-[#FBF8F3] text-[#1B1410] shadow';
+          modalEsp.className = 'py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border opacity-75';
+        } else {
+          modalEsp.className = 'py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 border-2 border-[#E5B96B] bg-[#120E0B] text-[#F7D88B] shadow';
+          modalLite.className = 'py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border opacity-75';
+        }
+      }
+    }
+
+    function selectThemeFromEditProfile(themeKey) {
+      state.theme = themeKey;
+      saveState();
+      applyThemeUI();
+      showToast(themeKey === 'gala-lite' ? 'Theme set to Gala Gold Lite' : 'Theme set to Espresso Gold');
+    }
+
+    function applyViewModeUI() {
+      const isOwner = state.viewMode === 'owner';
+      const btnVis = document.getElementById('btnModeVisitor');
+      const btnOwn = document.getElementById('btnModeOwner');
+
+      if (isOwner) {
+        btnOwn.className = 'px-3.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all bg-[#E5B96B] text-[#120E0B] shadow';
+        btnVis.className = 'px-3.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all text-[#D4C7BA] hover:text-white';
+      } else {
+        btnVis.className = 'px-3.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all bg-[#E5B96B] text-[#120E0B] shadow';
+        btnOwn.className = 'px-3.5 py-1 rounded-full text-xs font-bold flex items-center gap-1.5 transition-all text-[#D4C7BA] hover:text-white';
+      }
+
+      document.getElementById('visitorActionRow').classList.toggle('hidden', isOwner);
+
+      // Owner-only controls (strictly hidden in Visitor mode)
+      document.getElementById('btnCoverSettings').classList.toggle('hidden', !isOwner);
+      document.getElementById('btnCoverEditPencil').classList.toggle('hidden', !isOwner);
+      document.getElementById('btnOwnerEditCover').classList.toggle('hidden', !isOwner);
+      document.getElementById('btnOwnerEditAvatar').classList.toggle('hidden', !isOwner);
+      document.getElementById('ownerProfileEditBar').classList.toggle('hidden', !isOwner);
+      document.getElementById('btnOwnerEditSocials').classList.toggle('hidden', !isOwner);
+      document.getElementById('ownerGoldenUploadBar').classList.toggle('hidden', !isOwner);
+      document.getElementById('ownerCatBar').classList.toggle('hidden', !isOwner);
+      document.getElementById('btnOwnerEditFeatured').classList.toggle('hidden', !isOwner);
+      document.getElementById('btnOwnerEditPosts').classList.toggle('hidden', !isOwner);
+
+      updateFollowButtonUI();
+      renderSocialLinks();
+    }
+
+    function renderCoverStage() {
+      const stage = document.getElementById('coverMediaStage');
+      if (!stage) return;
+      const list = state.covers && state.covers.length ? state.covers : defaultState.covers;
+      const idx = Math.max(0, Math.min(state.activeCoverIndex || 0, list.length - 1));
+      state.activeCoverIndex = idx;
+      const item = list[idx];
+
+      if (item && item.type === 'video') {
+        stage.innerHTML = `
+          <video src="${item.url}" autoplay muted loop playsinline
+                 class="w-full h-full object-cover object-top"></video>
+        `;
+      } else {
+        const safeUrl = (item && item.url) ? item.url : defaultState.covers[0].url;
+        stage.innerHTML = `
+          <img src="${safeUrl}"
+               onerror="this.src='https://placehold.co/900x600/271f1a/faf5ee?text=Cover'"
+               alt="${item && item.label ? item.label : 'Cover'}"
+               class="w-full h-full object-cover object-top" />
+        `;
+      }
+    }
+
+    function getSocialSvgIcon(key) {
+      const icons = {
+        facebook: '<svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 9H16V6h-2.5C11.57 6 10 7.57 10 9.5V11H8v3h2v7h3v-7h2.2l.8-3H13V9.5c0-.28.22-.5.5-.5Z"/></svg>',
+        instagram: '<svg class="w-4 h-4 fill-none stroke-current" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>',
+        x: '<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>',
+        youtube: '<svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M21.58 7.19a2.75 2.75 0 0 0-1.94-1.95C17.92 4.78 12 4.78 12 4.78s-5.92 0-7.64.46A2.75 2.75 0 0 0 2.42 7.19 28.8 28.8 0 0 0 2 12a28.8 28.8 0 0 0 .42 4.81 2.75 2.75 0 0 0 1.94 1.95c1.72.46 7.64.46 7.64.46s5.92 0 7.64-.46a2.75 2.75 0 0 0 1.94-1.95A28.8 28.8 0 0 0 22 12a28.8 28.8 0 0 0-.42-4.81ZM10 15.1V8.9l5.2 3.1-5.2 3.1Z"/></svg>',
+        tiktok: '<svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1.04-.1Z"/></svg>',
+        twitch: '<svg class="w-4 h-4 fill-current" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h17v11.5L16.5 19H12l-3 3H6v-3H3V6l1-3Zm2 2v12h3.5v3l3-3h3.2L19 13.7V5H6Zm4 4h2v5h-2V9Zm5 0h2v5h-2V9Z"/></svg>',
+        website: '<svg class="w-4 h-4 fill-none stroke-current" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14.5 14.5 0 0 1 0 18M12 3a14.5 14.5 0 0 0 0 18"/></svg>'
+      };
+      return icons[key] || icons.website;
+    }
+
+    function renderSocialLinks() {
+      const container = document.getElementById('socialLinksRow');
+      if (!container) return;
+
+      const baseOrder = ['facebook', 'instagram', 'x', 'youtube', 'tiktok', 'twitch', 'website'];
+      const savedList = Array.isArray(state.socials) ? state.socials : [];
+
+      const visibleItems = baseOrder.map((key) => {
+        const defItem = defaultState.socials.find((d) => d.key === key) || {
+          key,
+          name: key.charAt(0).toUpperCase() + key.slice(1),
+          icon: 'ph-globe',
+          url: '',
+          enabled: true
+        };
+        const savedItem = savedList.find((s) => s.key === key) || {};
+        const cleanUrl = typeof savedItem.url === 'string' ? savedItem.url.trim() : '';
+        return {
+          ...defItem,
+          ...savedItem,
+          url: cleanUrl,
+          enabled: true
+        };
+      });
+
+      state.socials = visibleItems;
+
+      container.innerHTML = visibleItems.map((s) => {
+        const hasUrl = Boolean(s.url);
+        const safeHref = hasUrl ? s.url : '#';
+        const titleText = hasUrl ? `${s.name} (${s.url})` : `${s.name} — Link not set`;
+        return `
+          <a href="${safeHref}"
+             target="${hasUrl ? '_blank' : '_self'}"
+             rel="noopener noreferrer"
+             data-social-key="${s.key}"
+             onclick="handleSocialClick(event, '${s.key}')"
+             aria-label="${s.name}"
+             title="${titleText}"
+             class="social-squircle ${hasUrl ? '' : 'opacity-80'}">
+            ${getSocialSvgIcon(s.key)}
+          </a>
+        `;
+      }).join('');
+    }
+
+    function handleSocialClick(e, key) {
+      e.preventDefault();
+      const item = (state.socials || []).find((s) => s.key === key);
+      const name = item ? item.name : key;
+      const url = item && typeof item.url === 'string' ? item.url.trim() : '';
+
+      if (state.viewMode === 'owner') {
+        openSocialEditModal(key === 'website' ? 'website' : 'socials');
+        return;
+      }
+
+      if (url) {
+        if (key === 'website') {
+          window.open(url, '_blank', 'noopener,noreferrer');
+        } else {
+          showToast(`Opening ${name}: ${url}`);
+        }
+      } else {
+        showToast(`${name} link hasn't been added yet`);
+      }
+    }
+
+    function renderProfileInfo() {
+      document.getElementById('displayName').textContent = state.profile.name;
+      document.getElementById('footerName').textContent = state.profile.name;
+      document.getElementById('displaySubtitle').textContent = state.profile.subtitle;
+      document.getElementById('displayBio').textContent = state.profile.bio;
+      document.getElementById('scriptTextDisplay').textContent = state.profile.scriptText;
+      document.getElementById('profileAvatarImg').src = state.profile.avatar;
+    }
+
+    function formatCompactStat(num) {
+      if (num >= 1000000) return (num / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+      if (num >= 1000) return (num / 1000).toFixed(1).replace(/\.0$/, '') + 'K';
+      return String(num);
+    }
+
+    function renderStatsBar() {
+      const fansTotal = (state.followersCount ?? 148200) + (state.isFollowing ? 1 : 0);
+      document.getElementById('statFansDisplay').textContent = formatCompactStat(fansTotal);
+      document.getElementById('statFollowingDisplay').textContent = formatCompactStat(state.followingCount ?? 428);
+      document.getElementById('statBeansDisplay').textContent = formatCompactStat(state.beansCount ?? 892500);
+      document.getElementById('statDiamondsDisplay').textContent = formatCompactStat(state.diamondsCount ?? 64100);
+    }
+
+    function renderStoryRingState() {
+      const avatarTarget = document.getElementById('avatarDragTarget');
+      const badge = document.getElementById('storyActiveBadge');
+      const hasStories = state.stories && state.stories.length > 0;
+      avatarTarget.classList.toggle('story-ring-active', hasStories);
+      badge.classList.toggle('hidden', !hasStories);
+    }
+
+    function renderCategories() {
+      const grid = document.getElementById('categoryGrid');
+      grid.innerHTML = state.categories.map((cat, idx) => `
+        <div onclick="openCategoryDetail(${idx})"
+             class="relative h-[112px] rounded-[15px] overflow-hidden cursor-pointer group border shadow-md"
+             style="border-color: var(--border-subtle);">
+          <img src="${cat.image}"
+               onerror="this.src='https://placehold.co/300x400/271f1a/faf5ee?text=${encodeURIComponent(cat.title)}'"
+               alt="${cat.title}"
+               class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+          <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent"></div>
+
+          <!-- Circular White-Backed Icon -->
+          <div class="absolute bottom-[36px] left-2 w-6 h-6 rounded-full bg-white text-[#120E0B] flex items-center justify-center shadow">
+            <i class="ph-fill ${cat.icon} text-xs"></i>
+          </div>
+
+          <!-- Title, Subtitle & Chevron Pill -->
+          <div class="absolute bottom-2 left-2 right-1.5 flex items-end justify-between gap-1">
+            <div class="min-w-0">
+              <p class="text-[10px] font-bold text-white leading-tight truncate">${cat.title}</p>
+              <p class="text-[8px] text-white/80 leading-tight truncate">${cat.subtitle}</p>
+            </div>
+            <span class="w-4 h-4 rounded-full bg-white/25 backdrop-blur-sm text-white flex items-center justify-center shrink-0">
+              <i class="ph-bold ph-caret-right text-[8px]"></i>
+            </span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderFeaturedAndLongVideos() {
+      const featured = state.longVideos[0] || defaultState.longVideos[0];
+      document.getElementById('featuredThumbImg').src = featured.thumbnail;
+      document.getElementById('featuredTitle').textContent = featured.title;
+      document.getElementById('featuredDesc').textContent = featured.description;
+
+      const extraList = document.getElementById('extraLongVideosList');
+      const extras = state.longVideos.slice(1);
+      if (extras.length === 0) {
+        extraList.classList.add('hidden');
+        extraList.innerHTML = '';
+      } else {
+        extraList.classList.remove('hidden');
+        extraList.innerHTML = extras.map((vid, idx) => `
+          <div onclick="openFeaturedVideoModal(${idx + 1})"
+               class="flex items-center gap-2.5 p-1.5 rounded-xl cursor-pointer transition hover:opacity-90"
+               style="background-color: var(--bg-surface-alt);">
+            <div class="relative w-24 h-14 rounded-lg overflow-hidden shrink-0">
+              <img src="${vid.thumbnail}" class="w-full h-full object-cover" />
+              <div class="absolute inset-0 bg-black/25 flex items-center justify-center">
+                <i class="ph-fill ph-play-circle text-white text-xl"></i>
+              </div>
+              <span class="absolute bottom-1 right-1 px-1 rounded bg-black/75 text-white text-[8px] font-bold">16:9</span>
+            </div>
+            <div class="min-w-0 flex-1">
+              <p class="text-[11px] font-bold truncate" style="color: var(--text-primary);">${vid.title}</p>
+              <p class="text-[9.5px] line-clamp-1 mt-0.5" style="color: var(--text-secondary);">${vid.description}</p>
+              <p class="text-[9px] font-bold mt-0.5" style="color: var(--accent-gold);">${vid.tags || ''}</p>
+            </div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function renderPosts() {
+      const grid = document.getElementById('latestPostsGrid');
+      const visiblePosts = state.posts.slice(0, 4);
+      grid.innerHTML = visiblePosts.map((post, idx) => `
+        <div onclick="openPostDetail(${idx})"
+             class="rounded-[12px] overflow-hidden cursor-pointer group border flex flex-col shadow-sm"
+             style="background-color: var(--post-footer-bg); border-color: var(--border-subtle);">
+          <div class="relative h-[66px] overflow-hidden">
+            <img src="${post.image}"
+                 onerror="this.src='https://placehold.co/300x300/271f1a/faf5ee?text=Post'"
+                 alt="${post.title}"
+                 class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+            ${post.kind === 'reel' ? `
+              <span class="absolute top-1 right-1 w-4 h-4 rounded-full bg-black/65 text-white flex items-center justify-center">
+                <i class="ph-fill ph-play text-[8px]"></i>
+              </span>
+            ` : ''}
+          </div>
+          <div class="p-1.5 flex items-center justify-between gap-1 flex-1"
+               style="background-color: var(--post-footer-bg); color: var(--post-footer-text);">
+            <p class="text-[8.5px] font-bold leading-[1.18] line-clamp-2">${post.title}</p>
+            <span class="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+                  style="background-color: var(--post-arrow-bg); color: var(--post-arrow-text);">
+              <i class="ph-bold ph-arrow-right text-[8px]"></i>
+            </span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /* =====================================================================
+       VISITOR FOLLOW & MESSAGE ACTIONS
+       ===================================================================== */
+    function toggleFollow() {
+      state.isFollowing = !state.isFollowing;
+      saveState();
+      updateFollowButtonUI();
+      renderStatsBar();
+      showToast(state.isFollowing ? `Following ${state.profile.name} ✨` : `Unfollowed ${state.profile.name}`);
+    }
+
+    function updateFollowButtonUI() {
+      const btn = document.getElementById('btnFollowAction');
+      const icon = document.getElementById('followIcon');
+      const label = document.getElementById('followLabel');
+      if (state.isFollowing) {
+        btn.classList.add('is-following');
+        icon.className = 'ph-bold ph-check text-sm';
+        label.textContent = 'Following';
+      } else {
+        btn.classList.remove('is-following');
+        icon.className = 'ph-bold ph-user-plus text-sm';
+        label.textContent = 'Follow';
+      }
+    }
+
+    /* =====================================================================
+       CIRCULAR PHOTO GESTURES:
+       1. Quick Tap -> Opens 9:16 Story Viewer
+       2. Pull Down -> Expands Full-Screen Cover
+       3. Phone Back Button (popstate) OR Pull Down from Top -> Restores Profile
+       ===================================================================== */
+    (function setupAvatarAndCoverGestures() {
+      const avatarEl = document.getElementById('avatarDragTarget');
+      const phoneScroll = document.getElementById('phoneScroll');
+      const pullRefreshPill = document.getElementById('pullRefreshPill');
+
+      let startY = 0;
+      let currentDeltaY = 0;
+      let isDraggingAvatar = false;
+      let didDragMove = false;
+
+      avatarEl.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('button')) return;
+        isDraggingAvatar = true;
+        didDragMove = false;
+        startY = e.clientY;
+        currentDeltaY = 0;
+        avatarEl.setPointerCapture(e.pointerId);
+      });
+
+      avatarEl.addEventListener('pointermove', (e) => {
+        if (!isDraggingAvatar) return;
+        currentDeltaY = e.clientY - startY;
+        if (Math.abs(currentDeltaY) > 6) {
+          didDragMove = true;
+        }
+        if (currentDeltaY > 0 && !state.isCoverExpanded) {
+          const clamped = Math.min(currentDeltaY, 110);
+          avatarEl.style.transform = `translateY(${clamped * 0.45}px) scale(${1 + clamped * 0.0012})`;
+        }
+      });
+
+      function finishAvatarGesture(e) {
+        if (!isDraggingAvatar) return;
+        isDraggingAvatar = false;
+        avatarEl.style.transform = '';
+        try { avatarEl.releasePointerCapture(e.pointerId); } catch (_) {}
+
+        if (currentDeltaY > 42 && !state.isCoverExpanded) {
+          expandFullCover();
+        } else if (!didDragMove) {
+          openStoryViewer();
+        }
+        currentDeltaY = 0;
+      }
+
+      avatarEl.addEventListener('pointerup', finishAvatarGesture);
+      avatarEl.addEventListener('pointercancel', finishAvatarGesture);
+
+      // Pull down from top while cover is expanded to restore original profile
+      let refreshStartY = 0;
+      let refreshDeltaY = 0;
+      let isPullingToRestore = false;
+
+      phoneScroll.addEventListener('touchstart', (e) => {
+        if (state.isCoverExpanded && phoneScroll.scrollTop <= 0) {
+          isPullingToRestore = true;
+          refreshStartY = e.touches[0].clientY;
+          refreshDeltaY = 0;
+        }
+      }, { passive: true });
+
+      phoneScroll.addEventListener('touchmove', (e) => {
+        if (!isPullingToRestore || !state.isCoverExpanded) return;
+        refreshDeltaY = e.touches[0].clientY - refreshStartY;
+        if (refreshDeltaY > 18) {
+          pullRefreshPill.style.opacity = '1';
+          pullRefreshPill.style.transform = `translate(-50%, ${Math.min(refreshDeltaY * 0.3, 28)}px)`;
+        }
+      }, { passive: true });
+
+      phoneScroll.addEventListener('touchend', () => {
+        if (!isPullingToRestore) return;
+        isPullingToRestore = false;
+        pullRefreshPill.style.opacity = '0';
+        pullRefreshPill.style.transform = 'translate(-50%, 0)';
+        if (refreshDeltaY > 55 && state.isCoverExpanded) {
+          collapseFullCover(true);
+        }
+        refreshDeltaY = 0;
+      });
+
+      // Mouse wheel upward pull when cover is expanded
+      phoneScroll.addEventListener('wheel', (e) => {
+        if (state.isCoverExpanded && e.deltaY < -35) {
+          collapseFullCover(true);
+        }
+      }, { passive: true });
+
+      // Phone / Browser Back Button listener
+      window.addEventListener('popstate', () => {
+        if (state.isCoverExpanded) {
+          collapseFullCover(false);
+        }
+      });
+    })();
+
+    function expandFullCover() {
+      if (state.isCoverExpanded) return;
+      state.isCoverExpanded = true;
+      const frame = document.getElementById('phoneFrame');
+      const controls = document.getElementById('expandedCoverControls');
+      const phoneScroll = document.getElementById('phoneScroll');
+      if (phoneScroll) {
+        phoneScroll.scrollTop = 0;
+      }
+      frame.classList.add('cover-expanded');
+      controls.classList.remove('opacity-0', 'pointer-events-none');
+      controls.classList.add('opacity-100');
+
+      try {
+        history.pushState({ coverExpanded: true }, '');
+      } catch (_) {}
+    }
+
+    function collapseFullCover(syncHistory) {
+      if (!state.isCoverExpanded) return;
+      state.isCoverExpanded = false;
+      const frame = document.getElementById('phoneFrame');
+      const controls = document.getElementById('expandedCoverControls');
+      const phoneScroll = document.getElementById('phoneScroll');
+      frame.classList.remove('cover-expanded');
+      if (phoneScroll) {
+        phoneScroll.scrollTop = 0;
+      }
+      controls.classList.add('opacity-0', 'pointer-events-none');
+      controls.classList.remove('opacity-100');
+
+      if (syncHistory && history.state && history.state.coverExpanded) {
+        try { history.back(); } catch (_) {}
+      }
+    }
+
+    /* =====================================================================
+       9:16 STORY VIEWER
+       ===================================================================== */
+    function openStoryViewer() {
+      if (!state.stories || state.stories.length === 0) {
+        if (state.viewMode === 'owner') {
+          openCreatorUploadModal('story');
+        } else {
+          showToast('No active story right now');
+        }
+        return;
+      }
+      activeStoryIndex = 0;
+      document.getElementById('storyViewerOverlay').classList.remove('hidden');
+      renderStorySlide();
+    }
+
+    function closeStoryViewer() {
+      document.getElementById('storyViewerOverlay').classList.add('hidden');
+      if (storyTimer) {
+        clearTimeout(storyTimer);
+        storyTimer = null;
+      }
+    }
+
+    function renderStorySlide() {
+      if (storyTimer) clearTimeout(storyTimer);
+      const stories = state.stories;
+      if (!stories || stories.length === 0 || activeStoryIndex >= stories.length) {
+        closeStoryViewer();
+        return;
+      }
+
+      const story = stories[activeStoryIndex];
+      document.getElementById('storyViewerAvatar').src = state.profile.avatar;
+      document.getElementById('storyViewerName').textContent = state.profile.name;
+      document.getElementById('storyViewerTime').textContent = story.timeAgo || 'Just now';
+      document.getElementById('storyViewerCaption').textContent = story.caption || '';
+      document.getElementById('storyViewerTags').textContent = story.tags || '';
+
+      const bars = document.getElementById('storyProgressBars');
+      bars.innerHTML = stories.map((_, i) => `
+        <div class="h-1 flex-1 rounded-full overflow-hidden bg-white/30">
+          <div class="h-full bg-[#F5D076] transition-all duration-300" style="width: ${i <= activeStoryIndex ? '100%' : '0%'};"></div>
+        </div>
+      `).join('');
+
+      const stage = document.getElementById('storyMediaStage');
+      if (story.type === 'video') {
+        stage.innerHTML = `<video src="${story.url}" autoplay playsinline loop class="w-full h-full object-cover"></video>`;
+      } else {
+        stage.innerHTML = `<img src="${story.url}" class="w-full h-full object-cover" />`;
+      }
+
+      storyTimer = setTimeout(() => {
+        nextStorySlide();
+      }, 6500);
+    }
+
+    function nextStorySlide() {
+      if (activeStoryIndex < state.stories.length - 1) {
+        activeStoryIndex++;
+        renderStorySlide();
+      } else {
+        closeStoryViewer();
+      }
+    }
+
+    function prevStorySlide() {
+      if (activeStoryIndex > 0) {
+        activeStoryIndex--;
+        renderStorySlide();
+      }
+    }
+
+    function sendStoryReply(e) {
+      e.preventDefault();
+      const input = document.getElementById('storyReplyInput');
+      const val = input.value.trim();
+      if (!val) return;
+      state.messages.push({
+        from: 'visitor',
+        text: `Replied to your story: "${val}"`,
+        time: 'Just now'
+      });
+      saveState();
+      input.value = '';
+      showToast('Reply sent to Maya ✨');
+    }
+
+    /* =====================================================================
+       MODAL SYSTEM & OWNER STUDIO
+       ===================================================================== */
+    function openModal(htmlContent) {
+      const backdrop = document.getElementById('modalBackdrop');
+      const card = document.getElementById('modalCard');
+      card.innerHTML = htmlContent;
+      backdrop.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.add('hidden');
+    }
+
+    document.getElementById('modalBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modalBackdrop') closeModal();
+    });
+
+    /* Top-Right Three-Dots Menu */
+    function openThreeDotsMenu() {
+      const isOwner = state.viewMode === 'owner';
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">Profile Options</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="space-y-2">
+          <button onclick="copyProfileLink()"
+                  class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border"
+                  style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <span class="flex items-center gap-2"><i class="ph-bold ph-link"></i> Copy Profile Link</span>
+            <i class="ph-bold ph-copy"></i>
+          </button>
+          <button onclick="closeModal(); expandFullCover();"
+                  class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border"
+                  style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <span class="flex items-center gap-2"><i class="ph-bold ph-corners-out"></i> View Full-Screen Cover</span>
+            <i class="ph-bold ph-arrow-right"></i>
+          </button>
+          ${isOwner ? `
+            <button onclick="closeModal(); openCreatorUploadModal('post');"
+                    class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between btn-gold-shine">
+              <span class="flex items-center gap-2"><i class="ph-bold ph-upload-simple"></i> UPLOAD Story / Photo-Reels / Video</span>
+              <i class="ph-bold ph-arrow-right"></i>
+            </button>
+            <button onclick="closeModal(); openCoverManagerModal();"
+                    class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border"
+                    style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+              <span class="flex items-center gap-2"><i class="ph-bold ph-images"></i> Manage Cover Photos & Videos (Max 3)</span>
+              <i class="ph-bold ph-arrow-right"></i>
+            </button>
+          ` : ''}
+        </div>
+      `);
+    }
+
+    function copyProfileLink() {
+      const dummy = document.createElement('input');
+      dummy.value = 'https://mayajohnson.travel/@maya';
+      document.body.appendChild(dummy);
+      dummy.select();
+      try { document.execCommand('copy'); } catch (_) {}
+      document.body.removeChild(dummy);
+      closeModal();
+      showToast('Profile link copied to clipboard');
+    }
+
+    /* Visitor Direct Message Modal */
+    function openMessageModal() {
+      const msgsHtml = state.messages.map(m => `
+        <div class="flex ${m.from === 'visitor' ? 'justify-end' : 'justify-start'}">
+          <div class="max-w-[82%] px-3.5 py-2 rounded-2xl text-xs leading-relaxed ${
+            m.from === 'visitor'
+              ? 'bg-[#E5B96B] text-[#120E0B] font-semibold'
+              : 'border'
+          }" style="${m.from !== 'visitor' ? 'background-color: var(--bg-surface-alt); border-color: var(--border-subtle);' : ''}">
+            <p>${m.text}</p>
+            <span class="block text-[9px] opacity-65 mt-0.5">${m.time}</span>
+          </div>
+        </div>
+      `).join('');
+
+      openModal(`
+        <div class="flex items-center justify-between pb-2.5 mb-3 border-b" style="border-color: var(--border-strong);">
+          <div class="flex items-center gap-2.5">
+            <img src="${state.profile.avatar}" class="w-9 h-9 rounded-full object-cover border" style="border-color: var(--accent-gold);" />
+            <div>
+              <h3 class="text-sm font-bold leading-tight">${state.profile.name}</h3>
+              <p class="text-[10px]" style="color: var(--accent-gold);">● Direct Message</p>
+            </div>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+
+        <div id="dmThreadBox" class="space-y-2.5 max-h-52 overflow-y-auto mb-3 pr-1">
+          ${msgsHtml}
+        </div>
+
+        <form onsubmit="sendDirectMessage(event)" class="flex items-center gap-2">
+          <input id="dmInputField" type="text" required placeholder="Write a message to ${state.profile.name}..."
+                 class="flex-1 px-3.5 py-2.5 rounded-full text-xs border outline-none"
+                 style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);" />
+          <button type="submit" class="px-4 py-2.5 rounded-full text-xs font-extrabold btn-follow">
+            Send
+          </button>
+        </form>
+      `);
+    }
+
+    function sendDirectMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById('dmInputField');
+      const text = input.value.trim();
+      if (!text) return;
+      state.messages.push({ from: 'visitor', text, time: 'Just now' });
+      saveState();
+      openMessageModal();
+      showToast('Message delivered ✨');
+    }
+
+    /* =====================================================================
+       OWNER COVER MANAGER (UP TO 3 PHOTOS / VIDEOS — 1 DISPLAYED AT A TIME)
+       ===================================================================== */
+    function openCoverManagerModal() {
+      const slotsHtml = [0, 1, 2].map(idx => {
+        const item = state.covers[idx];
+        const isActive = state.activeCoverIndex === idx;
+        return `
+          <div class="p-2.5 rounded-2xl border space-y-2 ${isActive ? 'ring-2 ring-[#E5B96B]' : ''}"
+               style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold">Cover Slot #${idx + 1} ${item ? `(${item.type.toUpperCase()})` : '(Empty)'}</span>
+              ${item ? `
+                <button type="button" onclick="selectActiveCover(${idx})"
+                        class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                          isActive ? 'bg-[#E5B96B] text-[#120E0B]' : 'border'
+                        }" style="${!isActive ? 'border-color: var(--accent-gold);' : ''}">
+                  ${isActive ? '✓ Active on Profile' : 'Set as Cover'}
+                </button>
+              ` : ''}
+            </div>
+
+            ${item ? `
+              <div class="relative h-20 rounded-xl overflow-hidden bg-black">
+                ${item.type === 'video'
+                  ? `<video src="${item.url}" muted loop autoplay playsinline class="w-full h-full object-cover"></video>`
+                  : `<img src="${item.url}" class="w-full h-full object-cover" />`
+                }
+              </div>
+            ` : ''}
+
+            <div class="grid grid-cols-2 gap-1.5">
+              <label class="py-1.5 px-2 rounded-xl text-[10px] font-bold text-center cursor-pointer border flex items-center justify-center gap-1"
+                     style="border-color: var(--border-subtle); background-color: var(--bg-surface);">
+                <i class="ph-bold ph-upload-simple"></i> Photo / Video File
+                <input type="file" accept="image/*,video/*" class="hidden" onchange="handleCoverFileUpload(event, ${idx})" />
+              </label>
+              <button type="button" onclick="clearCoverSlot(${idx})"
+                      class="py-1.5 px-2 rounded-xl text-[10px] font-bold border flex items-center justify-center gap-1 text-red-400"
+                      style="border-color: var(--border-subtle); background-color: var(--bg-surface);">
+                <i class="ph-bold ph-trash"></i> Remove
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      openModal(`
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h3 class="font-editorial text-xl font-bold">Manage Cover Media</h3>
+            <p class="text-[10.5px]" style="color: var(--text-secondary);">Upload up to 3 photos or videos from your device. Only 1 displays cleanly on your profile.</p>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="space-y-2.5 mt-3">${slotsHtml}</div>
+      `);
+    }
+
+    function clearCoverSlot(idx) {
+      if (state.covers.length <= 1) {
+        showToast('At least 1 cover item must remain');
+        return;
+      }
+      state.covers.splice(idx, 1);
+      if (state.activeCoverIndex >= state.covers.length) {
+        state.activeCoverIndex = 0;
+      }
+      saveState();
+      renderCoverStage();
+      openCoverManagerModal();
+      showToast(`Cover Slot #${idx + 1} removed`);
+    }
+
+    function selectActiveCover(idx) {
+      if (!state.covers[idx]) return;
+      state.activeCoverIndex = idx;
+      saveState();
+      renderCoverStage();
+      openCoverManagerModal();
+      showToast(`Cover #${idx + 1} is now live`);
+    }
+
+    function handleCoverFileUpload(e, idx) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const isVideo = file.type.startsWith('video/');
+      const objectUrl = URL.createObjectURL(file);
+      state.covers[idx] = {
+        id: 'cov-' + Date.now(),
+        type: isVideo ? 'video' : 'image',
+        url: objectUrl,
+        label: file.name
+      };
+      state.activeCoverIndex = idx;
+      saveState();
+      renderCoverStage();
+      openCoverManagerModal();
+      showToast(`${isVideo ? 'Video' : 'Photo'} set to Cover #${idx + 1}`);
+    }
+
+    /* =====================================================================
+       OWNER PROFILE & SCRIPT EDITOR (INCLUDES THEME SWITCHER)
+       ===================================================================== */
+    function openProfileEditModal(e) {
+      if (e) e.stopPropagation();
+      const isLite = state.theme === 'gala-lite';
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">Edit Profile & Theme</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <form onsubmit="saveProfileDetails(event)" class="space-y-3">
+          <div class="p-2.5 rounded-2xl border space-y-1.5"
+               style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <label class="block text-[10.5px] font-bold uppercase tracking-wider" style="color: var(--accent-gold);">
+              Profile Theme
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="modalThemeEspresso" type="button" onclick="selectThemeFromEditProfile('espresso-gold')"
+                      class="${!isLite
+                        ? 'py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 border-2 border-[#E5B96B] bg-[#120E0B] text-[#F7D88B] shadow'
+                        : 'py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border opacity-75'}"
+                      style="${isLite ? 'background-color: var(--bg-surface); border-color: var(--border-subtle);' : ''}">
+                <span class="w-3 h-3 rounded-full bg-[#120E0B] border border-[#E5B96B]"></span>
+                <span>Espresso Gold</span>
+              </button>
+              <button id="modalThemeLite" type="button" onclick="selectThemeFromEditProfile('gala-lite')"
+                      class="${isLite
+                        ? 'py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 border-2 border-[#B8862D] bg-[#FBF8F3] text-[#1B1410] shadow'
+                        : 'py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 border opacity-75'}"
+                      style="${!isLite ? 'background-color: var(--bg-surface); border-color: var(--border-subtle);' : ''}">
+                <span class="w-3 h-3 rounded-full bg-[#FBF8F3] border border-[#B8862D]"></span>
+                <span>Gala Gold Lite</span>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Profile Photo</label>
+            <div class="flex items-center gap-2">
+              <img src="${state.profile.avatar}" class="w-11 h-11 rounded-full object-cover border" />
+              <label class="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer"
+                     style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+                Upload New Photo
+                <input type="file" accept="image/*" class="hidden" onchange="handleAvatarFileChange(event)" />
+              </label>
+            </div>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Display Name</label>
+            <input id="editProfName" type="text" required value="${state.profile.name}"
+                   class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                   style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Gold Shine Subtitle Tagline</label>
+            <input id="editProfSub" type="text" required value="${state.profile.subtitle}"
+                   class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                   style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Bio</label>
+            <textarea id="editProfBio" rows="2" required
+                      class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                      style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);">${state.profile.bio}</textarea>
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Cover Handwritten Script</label>
+            <textarea id="editProfScript" rows="3"
+                      class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                      style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);">${state.profile.scriptText}</textarea>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine">
+            Save Profile
+          </button>
+        </form>
+      `);
+    }
+
+    function openSettingsModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">Profile Settings</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="space-y-2">
+          <button onclick="closeModal(); openProfileEditModal();"
+                  class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border"
+                  style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <span class="flex items-center gap-2"><i class="ph-bold ph-palette"></i> Edit Profile & Theme</span>
+            <i class="ph-bold ph-arrow-right"></i>
+          </button>
+          <button onclick="closeModal(); openSocialEditModal('socials');"
+                  class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border"
+                  style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <span class="flex items-center gap-2"><i class="ph-bold ph-link"></i> Social Links & Website</span>
+            <i class="ph-bold ph-arrow-right"></i>
+          </button>
+          <button onclick="closeModal(); openCoverManagerModal();"
+                  class="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border"
+                  style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <span class="flex items-center gap-2"><i class="ph-bold ph-images"></i> Cover Photos & Videos (3 Slots)</span>
+            <i class="ph-bold ph-arrow-right"></i>
+          </button>
+        </div>
+      `);
+    }
+
+    function handleAvatarFileChange(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      state.profile.avatar = URL.createObjectURL(file);
+      saveState();
+      renderProfileInfo();
+      openProfileEditModal();
+      showToast('Profile photo updated');
+    }
+
+    function saveProfileDetails(e) {
+      e.preventDefault();
+      state.profile.name = document.getElementById('editProfName').value.trim();
+      state.profile.subtitle = document.getElementById('editProfSub').value.trim();
+      state.profile.bio = document.getElementById('editProfBio').value.trim();
+      state.profile.scriptText = document.getElementById('editProfScript').value;
+      saveState();
+      renderProfileInfo();
+      closeModal();
+      showToast('Profile updated ✨');
+    }
+
+    /* =====================================================================
+       OWNER SOCIAL LINKS & WEBSITE LINK TAB MODAL
+       ===================================================================== */
+    function openSocialEditModal(activeTab = 'socials') {
+      const socialPlatforms = state.socials.filter(s => s.key !== 'website');
+      const websiteItem = state.socials.find(s => s.key === 'website') || {
+        key: 'website', name: 'Website', icon: 'ph-globe', url: '', enabled: true
+      };
+
+      const isWebsiteTab = activeTab === 'website';
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">Links & Website</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl mb-3 border"
+             style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+          <button type="button" onclick="openSocialEditModal('socials')"
+                  class="py-1.5 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    !isWebsiteTab ? 'btn-gold-shine' : ''
+                  }">
+            <i class="ph-bold ph-share-network"></i>
+            <span>Social Links</span>
+          </button>
+          <button type="button" onclick="openSocialEditModal('website')"
+                  class="py-1.5 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                    isWebsiteTab ? 'btn-gold-shine' : ''
+                  }">
+            <i class="ph-bold ph-globe"></i>
+            <span>Website Link</span>
+          </button>
+        </div>
+
+        ${!isWebsiteTab ? `
+          <form onsubmit="saveSocialLinksForm(event)" class="space-y-2.5">
+            ${socialPlatforms.map(s => `
+              <div class="flex items-center gap-2">
+                <span class="social-squircle shrink-0">${getSocialSvgIcon(s.key)}</span>
+                <div class="flex-1">
+                  <label class="block text-[10px] font-bold mb-0.5">${s.name}</label>
+                  <input id="socInput_${s.key}" type="url" value="${s.url || ''}" placeholder="https://${s.key}.com/username"
+                         class="w-full px-3 py-1.5 rounded-xl text-xs border outline-none"
+                         style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);" />
+                </div>
+              </div>
+            `).join('')}
+            <button type="submit" class="w-full mt-2 py-2.5 rounded-full text-xs font-extrabold btn-gold-shine">
+              Save Social Links
+            </button>
+          </form>
+        ` : `
+          <form onsubmit="saveWebsiteLinkForm(event)" class="space-y-3">
+            <div class="p-3 rounded-2xl border space-y-2.5"
+                 style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+              <div class="flex items-center gap-2">
+                <span class="social-squircle shrink-0">${getSocialSvgIcon('website')}</span>
+                <div>
+                  <p class="text-xs font-bold">Official Website URL</p>
+                  <p class="text-[10px]" style="color: var(--text-secondary);">Displayed as a clickable Globe icon in your social links bar.</p>
+                </div>
+              </div>
+              <div>
+                <label class="block text-[10.5px] font-bold mb-1">Website URL</label>
+                <input id="websiteUrlInput" type="url" value="${websiteItem.url || ''}" placeholder="https://yourwebsite.com"
+                       class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                       style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary);" />
+              </div>
+              <div class="flex items-center justify-between pt-1">
+                <span class="text-[10.5px] font-semibold" style="color: var(--text-secondary);">Leave empty to clear link</span>
+                <button type="button" onclick="document.getElementById('websiteUrlInput').value=''"
+                        class="text-[10.5px] font-bold text-red-400 hover:underline">
+                  Clear Link
+                </button>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine">
+              Save Website Link
+            </button>
+          </form>
+        `}
+      `);
+    }
+
+    function saveSocialLinksForm(e) {
+      e.preventDefault();
+      state.socials.forEach(s => {
+        if (s.key !== 'website') {
+          const el = document.getElementById(`socInput_${s.key}`);
+          if (el) s.url = el.value.trim();
+        }
+      });
+      saveState();
+      renderSocialLinks();
+      closeModal();
+      showToast('Social links updated');
+    }
+
+    function saveWebsiteLinkForm(e) {
+      e.preventDefault();
+      const val = document.getElementById('websiteUrlInput').value.trim();
+      let webObj = state.socials.find(s => s.key === 'website');
+      if (!webObj) {
+        webObj = { key: 'website', name: 'Website', icon: 'ph-globe', url: val, enabled: true };
+        state.socials.push(webObj);
+      } else {
+        webObj.url = val;
+        webObj.enabled = true;
+      }
+      saveState();
+      renderSocialLinks();
+      closeModal();
+      showToast(val ? 'Website link updated ✨' : 'Website link cleared');
+    }
+
+    /* =====================================================================
+       OWNER GOLDEN "UPLOAD" STUDIO (LOCAL FILES ONLY — NO URL INPUTS):
+       Strictly 3 tabs: 'story' (Story), 'post' (Photo/Reels), 'longvideo' (Video)
+       Inside Photo/Reels: toggle between 'photo' and 'reel'
+       Thumbnail upload & preview shown ONLY when 'longvideo' (Video) is selected
+       ===================================================================== */
+    let uploadDraft = {
+      kind: 'post', // 'story' | 'post' | 'longvideo'
+      subType: 'photo', // 'photo' | 'reel' (used when kind === 'post')
+      mediaUrl: '',
+      mediaIsVideo: false,
+      thumbUrl: ''
+    };
+
+    function openCreatorUploadModal(kind = 'post', subType = 'photo') {
+      const normalizedKind = (kind === 'story' || kind === 'post' || kind === 'longvideo') ? kind : 'post';
+      const normalizedSub = subType === 'reel' ? 'reel' : 'photo';
+      uploadDraft = {
+        kind: normalizedKind,
+        subType: normalizedSub,
+        mediaUrl: '',
+        mediaIsVideo: normalizedKind === 'longvideo' || (normalizedKind === 'post' && normalizedSub === 'reel'),
+        thumbUrl: ''
+      };
+      renderCreatorUploadModal();
+    }
+
+    function switchUploadKind(kind) {
+      if (kind !== 'story' && kind !== 'post' && kind !== 'longvideo') return;
+      uploadDraft.kind = kind;
+      uploadDraft.mediaUrl = '';
+      uploadDraft.thumbUrl = '';
+      if (kind === 'longvideo') {
+        uploadDraft.mediaIsVideo = true;
+      } else if (kind === 'post') {
+        uploadDraft.mediaIsVideo = uploadDraft.subType === 'reel';
+      } else {
+        uploadDraft.mediaIsVideo = false;
+      }
+      renderCreatorUploadModal();
+    }
+
+    function switchPhotoOrReelSubType(subType) {
+      if (subType !== 'photo' && subType !== 'reel') return;
+      uploadDraft.subType = subType;
+      uploadDraft.mediaUrl = '';
+      uploadDraft.mediaIsVideo = subType === 'reel';
+      uploadDraft.thumbUrl = '';
+      renderCreatorUploadModal();
+    }
+
+    function getUploadPickerConfig() {
+      if (uploadDraft.kind === 'longvideo') {
+        return {
+          sectionHeading: 'Upload Video File',
+          badgeText: 'Video',
+          buttonLabel: uploadDraft.mediaUrl ? 'Change Video File' : 'Select Video from Device',
+          acceptAttr: 'video/*',
+          isVideo: true
+        };
+      }
+      if (uploadDraft.kind === 'story') {
+        return {
+          sectionHeading: 'Upload Story Media File',
+          badgeText: 'Story',
+          buttonLabel: uploadDraft.mediaUrl ? 'Change Photo/Reel File' : 'Select Photo/Reel from Device',
+          acceptAttr: 'image/*,video/*',
+          isVideo: uploadDraft.mediaIsVideo
+        };
+      }
+      // kind === 'post' (Photo/Reels tab)
+      if (uploadDraft.subType === 'reel') {
+        return {
+          sectionHeading: 'Upload Reel File',
+          badgeText: 'Reel',
+          buttonLabel: uploadDraft.mediaUrl ? 'Change Reel File' : 'Select Reel from Device',
+          acceptAttr: 'video/*',
+          isVideo: true
+        };
+      }
+      return {
+        sectionHeading: 'Upload Photo File',
+        badgeText: 'Photo',
+        buttonLabel: uploadDraft.mediaUrl ? 'Change Photo File' : 'Select Photo from Device',
+        acceptAttr: 'image/*',
+        isVideo: false
+      };
+    }
+
+    function refreshUploadStudioPreviews() {
+      const mediaBox = document.getElementById('studioMediaPreview');
+      const thumbBox = document.getElementById('studioThumbPreview');
+
+      if (mediaBox) {
+        const mUrl = uploadDraft.mediaUrl;
+        if (!mUrl) {
+          mediaBox.classList.add('hidden');
+          mediaBox.innerHTML = '';
+        } else {
+          mediaBox.classList.remove('hidden');
+          if (uploadDraft.mediaIsVideo || uploadDraft.kind === 'longvideo') {
+            mediaBox.innerHTML = `<video src="${mUrl}" muted loop autoplay playsinline controls class="w-full h-full object-cover"></video>`;
+          } else {
+            mediaBox.innerHTML = `<img src="${mUrl}" class="w-full h-full object-cover" />`;
+          }
+        }
+      }
+
+      if (thumbBox) {
+        if (uploadDraft.kind !== 'longvideo' || !uploadDraft.thumbUrl) {
+          thumbBox.classList.add('hidden');
+          thumbBox.innerHTML = '';
+        } else {
+          thumbBox.classList.remove('hidden');
+          thumbBox.innerHTML = `<img src="${uploadDraft.thumbUrl}" class="w-full h-full object-cover" />`;
+        }
+      }
+    }
+
+    function renderCreatorUploadModal() {
+      const k = uploadDraft.kind;
+      const tabs = [
+        { id: 'story', label: 'Story', icon: 'ph-sparkle' },
+        { id: 'post', label: 'Photo/Reels', icon: 'ph-images' },
+        { id: 'longvideo', label: 'Video', icon: 'ph-monitor-play' }
+      ];
+
+      const isVideoMode = k === 'longvideo';
+      const isPhotoReelsTab = k === 'post';
+      const isReelSelected = isPhotoReelsTab && uploadDraft.subType === 'reel';
+      const picker = getUploadPickerConfig();
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-7 h-7 rounded-full btn-gold-shine flex items-center justify-center">
+              <i class="ph-bold ph-upload-simple text-xs"></i>
+            </span>
+            <h3 class="font-editorial text-xl font-bold">Creator Upload Studio</h3>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl mb-3 border"
+             style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+          ${tabs.map(t => `
+            <button type="button" onclick="switchUploadKind('${t.id}')"
+                    class="py-2 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
+                      k === t.id ? 'btn-gold-shine' : ''
+                    }">
+              <i class="ph-bold ${t.icon} text-sm"></i>
+              <span>${t.label}</span>
+            </button>
+          `).join('')}
+        </div>
+
+        ${isPhotoReelsTab ? `
+          <div class="grid grid-cols-2 gap-1.5 p-1 rounded-xl mb-3 border"
+               style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <button type="button" onclick="switchPhotoOrReelSubType('photo')"
+                    class="py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
+                      uploadDraft.subType === 'photo' ? 'btn-gold-shine' : ''
+                    }">
+              <i class="ph-bold ph-image text-xs"></i>
+              <span>Photo</span>
+            </button>
+            <button type="button" onclick="switchPhotoOrReelSubType('reel')"
+                    class="py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition ${
+                      uploadDraft.subType === 'reel' ? 'btn-gold-shine' : ''
+                    }">
+              <i class="ph-bold ph-film-strip text-xs"></i>
+              <span>Reel</span>
+            </button>
+          </div>
+        ` : ''}
+
+        <form onsubmit="publishCreatorUpload(event)" class="space-y-3">
+          <div class="p-3 rounded-2xl border space-y-2"
+               style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold">${picker.sectionHeading}</span>
+              <span class="px-2 py-0.5 rounded-full text-[9px] font-extrabold bg-[#E5B96B]/20" style="color: var(--accent-gold);">
+                ${picker.badgeText}
+              </span>
+            </div>
+
+            <label class="w-full py-2.5 px-3 rounded-xl text-xs font-bold cursor-pointer border flex items-center justify-center gap-2 transition hover:opacity-90"
+                   style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+              <i class="ph-bold ${picker.isVideo ? 'ph-video-camera' : 'ph-folder-open'} text-sm" style="color: var(--accent-gold);"></i>
+              <span>${picker.buttonLabel}</span>
+              <input type="file" accept="${picker.acceptAttr}" class="hidden" onchange="handleStudioMediaFile(event)" />
+            </label>
+
+            <div id="studioMediaPreview" class="hidden h-28 rounded-xl overflow-hidden border bg-black"
+                 style="border-color: var(--border-subtle);"></div>
+          </div>
+
+          ${isVideoMode ? `
+            <div id="studioThumbSection" class="p-3 rounded-2xl border space-y-2"
+                 style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+              <div class="flex items-center justify-between">
+                <span class="text-[11px] font-bold">Upload Video Thumbnail</span>
+                <span class="text-[9.5px] font-bold" style="color: var(--accent-gold);">Thumbnail</span>
+              </div>
+
+              <label class="w-full py-2 px-3 rounded-xl text-xs font-bold cursor-pointer border flex items-center justify-center gap-2 transition hover:opacity-90"
+                     style="background-color: var(--bg-surface); border-color: var(--border-subtle);">
+                <i class="ph-bold ph-image text-sm" style="color: var(--accent-gold);"></i>
+                <span>${uploadDraft.thumbUrl ? 'Change Thumbnail Image' : 'Select Thumbnail Image'}</span>
+                <input type="file" accept="image/*" class="hidden" onchange="handleStudioThumbFile(event)" />
+              </label>
+
+              <div id="studioThumbPreview" class="hidden h-24 rounded-xl overflow-hidden border bg-black"
+                   style="border-color: var(--border-subtle);"></div>
+            </div>
+          ` : ''}
+
+          ${k !== 'story' ? `
+            <div>
+              <label class="block text-[11px] font-bold mb-1">Title</label>
+              <input id="studioTitleInput" type="text" required
+                     placeholder="${isVideoMode ? 'e.g., Sunset Yacht Tour in Positano' : (isReelSelected ? 'e.g., Santorini Cliff Reel' : 'e.g., Golden Hour in Oia')}"
+                     class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                     style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);" />
+            </div>
+          ` : ''}
+
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Caption</label>
+            <textarea id="studioCaptionInput" rows="2" required
+                      placeholder="Write an engaging caption for your followers..."
+                      class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                      style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);"></textarea>
+          </div>
+
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Tags</label>
+            <input id="studioTagsInput" type="text" placeholder="#Travel #Luxury #Santorini #Vlog"
+                   class="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                   style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);" />
+          </div>
+
+          ${isVideoMode ? `
+            <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+              <input id="studioSetFeaturedCheck" type="checkbox" checked class="accent-[#E5B96B] w-4 h-4" />
+              <span>Set as Featured Video on Profile</span>
+            </label>
+          ` : ''}
+
+          <button type="submit" class="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine uppercase tracking-wider">
+            Publish ${k === 'story' ? 'Story' : isVideoMode ? 'Video' : (isReelSelected ? 'Reel' : 'Photo')}
+          </button>
+        </form>
+      `);
+      refreshUploadStudioPreviews();
+    }
+
+    function handleStudioMediaFile(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      uploadDraft.mediaUrl = URL.createObjectURL(file);
+      if (uploadDraft.kind === 'longvideo' || (uploadDraft.kind === 'post' && uploadDraft.subType === 'reel')) {
+        uploadDraft.mediaIsVideo = true;
+      } else if (uploadDraft.kind === 'post' && uploadDraft.subType === 'photo') {
+        uploadDraft.mediaIsVideo = false;
+      } else {
+        uploadDraft.mediaIsVideo = file.type.startsWith('video/');
+      }
+      refreshUploadStudioPreviews();
+      showToast(`Selected: ${file.name}`);
+    }
+
+    function handleStudioThumbFile(e) {
+      if (uploadDraft.kind !== 'longvideo') return;
+      const file = e.target.files[0];
+      if (!file) return;
+      uploadDraft.thumbUrl = URL.createObjectURL(file);
+      refreshUploadStudioPreviews();
+      showToast('Thumbnail attached');
+    }
+
+    function publishCreatorUpload(e) {
+      e.preventDefault();
+      const k = uploadDraft.kind;
+      const title = document.getElementById('studioTitleInput')?.value.trim() || 'New Creator Update';
+      const caption = document.getElementById('studioCaptionInput')?.value.trim() || '';
+      const tags = document.getElementById('studioTagsInput')?.value.trim() || '#MayaJohnson';
+
+      const fallbackImg = 'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=600&q=85';
+      const fallbackVid = 'https://assets.mixkit.co/videos/preview/mixkit-waves-in-the-water-1164-large.mp4';
+
+      const isReelSelected = k === 'post' && uploadDraft.subType === 'reel';
+      const finalMedia = uploadDraft.mediaUrl || (k === 'longvideo' || isReelSelected ? fallbackVid : fallbackImg);
+      const finalThumb = k === 'longvideo' ? (uploadDraft.thumbUrl || fallbackImg) : fallbackImg;
+
+      if (k === 'story') {
+        state.stories.unshift({
+          id: 'story-' + Date.now(),
+          type: uploadDraft.mediaIsVideo ? 'video' : 'image',
+          url: finalMedia,
+          caption,
+          tags,
+          timeAgo: 'Just now'
+        });
+        saveState();
+        renderStoryRingState();
+        closeModal();
+        showToast('Story published to your profile ring ✨');
+        return;
+      }
+
+      if (k === 'longvideo') {
+        const makeFeatured = document.getElementById('studioSetFeaturedCheck')?.checked;
+        const newVid = {
+          id: 'vid-' + Date.now(),
+          title,
+          description: caption,
+          thumbnail: finalThumb,
+          videoUrl: finalMedia,
+          tags,
+          duration: '12:40'
+        };
+        if (makeFeatured) {
+          state.longVideos.unshift(newVid);
+        } else {
+          state.longVideos.push(newVid);
+        }
+        saveState();
+        renderFeaturedAndLongVideos();
+        closeModal();
+        showToast('Video published with thumbnail ✨');
+        return;
+      }
+
+      state.posts.unshift({
+        id: 'post-' + Date.now(),
+        kind: isReelSelected ? 'reel' : 'post',
+        aspect: '9:16',
+        title,
+        image: isReelSelected ? fallbackImg : finalMedia,
+        mediaUrl: isReelSelected ? finalMedia : '',
+        caption,
+        tags,
+        likes: 1
+      });
+      saveState();
+      renderPosts();
+      closeModal();
+      showToast(isReelSelected ? 'Reel published ✨' : 'Photo published ✨');
+    }
+
+    /* =====================================================================
+       DETAIL MODALS FOR CATEGORIES, VIDEOS & POSTS
+       ===================================================================== */
+    function openCategoryDetail(idx) {
+      const cat = state.categories[idx];
+      if (!cat) return;
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <span class="w-8 h-8 rounded-full flex items-center justify-center bg-[#E5B96B] text-[#120E0B]">
+              <i class="ph-fill ${cat.icon}"></i>
+            </span>
+            <div>
+              <h3 class="font-editorial text-xl font-bold leading-none">${cat.title}</h3>
+              <p class="text-[10.5px] mt-0.5" style="color: var(--accent-gold);">${cat.subtitle}</p>
+            </div>
+          </div>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="h-44 rounded-2xl overflow-hidden mb-3">
+          <img src="${cat.image}" class="w-full h-full object-cover" />
+        </div>
+        <p class="text-xs leading-relaxed mb-4" style="color: var(--text-secondary);">${cat.details}</p>
+        <button onclick="closeModal()" class="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine">
+          Done
+        </button>
+      `);
+    }
+
+    function openFeaturedVideoModal(idx = 0) {
+      const vid = state.longVideos[idx] || state.longVideos[0];
+      openModal(`
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider"
+                style="background-color: var(--featured-badge-bg); color: var(--featured-badge-text);">
+            16:9 Featured Video
+          </span>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="aspect-video w-full rounded-2xl overflow-hidden bg-black mb-3 border" style="border-color: var(--border-subtle);">
+          <video src="${vid.videoUrl}" poster="${vid.thumbnail}" controls autoplay playsinline class="w-full h-full object-cover"></video>
+        </div>
+        <h3 class="font-editorial text-xl font-bold">${vid.title}</h3>
+        <p class="text-xs mt-1 leading-relaxed" style="color: var(--text-secondary);">${vid.description}</p>
+        ${vid.tags ? `<p class="text-[11px] font-bold mt-1.5" style="color: var(--accent-gold);">${vid.tags}</p>` : ''}
+      `);
+    }
+
+    function openPostDetail(idx) {
+      const post = state.posts[idx];
+      if (!post) return;
+      openModal(`
+        <div class="flex items-center justify-between mb-2.5">
+          <span class="px-2.5 py-0.5 rounded-full text-[9px] font-extrabold uppercase tracking-wider"
+                style="background-color: var(--featured-badge-bg); color: var(--featured-badge-text);">
+            ${post.kind === 'reel' ? '9:16 Reel' : '9:16 Post'}
+          </span>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="w-full max-h-72 rounded-2xl overflow-hidden bg-black mb-3 flex items-center justify-center">
+          ${post.kind === 'reel' && post.mediaUrl
+            ? `<video src="${post.mediaUrl}" poster="${post.image}" controls autoplay loop playsinline class="w-full max-h-72 object-cover"></video>`
+            : `<img src="${post.image}" class="w-full max-h-72 object-cover" />`
+          }
+        </div>
+        <h3 class="font-editorial text-xl font-bold">${post.title}</h3>
+        <p class="text-xs mt-1 leading-relaxed" style="color: var(--text-secondary);">${post.caption || ''}</p>
+        ${post.tags ? `<p class="text-[11px] font-bold mt-1.5" style="color: var(--accent-gold);">${post.tags}</p>` : ''}
+        <div class="mt-3 pt-2.5 border-t flex items-center justify-between" style="border-color: var(--border-strong);">
+          <button onclick="likePost(${idx})" class="px-3.5 py-1.5 rounded-full text-xs font-bold flex items-center gap-1.5 btn-gold-shine">
+            <i class="ph-fill ph-heart"></i>
+            <span>${post.likes || 0} Likes</span>
+          </button>
+          <button onclick="closeModal()" class="text-xs font-bold" style="color: var(--text-secondary);">Close</button>
+        </div>
+      `);
+    }
+
+    function likePost(idx) {
+      if (!state.posts[idx]) return;
+      state.posts[idx].likes = (state.posts[idx].likes || 0) + 1;
+      saveState();
+      openPostDetail(idx);
+    }
+
+    function openAllPostsModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">All Posts & Reels (${state.posts.length})</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          ${state.posts.map((p, idx) => `
+            <div onclick="openPostDetail(${idx})" class="rounded-2xl overflow-hidden border cursor-pointer"
+                 style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+              <div class="relative h-32">
+                <img src="${p.image}" class="w-full h-full object-cover" />
+                <span class="absolute top-1.5 left-1.5 px-2 py-0.5 rounded-full bg-black/70 text-white text-[8px] font-bold uppercase">
+                  ${p.kind === 'reel' ? '9:16 Reel' : '9:16 Post'}
+                </span>
+              </div>
+              <div class="p-2">
+                <p class="text-[11px] font-bold line-clamp-1">${p.title}</p>
+                <p class="text-[9.5px] line-clamp-1 mt-0.5" style="color: var(--accent-gold);">${p.tags || ''}</p>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    function openCategoryEditModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">Edit 4 Highlight Cards</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <form onsubmit="saveCategoriesForm(event)" class="space-y-2.5">
+          ${state.categories.map((c, i) => `
+            <div class="p-2.5 rounded-2xl border grid grid-cols-2 gap-2"
+                 style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+              <div>
+                <label class="block text-[9.5px] font-bold">Card #${i + 1} Title</label>
+                <input id="catTitle_${i}" type="text" value="${c.title}" required
+                       class="w-full px-2.5 py-1.5 rounded-lg text-xs border mt-0.5"
+                       style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary);" />
+              </div>
+              <div>
+                <label class="block text-[9.5px] font-bold">Subtitle</label>
+                <input id="catSub_${i}" type="text" value="${c.subtitle}" required
+                       class="w-full px-2.5 py-1.5 rounded-lg text-xs border mt-0.5"
+                       style="background-color: var(--bg-surface); border-color: var(--border-subtle); color: var(--text-primary);" />
+              </div>
+            </div>
+          `).join('')}
+          <button type="submit" class="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine">
+            Save Highlight Cards
+          </button>
+        </form>
+      `);
+    }
+
+    function saveCategoriesForm(e) {
+      e.preventDefault();
+      state.categories.forEach((c, i) => {
+        c.title = document.getElementById(`catTitle_${i}`).value.trim();
+        c.subtitle = document.getElementById(`catSub_${i}`).value.trim();
+      });
+      saveState();
+      renderCategories();
+      closeModal();
+      showToast('Highlight cards updated');
+    }
+
+    function openFeaturedEditModal() {
+      const vid = state.longVideos[0];
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">Edit Featured Video</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <form onsubmit="saveFeaturedForm(event)" class="space-y-3">
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Video Title</label>
+            <input id="editFeatTitle" type="text" value="${vid.title}" required
+                   class="w-full px-3 py-2 rounded-xl text-xs border"
+                   style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);" />
+          </div>
+          <div>
+            <label class="block text-[11px] font-bold mb-1">Description</label>
+            <textarea id="editFeatDesc" rows="2" required
+                      class="w-full px-3 py-2 rounded-xl text-xs border"
+                      style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle); color: var(--text-primary);">${vid.description}</textarea>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine">
+            Save Featured Video
+          </button>
+        </form>
+      `);
+    }
+
+    function saveFeaturedForm(e) {
+      e.preventDefault();
+      state.longVideos[0].title = document.getElementById('editFeatTitle').value.trim();
+      state.longVideos[0].description = document.getElementById('editFeatDesc').value.trim();
+      saveState();
+      renderFeaturedAndLongVideos();
+      closeModal();
+      showToast('Featured video updated');
+    }
+
+    function openPostsEditModal() {
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="font-editorial text-xl font-bold">Manage Latest Posts</h3>
+          <button onclick="closeModal()" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/10">
+            <i class="ph-bold ph-x"></i>
+          </button>
+        </div>
+        <div class="space-y-2">
+          ${state.posts.map((p, idx) => `
+            <div class="flex items-center justify-between p-2 rounded-xl border"
+                 style="background-color: var(--bg-surface-alt); border-color: var(--border-subtle);">
+              <div class="flex items-center gap-2 min-w-0">
+                <img src="${p.image}" class="w-9 h-9 rounded-lg object-cover shrink-0" />
+                <p class="text-xs font-bold truncate">${p.title}</p>
+              </div>
+              ${state.posts.length > 1 ? `
+                <button onclick="deletePostItem(${idx})" class="px-2.5 py-1 rounded-lg bg-red-500/15 text-red-400 text-[10px] font-bold">
+                  Delete
+                </button>
+              ` : ''}
+            </div>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    function deletePostItem(idx) {
+      state.posts.splice(idx, 1);
+      saveState();
+      renderPosts();
+      openPostsEditModal();
+      showToast('Post removed');
+    }
+
+    /* Toast Helper */
+    let toastTimeout = null;
+    function showToast(msg) {
+      const toast = document.getElementById('phoneToast');
+      const text = document.getElementById('phoneToastText');
+      text.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-6');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      if (toastTimeout) clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-6');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 2400);
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', renderAll);
+  </script>
+</body>
+</html>

@@ -640,7 +640,7 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                 {isVipSubscribed ? (
                   <span className="golden-shine-btn px-3 py-1.5 rounded-full text-[10.5px] font-extrabold inline-flex items-center gap-1 shrink-0">
                     <Crown className="w-3 h-3" />
-                    <span>VIP SHINE</span>
+                    <span>Prime Host</span>
                   </span>
                 ) : (
                   <button
@@ -1474,7 +1474,7 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                 {isVipSubscribed ? (
                   <span className="golden-shine-btn px-3 py-1.5 rounded-full text-[10.5px] font-extrabold inline-flex items-center gap-1">
                     <Crown className="w-3.5 h-3.5" />
-                    <span>VIP SHINE</span>
+                    <span>Prime Host</span>
                   </span>
                 ) : (
                   <button

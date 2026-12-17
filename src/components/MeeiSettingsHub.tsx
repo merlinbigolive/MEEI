@@ -8,13 +8,8 @@ import {
   FileText,
   Lock,
   LogOut,
-  Monitor,
-  Moon,
-  Palette,
   ShieldBan,
-  Sun,
   UserCheck,
-  UserPen,
 } from 'lucide-react';
 import {
   AppearanceMode,
@@ -28,17 +23,15 @@ import {
   MessageNotificationSettings,
   UserPrivacySettings,
 } from '../types/creator';
-import { MeeiThemeKey, THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
+import { MeeiThemeKey } from '../data/defaults';
 import { MeeiPrivacyPage } from './MeeiPrivacyPage';
 import { MeeiPoliciesPage } from './MeeiPoliciesPage';
 import { MeeiJobsPage } from './MeeiJobsPage';
 
 export type SettingsSectionId =
   | 'menu'
-  | 'edit_profile'
   | 'privacy'
   | 'notifications'
-  | 'appearance'
   | 'blocked'
   | 'policies'
   | 'jobs';
@@ -46,15 +39,15 @@ export type SettingsSectionId =
 interface MeeiSettingsHubProps {
   theme: CreatorTheme;
   themeKey: string;
-  appearanceMode: AppearanceMode;
-  onChangeAppearanceMode: (mode: AppearanceMode) => void;
-  onChangeThemeKey: (key: MeeiThemeKey) => void;
+  appearanceMode?: AppearanceMode;
+  onChangeAppearanceMode?: (mode: AppearanceMode) => void;
+  onChangeThemeKey?: (key: MeeiThemeKey) => void;
   user: User | null;
   profile: CreatorProfile;
   meeiPublicId: string;
   isMainAdmin: boolean;
-  onSaveProfileDetails: (updates: Partial<CreatorProfile>) => Promise<void> | void;
-  onOpenAvatarCoverEditor: () => void;
+  onSaveProfileDetails?: (updates: Partial<CreatorProfile>) => Promise<void> | void;
+  onOpenAvatarCoverEditor?: () => void;
   privacy: UserPrivacySettings;
   onUpdatePrivacy: (next: UserPrivacySettings) => Promise<void> | void;
   onConfirmAge: (ageYears: number) => Promise<void> | void;
@@ -81,16 +74,16 @@ interface MeeiSettingsHubProps {
 
 export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
   theme,
-  themeKey,
-  appearanceMode,
-  onChangeAppearanceMode,
-  onChangeThemeKey,
+  themeKey: _themeKey,
+  appearanceMode: _appearanceMode,
+  onChangeAppearanceMode: _onChangeAppearanceMode,
+  onChangeThemeKey: _onChangeThemeKey,
   user,
   profile,
   meeiPublicId,
   isMainAdmin,
-  onSaveProfileDetails,
-  onOpenAvatarCoverEditor,
+  onSaveProfileDetails: _onSaveProfileDetails,
+  onOpenAvatarCoverEditor: _onOpenAvatarCoverEditor,
   privacy,
   onUpdatePrivacy,
   onConfirmAge,
@@ -111,13 +104,6 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
   initialSection = 'menu',
 }) => {
   const [section, setSection] = useState<SettingsSectionId>(initialSection);
-
-  // Edit Profile draft
-  const [editName, setEditName] = useState(profile.name);
-  const [editTagline, setEditTagline] = useState(profile.tagline);
-  const [editBio, setEditBio] = useState(profile.bio);
-  const [editScript, setEditScript] = useState(profile.scriptText);
-  const [savingProfile, setSavingProfile] = useState(false);
 
   // Quick Block User form
   const [blockUidInput, setBlockUidInput] = useState('');
@@ -171,27 +157,6 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
     );
   }
 
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editName.trim()) {
-      onShowToast('Display name cannot be empty.');
-      return;
-    }
-    setSavingProfile(true);
-    try {
-      await onSaveProfileDetails({
-        name: editName.trim(),
-        tagline: editTagline.trim(),
-        bio: editBio.trim(),
-        scriptText: editScript,
-      });
-      onShowToast('Profile details saved.');
-      setSection('menu');
-    } finally {
-      setSavingProfile(false);
-    }
-  };
-
   const toggleNotif = async (
     key: keyof Omit<MessageNotificationSettings, 'uid' | 'updatedAtMs'>
   ) => {
@@ -227,12 +192,8 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
           <h2 className="text-base font-extrabold truncate">
             {section === 'menu'
               ? 'MEEi Settings'
-              : section === 'edit_profile'
-              ? 'Edit Profile'
               : section === 'notifications'
               ? 'Message Notifications'
-              : section === 'appearance'
-              ? 'Appearance'
               : 'Blocked Accounts'}
           </h2>
           <p className="text-[11px] truncate" style={{ color: theme.textMuted }}>
@@ -247,12 +208,6 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
             {(
               [
                 {
-                  id: 'edit_profile',
-                  title: 'Edit Profile',
-                  subtitle: 'Name, tagline, bio, App Theme & photos',
-                  icon: UserPen,
-                },
-                {
                   id: 'privacy',
                   title: 'Privacy & Account Controls',
                   subtitle: '12 visibility & stranger switches + 18+ Live gate',
@@ -263,18 +218,6 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
                   title: 'Message Notifications',
                   subtitle: 'Direct Inbox, Requests, Sound & PK/Jobs alerts',
                   icon: Bell,
-                },
-                {
-                  id: 'appearance',
-                  title: 'Appearance',
-                  subtitle: `Mode: ${
-                    appearanceMode === 'system'
-                      ? 'System Default'
-                      : appearanceMode === 'light'
-                      ? 'Light Mode'
-                      : 'Dark Mode'
-                  }`,
-                  icon: Palette,
                 },
                 {
                   id: 'blocked',
@@ -350,149 +293,6 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
           </>
         )}
 
-        {section === 'edit_profile' && (
-          <form onSubmit={handleSaveProfile} className="space-y-3">
-            <div
-              style={{ backgroundColor: theme.cardBg, borderColor: theme.borderSubtle }}
-              className="rounded-2xl border p-3.5 space-y-2.5"
-            >
-              <label className="block text-[11px] font-bold" style={{ color: theme.textSecondary }}>
-                Display Name
-              </label>
-              <input
-                type="text"
-                required
-                value={editName}
-                onChange={(e) => setEditName(e.target.value)}
-                style={{
-                  backgroundColor: theme.elevBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="w-full rounded-xl border px-3 py-2 text-xs font-bold outline-none"
-              />
-              <label className="block text-[11px] font-bold" style={{ color: theme.textSecondary }}>
-                Creator Tagline
-              </label>
-              <input
-                type="text"
-                value={editTagline}
-                onChange={(e) => setEditTagline(e.target.value)}
-                style={{
-                  backgroundColor: theme.elevBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
-              />
-              <label className="block text-[11px] font-bold" style={{ color: theme.textSecondary }}>
-                Bio Description
-              </label>
-              <textarea
-                rows={3}
-                value={editBio}
-                onChange={(e) => setEditBio(e.target.value)}
-                style={{
-                  backgroundColor: theme.elevBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
-              />
-              <label className="block text-[11px] font-bold" style={{ color: theme.textSecondary }}>
-                Cover Script Overlay
-              </label>
-              <textarea
-                rows={2}
-                value={editScript}
-                onChange={(e) => setEditScript(e.target.value)}
-                style={{
-                  backgroundColor: theme.elevBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="w-full rounded-xl border px-3 py-2 text-xs outline-none"
-              />
-            </div>
-
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenAvatarCoverEditor();
-                }}
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="w-full min-h-[42px] rounded-xl border text-xs font-bold cursor-pointer"
-              >
-                Change Profile Photo or Cover Banner
-              </button>
-
-              {/* App Theme Selection inside User Edit Profile */}
-              <div
-                style={{ backgroundColor: theme.cardBg, borderColor: theme.borderSubtle }}
-                className="rounded-2xl border p-3.5 space-y-2.5"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className="inline-flex items-center gap-1.5 text-xs font-extrabold"
-                    style={{ color: theme.textPrimary }}
-                  >
-                    <Palette className="w-3.5 h-3.5" style={{ color: theme.accentColor }} />
-                    <span>App Theme</span>
-                  </span>
-                  <span className="text-[11px] font-bold" style={{ color: theme.textMuted }}>
-                    {THEME_PRESETS[resolveMeeiThemeKey(themeKey)].name}
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  {(['espresso', 'gala'] as const).map((k) => {
-                    const preset = THEME_PRESETS[k];
-                    const selected = themeKey === k;
-                    return (
-                      <button
-                        key={k}
-                        type="button"
-                        onClick={() => onChangeThemeKey(k)}
-                        style={{
-                          backgroundColor: selected ? theme.elevBg : 'transparent',
-                          borderColor: selected ? theme.accentColor : theme.borderSubtle,
-                          color: theme.textPrimary,
-                        }}
-                        className="p-2.5 rounded-xl border text-left transition-all cursor-pointer"
-                      >
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-black/20"
-                            style={{ backgroundColor: preset.canvasBg }}
-                          />
-                          <span
-                            className="w-3.5 h-3.5 rounded-full border border-black/20"
-                            style={{ backgroundColor: preset.accentColor }}
-                          />
-                        </div>
-                        <span className="block text-[11px] font-extrabold truncate">
-                          {preset.name}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={savingProfile}
-                className="w-full min-h-[44px] rounded-xl golden-shine-btn text-xs font-extrabold cursor-pointer disabled:opacity-60"
-              >
-                {savingProfile ? 'Saving Profile...' : 'Save Profile Changes'}
-              </button>
-            </form>
-        )}
-
         {section === 'notifications' && (
           <div className="space-y-2.5">
             {(
@@ -555,92 +355,6 @@ export const MeeiSettingsHub: React.FC<MeeiSettingsHubProps> = ({
                 </div>
               );
             })}
-          </div>
-        )}
-
-        {section === 'appearance' && (
-          <div className="space-y-3">
-            <div
-              style={{ backgroundColor: theme.cardBg, borderColor: theme.borderSubtle }}
-              className="rounded-2xl border p-3.5 space-y-2.5"
-            >
-              <p className="text-xs font-extrabold">Global Appearance Mode</p>
-              <p className="text-[11px]" style={{ color: theme.textSecondary }}>
-                Applies immediately across Feed, Search, Live House, Games, IM, and Profile.
-              </p>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: 'system', label: 'System Default', icon: Monitor },
-                    { id: 'light', label: 'Light Mode', icon: Sun },
-                    { id: 'dark', label: 'Dark Mode', icon: Moon },
-                  ] as const
-                ).map((mode) => {
-                  const Icon = mode.icon;
-                  const active = appearanceMode === mode.id;
-                  return (
-                    <button
-                      key={mode.id}
-                      type="button"
-                      onClick={() => onChangeAppearanceMode(mode.id)}
-                      style={{
-                        backgroundColor: active ? theme.elevBg : 'transparent',
-                        borderColor: active ? theme.accentColor : theme.borderSubtle,
-                      }}
-                      className="rounded-xl border p-2.5 flex flex-col items-center gap-1.5 text-center cursor-pointer"
-                    >
-                      <Icon
-                        className="w-4 h-4"
-                        style={{ color: active ? theme.accentColor : theme.textMuted }}
-                      />
-                      <span className="text-[10.5px] font-extrabold">{mode.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div
-              style={{ backgroundColor: theme.cardBg, borderColor: theme.borderSubtle }}
-              className="rounded-2xl border p-3.5 space-y-2.5"
-            >
-              <p className="text-xs font-extrabold">MEEi Style Palette</p>
-              <div className="space-y-2">
-                {(['espresso', 'gala'] as const).map((k) => {
-                  const preset = THEME_PRESETS[k];
-                  const active = themeKey === k;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => onChangeThemeKey(k)}
-                      style={{
-                        backgroundColor: active ? theme.elevBg : 'transparent',
-                        borderColor: active ? theme.accentColor : theme.borderSubtle,
-                      }}
-                      className="w-full rounded-xl border p-2.5 flex items-center justify-between cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="w-6 h-6 rounded-full border border-black/20"
-                          style={{ backgroundColor: preset.canvasBg }}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/20"
-                          style={{ backgroundColor: preset.accentColor }}
-                        />
-                        <span className="text-xs font-bold">{preset.name}</span>
-                      </div>
-                      {active && (
-                        <span className="text-[10px] font-black" style={{ color: theme.accentColor }}>
-                          Active
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
         )}
 

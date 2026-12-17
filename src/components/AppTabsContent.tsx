@@ -446,10 +446,10 @@ export const FeedTabView: React.FC<{
                     <button
                       type="button"
                       onClick={() => onBoostFeedPost(post)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-500 dark:text-amber-300 text-[11px] font-extrabold hover:bg-amber-500/25 transition-colors"
+                      className="meei-boost-pill inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-extrabold transition-opacity hover:opacity-90 cursor-pointer"
                     >
                       <Megaphone className="w-3.5 h-3.5" />
-                      <span>Boost</span>
+                      <span>Boost Post</span>
                     </button>
                   )}
                   <button

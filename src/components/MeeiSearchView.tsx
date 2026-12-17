@@ -381,14 +381,14 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
     return digits || '100001';
   }, [meeiPublicId]);
 
-  // Surface tokens aligned with Gala Gold Light vs Espresso Gold Shine
-  const surfaceCanvas = isLightMode ? '#FFFFFF' : theme.canvasBg;
-  const surfaceCard = isLightMode ? '#FFFDF7' : theme.cardBg;
-  const surfaceElevated = isLightMode ? '#FFF4D4' : theme.elevBg;
-  const borderHairline = isLightMode ? 'rgba(208, 152, 24, 0.28)' : theme.borderSubtle;
-  const textPrimary = isLightMode ? '#1A1308' : '#FFFFFF';
-  const textMuted = isLightMode ? '#8D6D2C' : theme.textSecondary;
-  const goldAccent = isLightMode ? '#C4880A' : theme.accentColor;
+  // Surface tokens aligned with Gala Gold Lite vs Espresso Gold Shine
+  const surfaceCanvas = isLightMode ? '#FBF8F3' : theme.canvasBg;
+  const surfaceCard = isLightMode ? '#FFFFFF' : theme.cardBg;
+  const surfaceElevated = isLightMode ? '#F3EDE3' : theme.elevBg;
+  const borderHairline = isLightMode ? 'rgba(184, 134, 45, 0.34)' : theme.borderSubtle;
+  const textPrimary = isLightMode ? '#1B1410' : '#FFFFFF';
+  const textMuted = isLightMode ? '#3E3024' : '#E5DCD3';
+  const goldAccent = isLightMode ? '#9A6708' : theme.accentColor;
 
   // Merge user profile + posting Firestore authors + live hosts + curated creators
   const allCreators = useMemo<SearchCreatorItem[]>(() => {
@@ -816,7 +816,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
         className="sticky top-0 z-20 backdrop-blur-md border-b px-3.5 pt-3 pb-2.5 space-y-2 shrink-0"
         style={{
           background: isLightMode
-            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 66%, #FFFFFF 100%)'
+            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 64%, #FBF8F3 100%)'
             : surfaceCanvas,
           borderColor: borderHairline,
         }}
@@ -1021,7 +1021,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                         <p className="text-[10px] font-mono font-bold truncate" style={{ color: goldAccent }}>
                           {creator.handle} · ID: {creator.numericId}
                         </p>
-                        <p className="text-[10px] font-medium truncate" style={{ color: textMuted }}>
+                        <p className="text-[11px] font-semibold truncate" style={{ color: textMuted }}>
                           {creator.category} · {formatCompactNumber(creator.followers)} followers
                         </p>
                       </div>
@@ -1249,7 +1249,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                       <p className="text-xs font-extrabold line-clamp-1" style={{ color: textPrimary }}>
                         {vid.title}
                       </p>
-                      <p className="text-[11px] font-medium line-clamp-2 mt-0.5" style={{ color: textMuted }}>
+                      <p className="text-[11.5px] font-semibold line-clamp-2 mt-0.5 leading-snug" style={{ color: textMuted }}>
                         {vid.caption}
                       </p>
                     </button>
@@ -1477,8 +1477,8 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                     </div>
 
                     {/* Caption, More/Less & Translation */}
-                    <div className="px-3.5 pt-1.5 text-xs font-medium leading-relaxed" style={{ color: textPrimary }}>
-                      <span className="font-extrabold mr-1">{post.handle}</span>
+                    <div className="px-3.5 pt-2 text-[13px] font-bold leading-relaxed" style={{ color: textPrimary }}>
+                      <span className="font-extrabold mr-1.5">{post.handle}</span>
                       <span>{textShown}</span>
                       <button
                         type="button"
@@ -1523,7 +1523,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             <p className="text-xs font-extrabold" style={{ color: textPrimary }}>
               No matching results found
             </p>
-            <p className="text-[11px] font-medium" style={{ color: textMuted }}>
+            <p className="text-[11px] font-semibold" style={{ color: textMuted }}>
               Try searching another User ID, @handle, name, or filter pill.
             </p>
             <button
@@ -1693,7 +1693,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
 
             <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-1">
               {(commentsMap[activeCommentPost.id] || []).length === 0 ? (
-                <p className="text-xs font-medium text-center py-5" style={{ color: textMuted }}>
+                <p className="text-xs font-semibold text-center py-5" style={{ color: textMuted }}>
                   No comments yet.
                 </p>
               ) : (
@@ -1707,7 +1707,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                       <p className="text-[11px] font-extrabold" style={{ color: textPrimary }}>
                         {item.author}
                       </p>
-                      <p className="text-xs font-medium break-words" style={{ color: textPrimary }}>
+                      <p className="text-xs font-semibold break-words" style={{ color: textPrimary }}>
                         {item.text}
                       </p>
                     </div>
@@ -1779,7 +1779,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             </div>
             <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-1">
               {savedPortraits.length === 0 ? (
-                <p className="text-xs font-medium text-center py-6" style={{ color: textMuted }}>
+                <p className="text-xs font-semibold text-center py-6" style={{ color: textMuted }}>
                   No saved portrait posts yet.
                 </p>
               ) : (
@@ -1799,10 +1799,10 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                         <p className="text-xs font-extrabold truncate" style={{ color: textPrimary }}>
                           {p.username}
                         </p>
-                        <p className="text-[10px] font-mono truncate" style={{ color: textMuted }}>
+                        <p className="text-[10px] font-mono font-bold truncate" style={{ color: textMuted }}>
                           {p.handle} · ID {p.numericId}
                         </p>
-                        <p className="text-[11px] font-medium truncate" style={{ color: textPrimary }}>
+                        <p className="text-[11px] font-semibold truncate" style={{ color: textPrimary }}>
                           {p.caption}
                         </p>
                       </div>
@@ -1872,7 +1872,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             </div>
 
             <p
-              className="text-xs font-medium leading-relaxed border rounded-2xl p-3"
+              className="text-xs font-semibold leading-relaxed border rounded-2xl p-3"
               style={{ backgroundColor: surfaceCard, borderColor: borderHairline, color: textPrimary }}
             >
               {quickViewCreator.bio}

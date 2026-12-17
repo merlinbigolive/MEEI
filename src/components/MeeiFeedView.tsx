@@ -320,14 +320,14 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
   const [unreadActivityDot, setUnreadActivityDot] = useState(true);
   const [savedDrawerOpen, setSavedDrawerOpen] = useState(false);
 
-  // Polarity-aware high-contrast tokens (Gala Gold Light vs Espresso Gold Shine)
-  const canvasBg = isLightMode ? '#FFFFFF' : theme.canvasBg;
-  const surfaceBg = isLightMode ? '#FFFDF7' : theme.cardBg;
-  const elevSurfaceBg = isLightMode ? '#FFF4D4' : theme.elevBg;
-  const inkPrimary = isLightMode ? '#1A1308' : '#FFFFFF';
-  const inkMuted = isLightMode ? '#8D6D2C' : '#E2DDD7';
-  const borderHairline = isLightMode ? 'rgba(208, 152, 24, 0.28)' : theme.borderSubtle;
-  const goldDeep = isLightMode ? '#C4880A' : theme.accentColor;
+  // Polarity-aware high-contrast tokens (Gala Gold Lite vs Espresso Gold Shine)
+  const canvasBg = isLightMode ? '#FBF8F3' : theme.canvasBg;
+  const surfaceBg = isLightMode ? '#FFFFFF' : theme.cardBg;
+  const elevSurfaceBg = isLightMode ? '#F3EDE3' : theme.elevBg;
+  const inkPrimary = isLightMode ? '#1B1410' : '#FFFFFF';
+  const inkMuted = isLightMode ? '#3E3024' : '#E5DCD3';
+  const borderHairline = isLightMode ? 'rgba(184, 134, 45, 0.34)' : theme.borderSubtle;
+  const goldDeep = isLightMode ? '#9A6708' : theme.accentColor;
 
   // Stories merged from current user + liveStreams + curated creators
   const stories: StoryItem[] = useMemo(() => {
@@ -659,7 +659,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
       <header
         style={{
           background: isLightMode
-            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 68%, #FFFDF7 100%)'
+            ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 64%, #FBF8F3 100%)'
             : theme.cardBg,
           borderColor: borderHairline,
         }}
@@ -1348,11 +1348,10 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                             })
                           }
                           aria-label="Boost Post"
-                          className="inline-flex items-center gap-1 text-[11px] font-extrabold cursor-pointer"
-                          style={{ color: goldDeep }}
+                          className="meei-boost-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10.5px] font-extrabold active:scale-95 transition cursor-pointer"
                         >
-                          <Megaphone className="w-3.5 h-3.5" />
-                          <span>Boost</span>
+                          <Megaphone className="w-3 h-3" />
+                          <span>Boost Post</span>
                         </button>
                       )}
                     </div>
@@ -1376,7 +1375,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
 
                   {/* Caption, More/Less & Translation */}
                   <div
-                    className="px-3.5 pt-2 text-[13px] font-semibold leading-relaxed"
+                    className="px-3.5 pt-2 text-[13.5px] font-bold leading-relaxed"
                     style={{ color: inkPrimary }}
                   >
                     <span className="font-extrabold mr-1.5">{post.username}</span>

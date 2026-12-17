@@ -102,161 +102,58 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
       {/* Scrollable Editor Form Area */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
         {activeSection === 'theme' && (
-          <>
-            <section className={cardClass}>
-              <div>
-                <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100">
-                  Visual Theme Presets
-                </h2>
-                <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
-                  Apply an editorial palette across iOS, Android, and exported native code.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {Object.entries(THEME_PRESETS).map(([key, preset]) => {
-                  const selected = state.themeKey === key;
-                  return (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        onChangeState((prev) => ({
-                          ...prev,
-                          themeKey: key,
-                          theme: { ...preset },
-                        }))
-                      }
-                      className={`p-3 rounded-xl border text-left transition-all min-h-[72px] ${
-                        selected
-                          ? 'border-stone-900 dark:border-[#F4C96B] bg-stone-100 dark:bg-[#281910] ring-1 ring-[#F4C96B]/45'
-                          : 'border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] hover:border-stone-400 dark:hover:border-[#E6B84C]/50'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 mb-2">
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/20"
-                          style={{ backgroundColor: preset.canvasBg }}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/20"
-                          style={{ backgroundColor: preset.cardBg }}
-                        />
-                        <span
-                          className="w-4 h-4 rounded-full border border-black/20"
-                          style={{ backgroundColor: preset.accentColor }}
-                        />
-                      </div>
-                      <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block truncate">
-                        {preset.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-
-            <section className={cardClass}>
+          <section className={cardClass}>
+            <div>
               <h2 className="font-serif text-lg font-bold text-stone-900 dark:text-stone-100">
-                Colors & Card Geometry
+                App Themes
               </h2>
+              <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">
+                Switch between the two complete MEEi themes across the app.
+              </p>
+            </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] cursor-pointer min-h-[56px]">
-                  <div>
-                    <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block">
-                      Canvas Background
-                    </span>
-                    <span className="text-[11px] font-mono text-stone-500 uppercase">
-                      {theme.canvasBg}
-                    </span>
-                  </div>
-                  <input
-                    type="color"
-                    value={theme.canvasBg}
-                    onChange={(e) =>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {Object.entries(THEME_PRESETS).map(([key, preset]) => {
+                const selected = state.themeKey === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() =>
                       onChangeState((prev) => ({
                         ...prev,
-                        theme: { ...prev.theme, canvasBg: e.target.value },
+                        themeKey: key,
+                        theme: { ...preset },
                       }))
                     }
-                    className="w-8 h-8 rounded cursor-pointer bg-transparent border-0"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] cursor-pointer min-h-[56px]">
-                  <div>
-                    <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block">
-                      Card Surface
+                    className={`p-3 rounded-xl border text-left transition-all min-h-[72px] ${
+                      selected
+                        ? 'border-stone-900 dark:border-[#E5B96B] bg-stone-100 dark:bg-[#271F1A] ring-1 ring-[#E5B96B]/45'
+                        : 'border-stone-200 dark:border-[#E5B96B]/20 bg-stone-50 dark:bg-[#120E0B] hover:border-stone-400 dark:hover:border-[#E5B96B]/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/20"
+                        style={{ backgroundColor: preset.canvasBg }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/20"
+                        style={{ backgroundColor: preset.cardBg }}
+                      />
+                      <span
+                        className="w-4 h-4 rounded-full border border-black/20"
+                        style={{ backgroundColor: preset.accentColor }}
+                      />
+                    </div>
+                    <span className="text-xs font-extrabold text-stone-900 dark:text-stone-100 block truncate">
+                      {preset.name}
                     </span>
-                    <span className="text-[11px] font-mono text-stone-500 uppercase">
-                      {theme.cardBg}
-                    </span>
-                  </div>
-                  <input
-                    type="color"
-                    value={theme.cardBg}
-                    onChange={(e) =>
-                      onChangeState((prev) => ({
-                        ...prev,
-                        theme: { ...prev.theme, cardBg: e.target.value },
-                      }))
-                    }
-                    className="w-8 h-8 rounded cursor-pointer bg-transparent border-0"
-                  />
-                </label>
-
-                <label className="flex items-center justify-between p-3 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] cursor-pointer min-h-[56px]">
-                  <div>
-                    <span className="text-xs font-semibold text-stone-900 dark:text-stone-100 block">
-                      Accent Color
-                    </span>
-                    <span className="text-[11px] font-mono text-stone-500 uppercase">
-                      {theme.accentColor}
-                    </span>
-                  </div>
-                  <input
-                    type="color"
-                    value={theme.accentColor}
-                    onChange={(e) =>
-                      onChangeState((prev) => ({
-                        ...prev,
-                        theme: { ...prev.theme, accentColor: e.target.value },
-                      }))
-                    }
-                    className="w-8 h-8 rounded cursor-pointer bg-transparent border-0"
-                  />
-                </label>
-              </div>
-
-              <div className="p-3.5 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07]">
-                <div className="flex items-center justify-between text-xs font-semibold mb-2">
-                  <span className="text-stone-900 dark:text-stone-100">
-                    Corner Radius Scale
-                  </span>
-                  <span className="font-mono tabular-nums text-stone-600 dark:text-stone-300">
-                    {theme.radius}px
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  min={4}
-                  max={28}
-                  value={theme.radius}
-                  onChange={(e) =>
-                    onChangeState((prev) => ({
-                      ...prev,
-                      theme: {
-                        ...prev.theme,
-                        radius: parseInt(e.target.value, 10),
-                      },
-                    }))
-                  }
-                  className="w-full accent-stone-900 dark:accent-stone-200 cursor-pointer"
-                />
-              </div>
-            </section>
-          </>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         {activeSection === 'profile' && (

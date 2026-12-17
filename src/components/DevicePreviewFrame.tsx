@@ -1,21 +1,31 @@
 import React, { useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  ArrowLeft,
+  ArrowRight,
   Bell,
+  Briefcase,
   Calendar,
   Camera,
   Check,
+  ChevronDown,
   ChevronRight,
   Clapperboard,
+  Compass,
   Crown,
   FilePlus2,
   Film,
   Gamepad2,
   Globe,
   Home,
+  Image as ImageIcon,
   LayoutGrid,
+  Link2,
+  MapPin,
+  Maximize2,
   MessageCircle,
   MoreHorizontal,
+  Pencil,
   Play,
   Plus,
   Minus,
@@ -31,10 +41,11 @@ import {
   UserCheck,
   UserPlus,
   Video,
+  Volume2,
+  VolumeX,
   X,
   Copy,
   Megaphone,
-  Palette,
   Settings,
   Lock,
 } from 'lucide-react';
@@ -46,12 +57,14 @@ import {
   CreatorProfile,
   DevicePlatform,
   EditorialPost,
+  FeaturedVideo,
   GrievanceTicketRecord,
   JobApplicationRecord,
   JobPostingRecord,
   LegalPolicySection,
   MessageNotificationSettings,
   QuickHubItem,
+  SocialLink,
   UserPostKind,
   UserPostRecord,
   UserPrivacySettings,
@@ -88,10 +101,10 @@ import {
   getDefaultMessageNotificationPrefs,
   getDefaultUserPrivacySettings,
   getMeeiPublicId,
+  getUserIdChangeStatus,
   isWithinCreatorVideoCallSlot,
   LiveRoomRecord,
   MONTHLY_FREE_VIP_VIDEO_SECONDS,
-  MONTHLY_VIP_ID_CHANGE_LIMIT,
   normalizeCreatorVideoCallSlot,
   OpeningAdRecord,
   OWN_COUNTRY_CODE,
@@ -161,6 +174,24 @@ function formatRelativeTimeLabel(createdAtMs?: number): string {
 }
 
 const PROFILE_MEDIA_STORAGE_KEY = 'meei_profile_media_v1';
+const PROFILE_STORIES_STORAGE_KEY = 'meei_profile_stories_v1';
+const PROFILE_COVERS_STORAGE_KEY = 'meei_profile_covers_v1';
+
+interface LocalProfileStoryItem {
+  id: string;
+  url: string;
+  isVideo: boolean;
+  caption: string;
+  tags: string;
+  timeAgo: string;
+}
+
+interface CoverSlotItem {
+  id: string;
+  type: 'image' | 'video';
+  url: string;
+  label: string;
+}
 
 interface DevicePreviewFrameProps {
   state: CreatorAppState;
@@ -273,6 +304,14 @@ interface DevicePreviewFrameProps {
   appearanceMode?: AppearanceMode;
   onChangeAppearanceMode?: (mode: AppearanceMode) => void;
   onSaveProfileDetails?: (updates: Partial<CreatorProfile>) => void;
+  onUpdateCreatorSections?: (
+    updates: Partial<
+      Pick<
+        CreatorAppState,
+        'socials' | 'quickHub' | 'featuredVideo' | 'posts' | 'footer' | 'profile'
+      >
+    >
+  ) => void;
   userPrivacy?: UserPrivacySettings;
   onUpdatePrivacy?: (next: UserPrivacySettings) => Promise<void> | void;
   onConfirmAge?: (ageYears: number) => Promise<void> | void;
@@ -315,6 +354,13 @@ type AppMainTab = 'feed' | 'search' | 'live' | 'games' | 'im' | 'profile';
 type SheetState =
   | { type: 'none' }
   | { type: 'share' }
+  | { type: 'editProfile' }
+  | { type: 'editUserId' }
+  | { type: 'coverManager' }
+  | { type: 'editSocials'; tab: 'socials' | 'website' }
+  | { type: 'editCategories' }
+  | { type: 'editFeatured' }
+  | { type: 'editPosts' }
   | { type: 'editMedia'; focus: 'avatar' | 'banner' }
   | { type: 'createMenu'; mode: 'menu' | 'create_post'; initialKind?: ProfileMediaKind }
   | {
@@ -401,6 +447,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   appearanceMode = 'system',
   onChangeAppearanceMode,
   onSaveProfileDetails,
+  onUpdateCreatorSections,
   userPrivacy = getDefaultUserPrivacySettings(),
   onUpdatePrivacy,
   onConfirmAge,
@@ -453,6 +500,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   const [svipCountry, setSvipCountry] = useState<string>(OWN_COUNTRY_CODE);
   const [svipSlug, setSvipSlug] = useState<string>('');
   const [svipSaving, setSvipSaving] = useState(false);
+  const [draftUserId, setDraftUserId] = useState<string>('');
+  const [savingUserId, setSavingUserId] = useState(false);
   const [buyingVideoPack, setBuyingVideoPack] = useState(false);
   const [openDirectInboxTrigger, setOpenDirectInboxTrigger] = useState(false);
   const [imBoxJumpTab, setImBoxJumpTab] = useState<ImBoxTab | null>(null);
@@ -519,16 +568,103 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     ];
   });
 
-  const [createPostKind, setCreatePostKind] = useState<ProfileMediaKind>('post');
+  const [uploadStudioTab, setUploadStudioTab] = useState<'story' | 'post' | 'longvideo'>('post');
+  const [uploadPhotoReelSubType, setUploadPhotoReelSubType] = useState<'photo' | 'reel'>('photo');
   const [newPostTitle, setNewPostTitle] = useState('');
   const [newPostCaption, setNewPostCaption] = useState('');
-  const [newPostMediaUrl, setNewPostMediaUrl] = useState<string>(GENERATED_IMAGES.heroBanner);
+  const [newPostTags, setNewPostTags] = useState('');
+  const [newPostMediaUrl, setNewPostMediaUrl] = useState<string>('');
   const [newPostPosterUrl, setNewPostPosterUrl] = useState<string>('');
   const [newPostFile, setNewPostFile] = useState<File | null>(null);
+  const [newPostThumbFile, setNewPostThumbFile] = useState<File | null>(null);
   const [newPostIsVideo, setNewPostIsVideo] = useState<boolean>(false);
   const [newPostDuration, setNewPostDuration] = useState<string>('0:30');
+  const [studioSetFeaturedVideo, setStudioSetFeaturedVideo] = useState<boolean>(true);
   const [publishingPost, setPublishingPost] = useState<boolean>(false);
+  const [featuredVideoStreamUrl, setFeaturedVideoStreamUrl] = useState<string>('');
+  const [uploadedStories, setUploadedStories] = useState<LocalProfileStoryItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(PROFILE_STORIES_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as LocalProfileStoryItem[];
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch {
+      // Ignore
+    }
+    return [];
+  });
+  const [coverSlots, setCoverSlots] = useState<CoverSlotItem[]>(() => {
+    try {
+      const saved = localStorage.getItem(PROFILE_COVERS_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved) as CoverSlotItem[];
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed.slice(0, 3).map((item) =>
+            item.url.includes('assets.mixkit.co/videos/preview/mixkit-waves-in-the-water')
+              ? { ...item, type: 'video', url: '/intro.mp4', label: '9:16 Motion Cover' }
+              : item
+          );
+        }
+      }
+    } catch {
+      // Ignore
+    }
+    return [
+      {
+        id: 'cov-1',
+        type: 'image',
+        url: state.profile.bannerUrl || GENERATED_IMAGES.heroBanner,
+        label: 'Primary Cover',
+      },
+      {
+        id: 'cov-2',
+        type: 'video',
+        url: '/intro.mp4',
+        label: '9:16 Motion Cover',
+      },
+      {
+        id: 'cov-3',
+        type: 'image',
+        url: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=900&q=85',
+        label: 'Amalfi Golden Coast',
+      },
+    ];
+  });
+  const [activeCoverIdx, setActiveCoverIdx] = useState<number>(0);
+  const [isCoverMuted, setIsCoverMuted] = useState<boolean>(true);
+  const coverVideoRef = React.useRef<HTMLVideoElement | null>(null);
+
+  // New Profile modal drafts
+  const [draftProfName, setDraftProfName] = useState(state.profile.name);
+  const [draftProfTagline, setDraftProfTagline] = useState(state.profile.tagline);
+  const [draftProfBio, setDraftProfBio] = useState(state.profile.bio);
+  const [draftProfScript, setDraftProfScript] = useState(state.profile.scriptText);
+  const [draftSocialUrls, setDraftSocialUrls] = useState<Record<string, string>>({});
+  const [draftWebsiteUrl, setDraftWebsiteUrl] = useState(state.profile.url);
+  const [draftCategories, setDraftCategories] = useState<QuickHubItem[]>(state.quickHub);
+  const [draftFeatTitle, setDraftFeatTitle] = useState(state.featuredVideo.title);
+  const [draftFeatDesc, setDraftFeatDesc] = useState(state.featuredVideo.description);
+
   const [profileMsgText, setProfileMsgText] = useState('');
+  const [isCoverExpanded, setIsCoverExpanded] = useState(false);
+  const [storyViewerOpen, setStoryViewerOpen] = useState(false);
+  const [activeStoryIndex, setActiveStoryIndex] = useState(0);
+  const [storyReplyText, setStoryReplyText] = useState('');
+  const [avatarDragOffset, setAvatarDragOffset] = useState(0);
+  const avatarDragRef = React.useRef<{
+    active: boolean;
+    startY: number;
+    deltaY: number;
+    didDrag: boolean;
+  }>({ active: false, startY: 0, deltaY: 0, didDrag: false });
+  const coverPullRef = React.useRef<{
+    active: boolean;
+    startY: number;
+    deltaY: number;
+  }>({ active: false, startY: 0, deltaY: 0 });
+  const [coverRestorePullPx, setCoverRestorePullPx] = useState(0);
+  const profileScrollRef = React.useRef<HTMLDivElement | null>(null);
 
   const {
     theme,
@@ -553,6 +689,34 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       // Ignore storage quota errors
     }
   }, [uploadedMediaItems]);
+
+  React.useEffect(() => {
+    try {
+      const serializable = uploadedStories.filter(
+        (s) => !s.url.startsWith('blob:')
+      );
+      localStorage.setItem(
+        PROFILE_STORIES_STORAGE_KEY,
+        JSON.stringify(serializable)
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [uploadedStories]);
+
+  React.useEffect(() => {
+    try {
+      const serializable = coverSlots.filter((c) => !c.url.startsWith('blob:'));
+      if (serializable.length > 0) {
+        localStorage.setItem(
+          PROFILE_COVERS_STORAGE_KEY,
+          JSON.stringify(serializable)
+        );
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [coverSlots]);
 
   const hasAdminPanelAccess = roleInfo ? roleInfo.hasAnyAdminAccess : isAdmin;
   const canAccessLive18Plus = Boolean(
@@ -737,11 +901,42 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   const activeCountryOption =
     SVIP_COUNTRY_OPTIONS.find((c) => c.code === activeCountryCode) || SVIP_COUNTRY_OPTIONS[0];
   const displayedMeeiId =
-    vipPerks?.customMeeiId || (user?.uid ? getMeeiPublicId(user.uid) : 'IN-MEEI01');
-  const monthlyIdChangesLeft = Math.max(
-    0,
-    MONTHLY_VIP_ID_CHANGE_LIMIT - (vipPerks?.idChangesUsedThisMonth || 0)
+    vipPerks?.customMeeiId || (user?.uid ? getMeeiPublicId(user.uid) : '104829');
+  const idChangeStatus = getUserIdChangeStatus(vipPerks, isSubscribed);
+  const matchingCoverSlot = coverSlots.find((c) => c.url === profile.bannerUrl);
+  const isBannerVideo = Boolean(
+    matchingCoverSlot?.type === 'video' ||
+      /\.(mp4|webm|mov|m4v)(\?|$)/i.test(profile.bannerUrl) ||
+      profile.bannerUrl.startsWith('data:video/')
   );
+
+  React.useEffect(() => {
+    if (
+      profile.bannerUrl.startsWith('blob:') &&
+      !coverSlots.some((c) => c.url === profile.bannerUrl)
+    ) {
+      const fallback =
+        coverSlots.find((c) => !c.url.startsWith('blob:'))?.url ||
+        GENERATED_IMAGES.heroBanner;
+      onUpdateProfileMedia?.({ bannerUrl: fallback });
+    }
+  }, [profile.bannerUrl, coverSlots, onUpdateProfileMedia]);
+
+  React.useEffect(() => {
+    if (activeAppTab !== 'profile' || !isBannerVideo) return;
+    const videoEl = coverVideoRef.current;
+    if (!videoEl) return;
+    videoEl.muted = isCoverMuted;
+    const playPromise = videoEl.play();
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        videoEl.muted = true;
+        setIsCoverMuted(true);
+        videoEl.play().catch(() => {});
+      });
+    }
+  }, [activeAppTab, profile.bannerUrl, isBannerVideo, isCoverExpanded, isCoverMuted]);
+
   const monthlyVideoRemainingSec = Math.max(
     0,
     MONTHLY_FREE_VIP_VIDEO_SECONDS - (vipPerks?.monthlyVideoSecondsUsedThisMonth || 0)
@@ -884,16 +1079,68 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     );
   };
 
-  const openCreatePostComposer = (initialKind: ProfileMediaKind = 'post') => {
-    setCreatePostKind(initialKind);
+  const openCreatorUploadStudio = (
+    tab: 'story' | 'post' | 'longvideo' = 'post',
+    subType: 'photo' | 'reel' = 'photo'
+  ) => {
+    setUploadStudioTab(tab);
+    setUploadPhotoReelSubType(subType);
     setNewPostTitle('');
     setNewPostCaption('');
-    setNewPostMediaUrl(GENERATED_IMAGES.heroBanner);
+    setNewPostTags('');
+    setNewPostMediaUrl('');
     setNewPostPosterUrl('');
     setNewPostFile(null);
-    setNewPostIsVideo(false);
-    setNewPostDuration(initialKind === 'long_video' ? '06:40' : '0:30');
-    setSheet({ type: 'createMenu', mode: 'create_post', initialKind });
+    setNewPostThumbFile(null);
+    setNewPostIsVideo(tab === 'longvideo' || (tab === 'post' && subType === 'reel'));
+    setNewPostDuration(tab === 'longvideo' ? '12:40' : '0:30');
+    setStudioSetFeaturedVideo(true);
+    setSheet({ type: 'createMenu', mode: 'create_post' });
+  };
+
+  const openCreatePostComposer = (initialKind: ProfileMediaKind = 'post') => {
+    if (initialKind === 'long_video') {
+      openCreatorUploadStudio('longvideo', 'photo');
+    } else if (initialKind === 'reel') {
+      openCreatorUploadStudio('post', 'reel');
+    } else {
+      openCreatorUploadStudio('post', 'photo');
+    }
+  };
+
+  const openProfileEditModal = () => {
+    setDraftProfName(profile.name);
+    setDraftProfTagline(profile.tagline);
+    setDraftProfBio(profile.bio);
+    setDraftProfScript(profile.scriptText);
+    setSheet({ type: 'editProfile' });
+  };
+
+  const openEditUserIdModal = () => {
+    const cleanCurrent = displayedMeeiId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6);
+    setDraftUserId(cleanCurrent);
+    setSheet({ type: 'editUserId' });
+  };
+
+  const openSocialEditModal = (tab: 'socials' | 'website' = 'socials') => {
+    const map: Record<string, string> = {};
+    socials.forEach((s) => {
+      map[s.id] = s.url || '';
+    });
+    setDraftSocialUrls(map);
+    setDraftWebsiteUrl(profile.url || '');
+    setSheet({ type: 'editSocials', tab });
+  };
+
+  const openCategoryEditModal = () => {
+    setDraftCategories(quickHub.map((c) => ({ ...c })));
+    setSheet({ type: 'editCategories' });
+  };
+
+  const openFeaturedEditModal = () => {
+    setDraftFeatTitle(featuredVideo.title);
+    setDraftFeatDesc(featuredVideo.description);
+    setSheet({ type: 'editFeatured' });
   };
 
   const myProfileMediaItems = React.useMemo<ProfileMediaItem[]>(() => {
@@ -939,28 +1186,69 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
     setSheet({ type: 'userProfile', author });
   };
 
-  const handlePublishNewPost = async (e: React.FormEvent, mode: ProfileMediaKind = createPostKind) => {
+  const handlePublishCreatorUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (publishingPost) return;
+
     const cleanCaption = newPostCaption.trim();
+    const cleanTags = newPostTags.trim();
+    const combinedCaption = [cleanCaption, cleanTags].filter(Boolean).join(' ');
+
+    if (uploadStudioTab === 'story') {
+      const storyUrl =
+        newPostMediaUrl || profile.bannerUrl || GENERATED_IMAGES.heroBanner;
+      const newStory: LocalProfileStoryItem = {
+        id: `story_${Date.now()}`,
+        url: storyUrl,
+        isVideo: newPostIsVideo,
+        caption: cleanCaption || 'New Story update',
+        tags: cleanTags || `#${profile.name.replace(/\s+/g, '')}`,
+        timeAgo: 'Just now',
+      };
+      setUploadedStories((prev) => [newStory, ...prev]);
+      setNewPostTitle('');
+      setNewPostCaption('');
+      setNewPostTags('');
+      setNewPostMediaUrl('');
+      setNewPostPosterUrl('');
+      setNewPostFile(null);
+      setNewPostThumbFile(null);
+      closeSheet();
+      onShowToast('Story published to your profile ring ✨');
+      return;
+    }
+
+    const mode: ProfileMediaKind =
+      uploadStudioTab === 'longvideo'
+        ? 'long_video'
+        : uploadPhotoReelSubType === 'reel'
+        ? 'reel'
+        : 'post';
+
     const cleanTitle =
       newPostTitle.trim() ||
       (mode === 'reel'
-        ? 'New Short / Reel'
+        ? 'New Reel'
         : mode === 'long_video'
-        ? 'New Long Video'
+        ? 'New Video'
         : 'New Photo Post');
-    if (!cleanCaption && !newPostTitle.trim() && !newPostFile) {
-      onShowToast('Add a title, caption, or upload media first');
-      return;
-    }
+
+    const fallbackImg = GENERATED_IMAGES.heroBanner;
+    const fallbackVid =
+      'https://assets.mixkit.co/videos/preview/mixkit-waves-in-the-water-1164-large.mp4';
+    const previewOrFallback =
+      newPostMediaUrl || (mode === 'post' ? fallbackImg : fallbackVid);
+    const posterOrFallback =
+      mode === 'long_video'
+        ? newPostPosterUrl || fallbackImg
+        : newPostPosterUrl || undefined;
 
     const postId = `up_${Date.now()}`;
     const resolvedDuration =
       mode === 'reel'
         ? newPostDuration || '0:30'
         : mode === 'long_video'
-        ? newPostDuration || '06:40'
+        ? newPostDuration || '12:40'
         : undefined;
 
     setPublishingPost(true);
@@ -970,25 +1258,28 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             postId,
             kind: mode,
             title: cleanTitle,
-            caption: cleanCaption || cleanTitle,
+            caption: combinedCaption || cleanTitle,
             file: newPostFile,
-            previewUrl: newPostMediaUrl || GENERATED_IMAGES.heroBanner,
-            posterUrl: newPostPosterUrl || undefined,
-            isVideo: newPostIsVideo,
+            previewUrl: previewOrFallback,
+            posterUrl: posterOrFallback,
+            isVideo: mode === 'long_video' || mode === 'reel' ? true : newPostIsVideo,
             duration: resolvedDuration,
           })
         : null;
 
-      const resolvedMediaUrl = savedCloud?.mediaUrl || newPostMediaUrl || GENERATED_IMAGES.heroBanner;
+      const resolvedMediaUrl = savedCloud?.mediaUrl || previewOrFallback;
+      const resolvedPoster = savedCloud?.posterUrl || posterOrFallback;
+      const isVidResolved = mode === 'long_video' || mode === 'reel' || newPostIsVideo;
+
       const newItem: ProfileMediaItem = {
         id: savedCloud?.postId || postId,
         kind: mode,
         title: cleanTitle,
-        caption: cleanCaption || cleanTitle,
+        caption: combinedCaption || cleanTitle,
         mediaUrl: resolvedMediaUrl,
-        posterUrl: savedCloud?.posterUrl || newPostPosterUrl || undefined,
+        posterUrl: resolvedPoster,
         storagePath: savedCloud?.storagePath,
-        isVideo: newPostIsVideo,
+        isVideo: isVidResolved,
         duration: resolvedDuration,
         views: mode === 'post' ? undefined : '1',
         createdAtLabel: 'Just now',
@@ -998,17 +1289,54 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         authorAvatar: user?.photoURL || profile.avatarUrl,
         authorPublicId: displayedMeeiId,
       };
-      setUploadedMediaItems((prev) => [newItem, ...prev.filter((x) => x.id !== newItem.id)]);
+      setUploadedMediaItems((prev) => [
+        newItem,
+        ...prev.filter((x) => x.id !== newItem.id),
+      ]);
+
+      if (mode === 'long_video' && studioSetFeaturedVideo) {
+        setFeaturedVideoStreamUrl(resolvedMediaUrl);
+        onUpdateCreatorSections?.({
+          featuredVideo: {
+            ...featuredVideo,
+            title: cleanTitle,
+            description: combinedCaption || featuredVideo.description,
+            thumbnailUrl: resolvedPoster || featuredVideo.thumbnailUrl,
+          },
+        });
+      }
+
+      if (mode === 'post' || mode === 'reel') {
+        const editorialAdded: EditorialPost = {
+          id: newItem.id,
+          title: cleanTitle,
+          readTime: mode === 'reel' ? '9:16 Reel' : '9:16 Post',
+          date: 'Just now',
+          image: (mode === 'reel' ? resolvedPoster : resolvedMediaUrl) || fallbackImg,
+          excerpt: combinedCaption || cleanTitle,
+        };
+        onUpdateCreatorSections?.({
+          posts: [editorialAdded, ...posts.filter((p) => p.id !== editorialAdded.id)],
+        });
+      }
 
       if (!savedCloud) {
         const feedCreated: FeedPostItem = {
           id: `fp_${Date.now()}`,
           authorName: user?.displayName || profile.name,
           authorAvatar: user?.photoURL || profile.avatarUrl,
-          handle: `@${(user?.displayName || profile.name).toLowerCase().replace(/\s+/g, '')}`,
+          handle: `@${(user?.displayName || profile.name)
+            .toLowerCase()
+            .replace(/\s+/g, '')}`,
           timeAgo: 'Just now',
-          caption: `${mode === 'reel' ? '🎬 [Reel] ' : mode === 'long_video' ? '📺 [Long Video] ' : ''}${cleanTitle}${cleanCaption ? ` — ${cleanCaption}` : ''}`,
-          image: newPostIsVideo ? undefined : resolvedMediaUrl || undefined,
+          caption: `${
+            mode === 'reel'
+              ? '🎬 [Reel] '
+              : mode === 'long_video'
+              ? '📺 [Video] '
+              : ''
+          }${cleanTitle}${combinedCaption ? ` — ${combinedCaption}` : ''}`,
+          image: isVidResolved ? resolvedPoster : resolvedMediaUrl,
           likes: 1,
           liked: true,
           comments: [],
@@ -1018,17 +1346,19 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
 
       setNewPostTitle('');
       setNewPostCaption('');
-      setNewPostMediaUrl(GENERATED_IMAGES.heroBanner);
+      setNewPostTags('');
+      setNewPostMediaUrl('');
       setNewPostPosterUrl('');
       setNewPostFile(null);
+      setNewPostThumbFile(null);
       setNewPostIsVideo(false);
       closeSheet();
       onShowToast(
         mode === 'reel'
-          ? 'Reel published to Feed, Search & Profile'
+          ? 'Reel published ✨'
           : mode === 'long_video'
-          ? 'Long Video published to Feed, Search & Profile'
-          : 'Photo Post published to Feed, Search & Profile'
+          ? 'Video published with thumbnail ✨'
+          : 'Photo published ✨'
       );
     } finally {
       setPublishingPost(false);
@@ -1141,6 +1471,53 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   const openBoostPostSheet = (option: BoostablePostOption) => {
     setSheet({ type: 'boostPost', post: option });
   };
+
+  const formatCompactStat = (num: number) => {
+    if (num >= 1_000_000) return `${(num / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (num >= 1_000) return `${(num / 1_000).toFixed(1).replace(/\.0$/, '')}K`;
+    return String(num);
+  };
+
+  const profileStories = React.useMemo(() => {
+    const mediaStories = myProfileMediaItems.slice(0, 4).map((item) => ({
+      id: `story_${item.id}`,
+      url: item.mediaUrl,
+      isVideo: item.isVideo,
+      caption: item.caption || item.title,
+      tags: item.kind === 'reel' ? '#Reels #TravelDiary' : '#MEEi #Lifestyle',
+      timeAgo: item.createdAtLabel || '2h ago',
+    }));
+    const merged = [...uploadedStories, ...mediaStories];
+    if (merged.length > 0) return merged;
+    return [
+      {
+        id: 'story_default_1',
+        url: profile.bannerUrl || GENERATED_IMAGES.heroBanner,
+        isVideo: false,
+        caption: `Morning light & coastal views ✨`,
+        tags: '#Santorini #TravelDiary #MEEi',
+        timeAgo: '2h ago',
+      },
+    ];
+  }, [uploadedStories, myProfileMediaItems, profile.bannerUrl]);
+
+  React.useEffect(() => {
+    if (!storyViewerOpen) return;
+    const timer = window.setTimeout(() => {
+      if (activeStoryIndex < profileStories.length - 1) {
+        setActiveStoryIndex((idx) => idx + 1);
+      } else {
+        setStoryViewerOpen(false);
+      }
+    }, 6500);
+    return () => window.clearTimeout(timer);
+  }, [storyViewerOpen, activeStoryIndex, profileStories.length]);
+
+  React.useEffect(() => {
+    if (activeAppTab !== 'profile' && isCoverExpanded) {
+      setIsCoverExpanded(false);
+    }
+  }, [activeAppTab, isCoverExpanded]);
 
   const isGalaLight = activeThemeKey === 'gala';
   const innerContent = (
@@ -1431,883 +1808,1454 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       )}
 
       {activeAppTab === 'profile' && (
-        /* Scrollable User Profile (Shorts/Reels, Long Videos & Normal Posts + 3 Message Boxes) */
-        <div
-          onContextMenu={(e) => {
-            if (userPrivacy.closeProfileScreenshots) e.preventDefault();
-          }}
-          className={`flex-1 overflow-y-auto no-scrollbar pb-6 transition-all ${
-            userPrivacy.closeProfileScreenshots ? 'select-none' : ''
-          } ${profileScreenshotBlur ? 'blur-md' : ''}`}
-        >
-        {/* Hero Banner */}
-        <section className="relative">
-          <div className="relative h-[228px] w-full overflow-hidden">
-            <ResilientImage
-              src={profile.bannerUrl}
-              alt={`${profile.name} travel banner`}
-              fallbackLabel={profile.name}
-              className="w-full h-full object-cover object-center"
-            />
-            <div
-              className="absolute inset-0 pointer-events-none"
-              style={{
-                background: isGalaLight
-                  ? 'linear-gradient(to bottom, rgba(255,228,158,0.16) 0%, rgba(255,244,212,0.34) 64%, #FFFFFF 100%)'
-                  : `linear-gradient(to bottom, rgba(12,10,9,0.28), rgba(12,10,9,0.42), ${theme.canvasBg})`,
-              }}
-            />
-
-            {profile.scriptText && (
-              <div className="absolute top-12 left-5 z-10 select-none pointer-events-none -rotate-3">
-                <p className="font-script text-[28px] leading-[0.95] text-white/95 drop-shadow whitespace-pre-line">
-                  {profile.scriptText}
-                </p>
-              </div>
-            )}
-
-            <div className="absolute top-11 right-4 z-30 flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => handleOpenProfileMessage('system')}
-                aria-label="Open MEEi System Notifications"
-                className="relative min-w-[40px] min-h-[40px] rounded-full bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-black/75 transition-colors"
-              >
-                <Bell className="w-4 h-4" />
-                {unreadSystemBoxCount > 0 && (
-                  <span
-                    className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold flex items-center justify-center tabular-nums bg-sky-400 text-stone-950"
-                  >
-                    {unreadSystemBoxCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setShowSettingsHub({ open: true, initialSection: 'menu' })
-                }
-                aria-label="Open MEEi Settings"
-                title="Settings, Privacy, Policies & MEEi Jobs"
-                className="min-w-[40px] min-h-[40px] rounded-full bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-black/75 transition-colors cursor-pointer"
-              >
-                <Settings className="w-4 h-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSheet({ type: 'share' })}
-                aria-label="Share profile"
-                className="min-w-[40px] min-h-[40px] rounded-full bg-black/55 backdrop-blur-md border border-white/15 flex items-center justify-center text-white hover:bg-black/75 transition-colors"
-              >
-                <MoreHorizontal className="w-4 h-4" />
-              </button>
-            </div>
-
-            {onUpdateProfileMedia && (
-              <label
-                aria-label="Edit cover photo"
-                title="Tap to upload a new cover photo"
-                className="absolute bottom-3 right-3 z-30 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black/70 backdrop-blur-md border border-[#F4C96B]/60 text-[11px] font-bold text-white hover:bg-black/85 active:scale-95 transition-all min-h-[34px] shadow-lg cursor-pointer"
-              >
-                <Camera className="w-3.5 h-3.5 text-[#F4C96B]" />
-                <span>Edit Cover</span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="sr-only"
-                  onChange={async (e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = '';
-                    if (!file) return;
-                    try {
-                      const dataUrl = await processUploadedImage(file, 1200, 0.82);
-                      onUpdateProfileMedia({ bannerUrl: dataUrl });
-                      onShowToast('Cover photo updated');
-                    } catch {
-                      onShowToast('Unable to read image file');
-                    }
-                  }}
-                />
-              </label>
-            )}
-          </div>
-
-          {/* Avatar & Bio */}
-          <div className="relative z-20 -mt-12 flex flex-col items-center px-5 text-center pointer-events-none">
-            <div className="relative pointer-events-auto">
-              <div className="w-[92px] h-[92px] rounded-full p-[3px] bg-white shadow-xl overflow-hidden">
-                <ResilientImage
-                  src={profile.avatarUrl}
-                  alt={`${profile.name} portrait`}
-                  fallbackLabel={profile.name}
-                  className="w-full h-full rounded-full object-cover"
-                />
-              </div>
-              {onUpdateProfileMedia && (
-                <button
-                  type="button"
-                  onClick={() => setSheet({ type: 'editMedia', focus: 'avatar' })}
-                  aria-label="Edit profile photo"
-                  className="absolute -bottom-0.5 -right-0.5 w-8 h-8 rounded-full bg-stone-900 border-2 border-white text-white shadow-lg flex items-center justify-center hover:scale-105 transition-transform"
-                >
-                  <Camera className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
-              <div className="flex items-center gap-1.5 flex-wrap justify-center">
-                <h1
-                  className="font-serif text-2xl font-bold tracking-tight"
-                  style={{ color: theme.textPrimary }}
-                >
-                  {profile.name}
-                </h1>
-                {profile.verified && (
-                  <span
-                    className="w-[18px] h-[18px] rounded-full bg-[#2B85F5] text-white flex items-center justify-center shrink-0"
-                    title="Verified creator"
-                  >
-                    <Check className="w-3 h-3" strokeWidth={3} />
-                  </span>
-                )}
-                {(profile.goldenBadgeEnabled !== false || isSubscribed) &&
-                  profile.goldenBadgeEnabled !== false && (
-                    <span
-                      className="golden-shine-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9.5px] font-extrabold tracking-wide shrink-0 shadow"
-                      title="Admin-Controlled VIP Golden Shine Badge"
-                    >
-                      <Crown className="w-2.5 h-2.5 shrink-0" />
-                      <span>VIP SHINE</span>
-                    </span>
-                  )}
-              </div>
-
-              {profile.subscriptionEnabled && (
-                <button
-                  type="button"
-                  onClick={() => setSheet({ type: 'subscription' })}
-                  className="golden-shine-btn inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-bold tracking-tight whitespace-nowrap shrink-0 hover:scale-[1.03] active:scale-[0.98] transition-transform min-h-[32px]"
-                >
-                  <Crown className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {isSubscribed
-                      ? 'VIP Active · Perks'
-                      : profile.subscriptionLabel || 'Golden VIP'}
-                  </span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => onToggleFollow?.('creator_profile', !isFollowingProfile)}
-                style={{
-                  backgroundColor: isFollowingProfile ? 'rgba(16, 185, 129, 0.16)' : theme.cardBg,
-                  borderColor: isFollowingProfile ? 'rgba(52, 211, 153, 0.5)' : theme.borderSubtle,
-                  color: isFollowingProfile ? '#6EE7B7' : theme.textPrimary,
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity min-h-[32px]"
-              >
-                {isFollowingProfile ? (
-                  <UserCheck className="w-3 h-3 shrink-0" />
-                ) : (
-                  <UserPlus className="w-3 h-3 shrink-0" style={{ color: theme.accentColor }} />
-                )}
-                <span>{isFollowingProfile ? 'Following' : 'Follow'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleOpenProfileMessage('compose')}
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-semibold whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity min-h-[32px]"
-              >
-                <MessageCircle className="w-3 h-3 shrink-0" style={{ color: theme.accentColor }} />
-                <span>Message</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowCreatorCenter(true)}
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-semibold whitespace-nowrap shrink-0 hover:opacity-85 transition-opacity min-h-[32px]"
-              >
-                <LayoutGrid className="w-3 h-3 shrink-0" style={{ color: theme.accentColor }} />
-                <span>Creator Center</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => openCreatorStudio('live_setup')}
-                style={{
-                  backgroundColor: isGalaLight ? '#FFF4D4' : '#24140d',
-                  borderColor: isGalaLight ? 'rgba(208, 152, 24, 0.55)' : 'rgba(245, 214, 128, 0.6)',
-                  color: isGalaLight ? '#4E3B18' : '#FCE9B2',
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-[11px] font-bold whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity min-h-[32px]"
-              >
-                <Radio className="w-3 h-3 text-[#ff3b4e] shrink-0" />
-                <span>Creator Studio</span>
-              </button>
-
-              {onOpenSvipPanel && (
-                <button
-                  type="button"
-                  onClick={onOpenSvipPanel}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-[#f6d365] to-[#b97729] text-[#221107] text-[11px] font-extrabold whitespace-nowrap shrink-0 hover:brightness-105 transition-all min-h-[32px] shadow-sm"
-                >
-                  <Crown className="w-3 h-3 shrink-0" />
-                  <span>SVIP</span>
-                </button>
-              )}
-
-              {hasAdminPanelAccess && !publicPreviewAsUser && onOpenAdminPanel && (
-                <button
-                  type="button"
-                  onClick={() => onOpenAdminPanel('sa_hub')}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/60 text-amber-700 dark:text-amber-200 text-[11px] font-extrabold whitespace-nowrap shrink-0 hover:bg-amber-500/30 transition-colors min-h-[32px]"
-                >
-                  <ShieldCheck className="w-3 h-3 shrink-0" />
-                  <span>{roleInfo?.isMainAdmin ? 'Main Admin' : 'Country Admin'}</span>
-                </button>
-              )}
-            </div>
-
-            <div className="mt-2 inline-flex flex-wrap items-center justify-center gap-1.5 pointer-events-auto">
-              <button
-                type="button"
-                onClick={async () => {
-                  const ok = await copyTextWithFallback(displayedMeeiId);
-                  onShowToast(
-                    ok
-                      ? `Copied Profile ID: ${displayedMeeiId}`
-                      : `Profile ID: ${displayedMeeiId}`
-                  );
-                }}
-                title="Tap to copy Profile ID"
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: isSubscribed ? 'rgba(245, 214, 128, 0.55)' : theme.borderSubtle,
-                  color: theme.textSecondary,
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10.5px] font-semibold hover:opacity-90 active:scale-95 transition-all"
-              >
-                {!userPrivacy.hideLocation && <span>{activeCountryOption.flag}</span>}
-                <span className="font-mono tracking-wide">ID: {displayedMeeiId}</span>
-                <Copy className="w-3 h-3 opacity-80" />
-                {isSubscribed && (
-                  <span className="text-[9.5px] font-bold" style={{ color: theme.accentColor }}>
-                    · SVIP ({monthlyIdChangesLeft}/2)
-                  </span>
-                )}
-              </button>
-              {onOpenSvipPanel && (
-                <button
-                  type="button"
-                  onClick={onOpenSvipPanel}
-                  style={{
-                    backgroundColor: isGalaLight ? '#FFF4D4' : '#24140d',
-                    borderColor: isGalaLight ? 'rgba(208, 152, 24, 0.45)' : 'rgba(245, 214, 128, 0.45)',
-                    color: isGalaLight ? '#9A6B06' : '#f5d680',
-                  }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-bold hover:opacity-90 transition-opacity"
-                >
-                  <Sparkles className="w-2.5 h-2.5" />
-                  <span>SVIP Hub</span>
-                </button>
-              )}
-            </div>
-
-            {/* Direct Profile Two-Theme Switcher: Espresso Gold Shine vs Gala Gold Light */}
-            {onChangeThemeKey && (
-              <div
-                style={{
-                  backgroundColor: isGalaLight ? '#FFF8E3' : '#1A100A',
-                  borderColor: theme.borderSubtle,
-                }}
-                className="mt-3 w-full max-w-[300px] p-1 rounded-2xl border grid grid-cols-2 gap-1 pointer-events-auto shadow-sm"
-                role="group"
-                aria-label="Switch Profile Theme"
-              >
-                {(['espresso', 'gala'] as const).map((k) => {
-                  const preset = THEME_PRESETS[k];
-                  const active = activeThemeKey === k;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      onClick={() => onChangeThemeKey(k)}
-                      style={
-                        active
-                          ? undefined
-                          : {
-                              color: theme.textMuted,
-                            }
-                      }
-                      className={`min-h-[34px] px-2.5 py-1.5 rounded-xl text-[10.5px] font-extrabold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                        active
-                          ? 'golden-shine-btn shadow-sm'
-                          : 'hover:opacity-85'
-                      }`}
-                    >
-                      <span
-                        className="w-3 h-3 rounded-full border shrink-0"
-                        style={{
-                          background:
-                            k === 'espresso'
-                              ? 'linear-gradient(135deg, #120B07 50%, #F4C96B 50%)'
-                              : 'linear-gradient(135deg, #FFFFFF 45%, #FFE49D 75%, #C4880A 100%)',
-                          borderColor: active ? '#1A0E07' : theme.borderSubtle,
-                        }}
-                      />
-                      <span className="truncate">
-                        {k === 'espresso' ? 'Espresso Gold' : preset.name}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-
-            <p
-              className="mt-2 text-[11px] font-semibold tracking-wide pointer-events-auto"
-              style={{ color: theme.textSecondary }}
-            >
-              {profile.tagline}
-            </p>
-
-            <p
-              className="mt-2 text-xs leading-relaxed max-w-[315px] pointer-events-auto"
-              style={{ color: theme.textMuted }}
-            >
-              {profile.bio}
-            </p>
-            {(userPrivacy.hideLocation || userPrivacy.hideRecentActiveTime || userPrivacy.hideMyStreamTime || userPrivacy.hideDeviceModel || userPrivacy.hideTestingGameplayInProfile) && (
-              <p className="mt-1 text-[10px] font-semibold opacity-75 pointer-events-auto" style={{ color: theme.accentColor }}>
-                Privacy Shield Active
-                {userPrivacy.hideLocation ? ' · Location Hidden' : ''}
-                {userPrivacy.hideRecentActiveTime ? ' · Last Active Hidden' : ''}
-                {userPrivacy.hideMyStreamTime ? ' · Stream Time Hidden' : ''}
-                {userPrivacy.hideDeviceModel ? ' · Device Hidden' : ''}
-                {userPrivacy.hideTestingGameplayInProfile ? ' · Gameplay Hidden' : ''}
-              </p>
-            )}
-
-            {/* Social Buttons */}
-            <div className="mt-3.5 flex flex-wrap items-center justify-center gap-2 pointer-events-auto">
-              {socials
-                .filter((s) => s.enabled)
-                .map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => onShowToast(`Opening ${s.name} (${s.handle})`)}
-                    aria-label={s.name}
-                    style={{
-                      backgroundColor: theme.cardBg,
-                      borderColor: theme.borderSubtle,
-                      color: theme.textPrimary,
-                    }}
-                    className="min-w-[40px] min-h-[40px] rounded-full border flex items-center justify-center hover:-translate-y-0.5 transition-transform"
-                  >
-                    {renderSocialGlyph(s.id)}
-                  </button>
-                ))}
-            </div>
-          </div>
-        </section>
-
-        {/* User Profile Action Row (Users Only: Submit App Opening Ad on LEFT corner; Upload always on RIGHT corner) */}
-        <section className="px-3.5 mt-4 space-y-4">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            {showSubmitOpeningAdButton && (
-              <button
-                type="button"
-                onClick={onOpenOpeningAds}
-                style={{
-                  backgroundColor: isGalaLight ? '#FFF4D4' : '#24140d',
-                  borderColor: isGalaLight ? 'rgba(208, 152, 24, 0.55)' : 'rgba(245, 214, 128, 0.6)',
-                  color: isGalaLight ? '#4E3B18' : '#FCE9B2',
-                }}
-                className="mr-auto px-3 py-2 rounded-xl border text-[11px] font-extrabold inline-flex items-center gap-1.5 min-h-[38px] shadow hover:opacity-90 transition-opacity cursor-pointer"
-              >
-                <Megaphone className="w-3.5 h-3.5" style={{ color: theme.accentColor }} />
-                <span>Submit App Opening Ad</span>
-                {userOpeningAds.length > 0 && (
-                  <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#f5d680] text-[#221107] text-[9.5px] font-black leading-none">
-                    {userOpeningAds.length}
-                  </span>
-                )}
-              </button>
-            )}
+        <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+          {/* Full-Cover Expanded Controls */}
+          <div
+            className={`absolute inset-x-0 top-9 z-40 px-4 flex items-center justify-between gap-2 transition-opacity duration-300 ${
+              isCoverExpanded
+                ? 'opacity-100 pointer-events-auto'
+                : 'opacity-0 pointer-events-none'
+            }`}
+          >
             <button
               type="button"
-              onClick={() => openCreatePostComposer('post')}
-              className="ml-auto golden-shine-btn px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-1.5 min-h-[38px] shadow cursor-pointer"
+              onClick={() => setIsCoverExpanded(false)}
+              className="px-3.5 py-2 rounded-full bg-black/75 backdrop-blur-md text-white text-xs font-extrabold flex items-center gap-1.5 border border-white/25 shadow-lg active:scale-95 cursor-pointer"
             >
-              <Upload className="w-3.5 h-3.5" />
-              <span>Create Post</span>
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back</span>
             </button>
+            <div className="flex items-center gap-1.5">
+              {isBannerVideo && (
+                <button
+                  type="button"
+                  onClick={() => setIsCoverMuted((m) => !m)}
+                  aria-label={isCoverMuted ? 'Unmute cover video' : 'Mute cover video'}
+                  className="px-3 py-1.5 rounded-full bg-black/75 backdrop-blur-md text-white text-[11px] font-bold border border-white/25 flex items-center gap-1.5 shadow-lg cursor-pointer active:scale-95"
+                >
+                  {isCoverMuted ? (
+                    <>
+                      <VolumeX className="w-3.5 h-3.5" />
+                      <span>Muted</span>
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="w-3.5 h-3.5 text-[#E5B96B]" />
+                      <span>Sound On</span>
+                    </>
+                  )}
+                </button>
+              )}
+              <div className="px-3 py-1.5 rounded-full bg-black/65 backdrop-blur-md text-white text-[11px] font-bold border border-white/20 flex items-center gap-1.5">
+                <ChevronDown className="w-3.5 h-3.5" />
+                <span>Pull down or Back</span>
+              </div>
+            </div>
           </div>
 
-          {/* SHORTS / REELS GRID */}
-          <div className="grid grid-cols-3 gap-2">
-            {myProfileMediaItems
-              .filter((m) => m.kind === 'reel')
-              .map((reel) => {
-                const promo = getPostPromoStatus(reel.id);
-                return (
-                  <div
-                    key={reel.id}
-                    style={{
-                      backgroundColor: theme.cardBg,
-                      borderColor: theme.borderSubtle,
-                      borderRadius: `${Math.max(10, theme.radius - 2)}px`,
-                    }}
-                    className="relative aspect-[9/15] border overflow-hidden text-left group"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSheet({ type: 'mediaPlayer', item: reel })}
-                      className="w-full h-full block text-left"
-                    >
-                      {reel.isVideo ? (
-                        <video
-                          src={reel.mediaUrl}
-                          muted
-                          playsInline
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <ResilientImage
-                          src={reel.mediaUrl}
-                          alt={reel.title}
-                          fallbackLabel={reel.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
-                      <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/65 border border-white/40 text-white flex items-center justify-center">
-                        <Play className="w-3 h-3 fill-current ml-0.5" />
-                      </span>
-                      <div className="absolute bottom-7 inset-x-1.5">
-                        <p className="text-[10px] font-bold text-white leading-tight line-clamp-2">
-                          {reel.title}
-                        </p>
-                        <p className="text-[8.5px] text-white/75 mt-0.5 tabular-nums">
-                          ▶ {reel.views || 'New'} · {reel.duration || '0:30'}
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openBoostPostSheet({
-                          id: reel.id,
-                          title: reel.title,
-                          mediaType: 'reel',
-                          thumbnail: reel.isVideo ? undefined : reel.mediaUrl,
-                        })
-                      }
-                      className="absolute bottom-1.5 inset-x-1.5 py-1 rounded-lg bg-amber-400/90 hover:bg-amber-300 text-stone-950 text-[9px] font-extrabold inline-flex items-center justify-center gap-1 shadow"
-                    >
-                      <Megaphone className="w-2.5 h-2.5" />
-                      <span>
-                        {promo
-                          ? promo.status === 'APPROVED'
-                            ? 'Promoted'
-                            : promo.status === 'REJECTED'
-                              ? 'Boost Again'
-                              : 'Pending'
-                          : 'Boost Post'}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-          </div>
-
-          {/* FEATURED & UPLOADED LONG VIDEOS */}
-          <div className="space-y-3">
+          {isCoverExpanded && coverRestorePullPx > 14 && (
             <div
               style={{
-                backgroundColor: theme.cardBg,
-                borderColor: theme.borderSubtle,
-                borderRadius: `${theme.radius}px`,
+                transform: `translate(-50%, ${Math.min(coverRestorePullPx * 0.3, 28)}px)`,
               }}
-              className="border overflow-hidden flex items-stretch"
+              className="absolute top-20 left-1/2 z-40 px-4 py-1.5 rounded-full bg-white text-[#120E0B] text-xs font-extrabold shadow-2xl pointer-events-none"
             >
-              <button
-                type="button"
-                onClick={() => setSheet({ type: 'video' })}
-                aria-label={`Play ${featuredVideo.title}`}
-                className="relative w-[42%] min-h-[128px] group overflow-hidden shrink-0"
-              >
-                <ResilientImage
-                  src={featuredVideo.thumbnailUrl}
-                  alt={featuredVideo.title}
-                  fallbackLabel={featuredVideo.title}
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                />
-                <div className="absolute inset-0 bg-black/25" />
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <span className="w-10 h-10 rounded-full bg-black/70 backdrop-blur-sm border border-white/60 flex items-center justify-center text-white">
-                    <Play className="w-4 h-4 ml-0.5 fill-current" />
-                  </span>
-                </div>
-                {!userPrivacy.hideMyStreamTime && (
-                  <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/75 text-[9px] font-bold text-white tabular-nums">
-                    14:28
-                  </span>
-                )}
-              </button>
+              Release to restore profile
+            </div>
+          )}
 
-              <div className="flex-1 p-3 flex flex-col justify-between min-w-0">
-                <div>
+          {/* Scrollable Profile Viewport */}
+          <div
+            ref={profileScrollRef}
+            onContextMenu={(e) => {
+              if (userPrivacy.closeProfileScreenshots) e.preventDefault();
+            }}
+            onWheel={(e) => {
+              if (isCoverExpanded && e.deltaY < -35) {
+                setIsCoverExpanded(false);
+              }
+            }}
+            onTouchStart={(e) => {
+              if (isCoverExpanded && (profileScrollRef.current?.scrollTop ?? 0) <= 0) {
+                coverPullRef.current = {
+                  active: true,
+                  startY: e.touches[0].clientY,
+                  deltaY: 0,
+                };
+              }
+            }}
+            onTouchMove={(e) => {
+              if (!coverPullRef.current.active || !isCoverExpanded) return;
+              const dy = e.touches[0].clientY - coverPullRef.current.startY;
+              coverPullRef.current.deltaY = dy;
+              if (dy > 14) setCoverRestorePullPx(dy);
+            }}
+            onTouchEnd={() => {
+              if (!coverPullRef.current.active) return;
+              const dy = coverPullRef.current.deltaY;
+              coverPullRef.current.active = false;
+              setCoverRestorePullPx(0);
+              if (dy > 55 && isCoverExpanded) {
+                setIsCoverExpanded(false);
+              }
+            }}
+            className={`flex-1 overflow-x-hidden no-scrollbar transition-all ${
+              isCoverExpanded ? 'overflow-y-hidden touch-none' : 'overflow-y-auto pb-8'
+            } ${userPrivacy.closeProfileScreenshots ? 'select-none' : ''} ${
+              profileScreenshotBlur ? 'blur-md' : ''
+            }`}
+          >
+            {/* 1. CLEAN HERO COVER BANNER */}
+            <section
+              onClick={(e) => {
+                if ((e.target as HTMLElement).closest('button')) return;
+                if (!isCoverExpanded && isBannerVideo) {
+                  if (profileScrollRef.current) profileScrollRef.current.scrollTop = 0;
+                  setIsCoverExpanded(true);
+                }
+              }}
+              className={`relative w-full overflow-hidden shrink-0 select-none transition-[height] duration-500 ease-out bg-black ${
+                isCoverExpanded
+                  ? 'h-full min-h-full flex items-center justify-center'
+                  : 'h-[295px]'
+              } ${!isCoverExpanded && isBannerVideo ? 'cursor-pointer' : ''}`}
+            >
+              {isBannerVideo ? (
+                <video
+                  key={profile.bannerUrl}
+                  ref={coverVideoRef}
+                  src={profile.bannerUrl}
+                  poster={profile.bannerUrl === '/intro.mp4' ? '/intro-poster.jpg' : undefined}
+                  autoPlay
+                  muted={isCoverMuted}
+                  loop
+                  playsInline
+                  preload="auto"
+                  className={
+                    isCoverExpanded
+                      ? 'w-full h-full max-h-full aspect-[9/16] object-cover object-center'
+                      : 'w-full h-full object-cover object-center'
+                  }
+                />
+              ) : (
+                <ResilientImage
+                  src={profile.bannerUrl}
+                  alt={`${profile.name} cover`}
+                  fallbackLabel={profile.name}
+                  className="w-full h-full object-cover object-top"
+                />
+              )}
+
+              {!isCoverExpanded && isBannerVideo && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setIsCoverMuted((m) => !m);
+                  }}
+                  aria-label={isCoverMuted ? 'Unmute cover video' : 'Mute cover video'}
+                  title={isCoverMuted ? 'Unmute cover video' : 'Mute cover video'}
+                  className="absolute bottom-[132px] left-3.5 z-20 px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/25 text-white text-[10px] font-bold flex items-center gap-1 hover:bg-black/75 transition active:scale-95 cursor-pointer"
+                >
+                  {isCoverMuted ? (
+                    <VolumeX className="w-3 h-3" />
+                  ) : (
+                    <Volume2 className="w-3 h-3 text-[#E5B96B]" />
+                  )}
+                  <span>9:16 Video</span>
+                </button>
+              )}
+
+              {profile.scriptText && (
+                <div className="absolute top-11 left-4 z-10 pointer-events-none select-none">
                   <p
-                    className="text-[10px] font-bold tracking-wide"
-                    style={{ color: theme.accentColor }}
+                    className="font-script text-[25px] leading-[0.94] text-white whitespace-pre-line"
+                    style={{ textShadow: '0 2px 10px rgba(0,0,0,0.55)' }}
                   >
-                    {featuredVideo.badge}
-                  </p>
-                  <h2
-                    className="mt-1 font-serif text-[14px] font-bold leading-tight"
-                    style={{ color: theme.textPrimary }}
-                  >
-                    {featuredVideo.title}
-                  </h2>
-                  <p
-                    className="mt-1.5 text-[13px] font-semibold leading-snug line-clamp-2"
-                    style={{ color: theme.textSecondary }}
-                  >
-                    {featuredVideo.description}
+                    {profile.scriptText}
                   </p>
                 </div>
-                <div className="mt-2 flex items-center gap-1.5">
+              )}
+
+              {/* Smooth Gradient Fade into App Canvas Background */}
+              <div
+                className="absolute inset-0 pointer-events-none transition-opacity duration-300"
+                style={{
+                  background: 'var(--meei-hero-fade)',
+                  opacity: isCoverExpanded ? 0.06 : 1,
+                }}
+              />
+
+              {/* Top-Right Cover Cluster: Notifications · Settings · Edit Pencil · More Dots */}
+              {!isCoverExpanded && (
+                <div className="absolute top-11 right-4 z-20 flex items-center gap-1.5">
                   <button
                     type="button"
-                    onClick={() => setSheet({ type: 'video' })}
-                    style={{
-                      backgroundColor: theme.ctaBg,
-                      color: theme.ctaText,
-                    }}
-                    className="flex-1 min-h-[30px] font-semibold text-[10px] px-2.5 py-1 rounded-full flex items-center justify-center gap-1 whitespace-nowrap"
+                    onClick={() => handleOpenProfileMessage('system')}
+                    aria-label="System Notifications"
+                    className="relative w-9 h-9 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white flex items-center justify-center hover:bg-black/65 transition active:scale-95 cursor-pointer"
                   >
-                    <span className="truncate">{featuredVideo.ctaLabel}</span>
-                    <ChevronRight className="w-3 h-3 shrink-0" />
+                    <Bell className="w-4 h-4" />
+                    {unreadSystemBoxCount > 0 && (
+                      <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-[16px] px-1 rounded-full text-[9px] font-black flex items-center justify-center tabular-nums bg-sky-400 text-stone-950">
+                        {unreadSystemBoxCount}
+                      </span>
+                    )}
                   </button>
+
                   <button
                     type="button"
                     onClick={() =>
-                      openBoostPostSheet({
-                        id: 'featured_video',
-                        title: featuredVideo.title,
-                        mediaType: 'long_video',
-                        thumbnail: featuredVideo.thumbnailUrl,
-                      })
+                      setShowSettingsHub({ open: true, initialSection: 'menu' })
                     }
-                    className="min-h-[30px] px-2.5 py-1 rounded-full bg-amber-400 text-stone-950 text-[10px] font-extrabold inline-flex items-center gap-1 shrink-0"
+                    aria-label="Profile Settings"
+                    title="Settings"
+                    className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white flex items-center justify-center hover:bg-black/65 transition active:scale-95 cursor-pointer"
                   >
-                    <Megaphone className="w-3 h-3" />
-                    <span>Boost</span>
+                    <Settings className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={openProfileEditModal}
+                    aria-label="Edit Profile and Theme"
+                    title="Edit Profile & Theme"
+                    className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white flex items-center justify-center hover:bg-black/65 transition active:scale-95 cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSheet({ type: 'share' })}
+                    aria-label="More Options"
+                    title="More"
+                    className="w-9 h-9 rounded-full bg-black/45 backdrop-blur-md border border-white/25 text-white flex items-center justify-center hover:bg-black/65 transition active:scale-95 cursor-pointer"
+                  >
+                    <MoreHorizontal className="w-4 h-4" />
+                  </button>
+                </div>
+              )}
+            </section>
+
+            {/* 2. PROFILE IDENTITY & CONTENT SHEET */}
+            <div
+              className={`relative z-20 -mt-[125px] px-4 pb-6 transition-all duration-500 ease-out ${
+                isCoverExpanded
+                  ? 'translate-y-full opacity-0 pointer-events-none'
+                  : 'translate-y-0 opacity-100'
+              }`}
+            >
+              {/* Centered Circular Avatar (88px Story Ring + Pull-Down) & Unobstructed Edit Cover Button */}
+              <div className="relative flex flex-col items-center">
+                <div className="relative flex items-center justify-center w-full">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    title="Tap for Story · Pull down for Full Cover"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setActiveStoryIndex(0);
+                        setStoryViewerOpen(true);
+                      }
+                    }}
+                    onPointerDown={(e) => {
+                      if ((e.target as HTMLElement).closest('button')) return;
+                      avatarDragRef.current = {
+                        active: true,
+                        startY: e.clientY,
+                        deltaY: 0,
+                        didDrag: false,
+                      };
+                      try {
+                        (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                      } catch {
+                        // Ignore capture errors
+                      }
+                    }}
+                    onPointerMove={(e) => {
+                      if (!avatarDragRef.current.active) return;
+                      const dy = e.clientY - avatarDragRef.current.startY;
+                      avatarDragRef.current.deltaY = dy;
+                      if (Math.abs(dy) > 6) {
+                        avatarDragRef.current.didDrag = true;
+                      }
+                      if (dy > 0 && !isCoverExpanded) {
+                        setAvatarDragOffset(Math.min(dy, 110));
+                      }
+                    }}
+                    onPointerUp={(e) => {
+                      if (!avatarDragRef.current.active) return;
+                      const { deltaY, didDrag } = avatarDragRef.current;
+                      avatarDragRef.current.active = false;
+                      setAvatarDragOffset(0);
+                      try {
+                        (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+                      } catch {
+                        // Ignore release errors
+                      }
+                      if (deltaY > 42 && !isCoverExpanded) {
+                        if (profileScrollRef.current) profileScrollRef.current.scrollTop = 0;
+                        setIsCoverExpanded(true);
+                      } else if (!didDrag) {
+                        setActiveStoryIndex(0);
+                        setStoryViewerOpen(true);
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      avatarDragRef.current.active = false;
+                      setAvatarDragOffset(0);
+                    }}
+                    style={{
+                      transform:
+                        avatarDragOffset > 0
+                          ? `translateY(${avatarDragOffset * 0.45}px) scale(${1 + avatarDragOffset * 0.0012})`
+                          : undefined,
+                    }}
+                    className="story-ring-active relative w-[88px] h-[88px] rounded-full shadow-2xl cursor-grab active:cursor-grabbing touch-none select-none transition-transform duration-150"
+                  >
+                    <ResilientImage
+                      src={profile.avatarUrl}
+                      alt={profile.name}
+                      fallbackLabel={profile.name}
+                      className="w-full h-full object-cover rounded-full border-[2px] border-white"
+                    />
+                    <span className="absolute -top-0.5 -left-0.5 px-1.5 py-0.5 rounded-full text-[8px] font-black uppercase tracking-wider bg-[#E5B96B] text-[#120E0B] border border-[#120E0B] shadow pointer-events-none">
+                      Story
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openProfileEditModal();
+                      }}
+                      aria-label="Edit Profile Photo"
+                      title="Edit Profile Photo"
+                      className="absolute -bottom-1 -right-1 w-7 h-7 rounded-full bg-[#E5B96B] text-[#120E0B] border-2 border-[#120E0B] flex items-center justify-center shadow-md cursor-pointer hover:scale-105 transition-transform"
+                    >
+                      <Camera className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setSheet({ type: 'coverManager' })}
+                    aria-label="Edit cover media"
+                    title="Edit Cover (Up to 3 Photos/Videos)"
+                    className="absolute right-0 bottom-2 z-30 px-2.5 py-1.5 rounded-full bg-black/85 backdrop-blur-md text-[#F7D88B] border border-[#E5B96B]/75 text-[10.5px] font-extrabold flex items-center gap-1 shadow-xl hover:bg-black transition active:scale-95 cursor-pointer"
+                  >
+                    <Camera className="w-3 h-3" />
+                    <span>Edit Cover</span>
+                  </button>
+                </div>
+
+                {/* Subtle Pull & Story Cue */}
+                <div
+                  className="mt-1.5 flex items-center gap-1 text-[10px] font-bold"
+                  style={{ color: 'var(--meei-text-muted)' }}
+                >
+                  <ChevronDown
+                    className="w-3 h-3 pull-hint-arrow"
+                    style={{ color: 'var(--meei-accent)' }}
+                  />
+                  <span>Tap photo for Story · Pull down for full cover</span>
+                </div>
+              </div>
+
+              {/* Name + Verified + VIP Badges + Bold Gold Shine Tagline + Bold White/Black Bio */}
+              <div className="text-center mt-1.5 px-1">
+                <div className="inline-flex flex-wrap items-center justify-center gap-1.5">
+                  <h1
+                    className="font-serif text-[30px] font-bold tracking-tight leading-none"
+                    style={{ color: 'var(--meei-text)' }}
+                  >
+                    {profile.name}
+                  </h1>
+                  {profile.verified && (
+                    <span
+                      className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-[#1D9BF0] text-white shadow-sm shrink-0"
+                      title="Verified Creator"
+                    >
+                      <Check className="w-3 h-3" strokeWidth={3} />
+                    </span>
+                  )}
+                  {profile.goldenBadgeEnabled !== false && (() => {
+                    const isPrimeHost =
+                      isSubscribed ||
+                      existingApplications.some((app) => app.status === 'APPROVED');
+                    const hostBadgeLabel = isPrimeHost ? 'Prime Host' : 'Host';
+                    return profile.subscriptionEnabled ? (
+                      <button
+                        type="button"
+                        onClick={() => setSheet({ type: 'subscription' })}
+                        className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow cursor-pointer hover:scale-[1.03] active:scale-[0.98] transition-transform"
+                        title={isPrimeHost ? 'Prime Host Shine Badge' : 'Host Shine Badge'}
+                      >
+                        <Crown className="w-3 h-3 shrink-0" />
+                        <span>{hostBadgeLabel}</span>
+                      </button>
+                    ) : (
+                      <span
+                        className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow"
+                        title={isPrimeHost ? 'Prime Host Shine Badge' : 'Host Shine Badge'}
+                      >
+                        <Crown className="w-3 h-3 shrink-0" />
+                        <span>{hostBadgeLabel}</span>
+                      </span>
+                    );
+                  })()}
+                </div>
+
+                <p className="gold-shine-tagline mt-1.5 text-[10.5px] tracking-[0.20em] uppercase">
+                  {profile.tagline}
+                </p>
+
+                <p
+                  className="mt-2 text-[12.5px] font-bold leading-[1.45] max-w-[335px] mx-auto"
+                  style={{ color: 'var(--meei-bio-color)' }}
+                >
+                  {profile.bio}
+                </p>
+
+                {(userPrivacy.hideLocation ||
+                  userPrivacy.hideRecentActiveTime ||
+                  userPrivacy.hideMyStreamTime ||
+                  userPrivacy.hideDeviceModel ||
+                  userPrivacy.hideTestingGameplayInProfile) && (
+                  <p
+                    className="mt-1.5 text-[10px] font-bold"
+                    style={{ color: 'var(--meei-accent)' }}
+                  >
+                    Privacy Shield Active
+                    {userPrivacy.hideLocation ? ' · Location Hidden' : ''}
+                    {userPrivacy.hideRecentActiveTime ? ' · Last Active Hidden' : ''}
+                    {userPrivacy.hideMyStreamTime ? ' · Stream Time Hidden' : ''}
+                    {userPrivacy.hideDeviceModel ? ' · Device Hidden' : ''}
+                    {userPrivacy.hideTestingGameplayInProfile ? ' · Gameplay Hidden' : ''}
+                  </p>
+                )}
+
+                {/* Connected MEEi ID (with Pencil Edit Icon) & Creator Tools Compact Pill Strip */}
+                <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                  <div
+                    style={{
+                      backgroundColor: 'var(--meei-card)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="inline-flex items-center rounded-full border text-[10px] font-extrabold overflow-hidden"
+                  >
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await copyTextWithFallback(displayedMeeiId);
+                        onShowToast(
+                          ok
+                            ? `Copied Profile ID: ${displayedMeeiId}`
+                            : `Profile ID: ${displayedMeeiId}`
+                        );
+                      }}
+                      title="Tap to copy Profile ID"
+                      className="inline-flex items-center gap-1 pl-2.5 pr-1.5 py-1 hover:opacity-85 active:scale-95 transition cursor-pointer"
+                    >
+                      {!userPrivacy.hideLocation && <span>{activeCountryOption.flag}</span>}
+                      <span className="font-mono tracking-wider">ID: {displayedMeeiId}</span>
+                      <Copy className="w-2.5 h-2.5 opacity-75" />
+                    </button>
+                    <span
+                      className="w-px h-3.5 opacity-30"
+                      style={{ backgroundColor: 'var(--meei-border)' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={openEditUserIdModal}
+                      aria-label="Edit 6-character User ID"
+                      title={
+                        isSubscribed
+                          ? 'Edit 6-char ID (Prime Host: 1 change / month)'
+                          : 'Edit 6-char ID (1 change every 6 months)'
+                      }
+                      className="inline-flex items-center justify-center px-2 py-1 hover:opacity-85 active:scale-95 transition cursor-pointer"
+                      style={{ color: 'var(--meei-accent)' }}
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowCreatorCenter(true)}
+                    style={{
+                      backgroundColor: 'var(--meei-card)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-extrabold hover:opacity-90 transition cursor-pointer"
+                  >
+                    <LayoutGrid className="w-3 h-3" style={{ color: 'var(--meei-accent)' }} />
+                    <span>Creator Center</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openCreatorStudio('live_setup')}
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[10px] font-extrabold hover:opacity-90 transition cursor-pointer"
+                  >
+                    <Radio className="w-3 h-3 text-[#ff3b4e]" />
+                    <span>Creator Studio</span>
+                  </button>
+
+                  {onOpenSvipPanel && (
+                    <button
+                      type="button"
+                      onClick={onOpenSvipPanel}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-gradient-to-r from-[#f6d365] to-[#b97729] text-[#221107] text-[10px] font-black cursor-pointer shadow-sm"
+                    >
+                      <Crown className="w-2.5 h-2.5" />
+                      <span>SVIP Hub</span>
+                    </button>
+                  )}
+
+                  {hasAdminPanelAccess && !publicPreviewAsUser && onOpenAdminPanel && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenAdminPanel('sa_hub')}
+                      className="meei-boost-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      <span>{roleInfo?.isMainAdmin ? 'Main Admin' : 'Country Admin'}</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* BOLD HIGH-CONTRAST FOLLOW & MESSAGE BUTTONS */}
+              <div className="mt-3.5 px-2">
+                <div className="grid grid-cols-2 gap-2.5 max-w-[320px] mx-auto">
+                  <button
+                    type="button"
+                    onClick={() => onToggleFollow?.('creator_profile', !isFollowingProfile)}
+                    className={`btn-follow py-2.5 px-4 rounded-full text-xs tracking-wide flex items-center justify-center gap-1.5 cursor-pointer ${
+                      isFollowingProfile ? 'is-following' : ''
+                    }`}
+                  >
+                    {isFollowingProfile ? (
+                      <UserCheck className="w-3.5 h-3.5" />
+                    ) : (
+                      <UserPlus className="w-3.5 h-3.5" />
+                    )}
+                    <span>{isFollowingProfile ? 'Following' : 'Follow'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenProfileMessage('compose')}
+                    className="btn-message py-2.5 px-4 rounded-full text-xs tracking-wide flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    <span>Message</span>
                   </button>
                 </div>
               </div>
-            </div>
 
-            {myProfileMediaItems
-              .filter((m) => m.kind === 'long_video')
-              .map((vid) => {
-                const promo = getPostPromoStatus(vid.id);
-                return (
-                  <div
-                    key={vid.id}
-                    style={{
-                      backgroundColor: theme.cardBg,
-                      borderColor: theme.borderSubtle,
-                      borderRadius: `${theme.radius}px`,
-                    }}
-                    className="w-full border overflow-hidden flex items-center gap-3 p-2.5 text-left group"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setSheet({ type: 'mediaPlayer', item: vid })}
-                      className="relative w-28 aspect-video rounded-xl overflow-hidden shrink-0 bg-black"
+              {/* 4-COLUMN STATS STRIP: Fans · Following · Beans · Diamonds */}
+              <div className="mt-3.5 px-0.5">
+                <div
+                  className="grid grid-cols-4 divide-x rounded-2xl py-2.5 px-1 border"
+                  style={{
+                    backgroundColor: 'var(--meei-card)',
+                    borderColor: 'var(--meei-border)',
+                    boxShadow: 'var(--meei-shadow-card)',
+                  }}
+                >
+                  <div className="text-center px-1" style={{ borderColor: 'var(--meei-border-strong)' }}>
+                    <p
+                      className="text-[13px] font-extrabold leading-tight tabular-nums"
+                      style={{ color: 'var(--meei-text)' }}
                     >
-                      {vid.isVideo ? (
-                        <video
-                          src={vid.mediaUrl}
-                          poster={vid.posterUrl}
-                          muted
-                          playsInline
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <ResilientImage
-                          src={vid.mediaUrl}
-                          alt={vid.title}
-                          fallbackLabel={vid.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                        />
-                      )}
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/30">
-                        <span className="w-7 h-7 rounded-full bg-black/70 border border-white/60 flex items-center justify-center text-white">
-                          <Play className="w-3 h-3 fill-current ml-0.5" />
-                        </span>
-                      </span>
-                      {!userPrivacy.hideMyStreamTime && (
-                        <span className="absolute bottom-1 right-1 px-1 py-0.5 rounded bg-black/80 text-[8.5px] font-bold text-white tabular-nums">
-                          {vid.duration || '08:15'}
-                        </span>
-                      )}
-                    </button>
-                    <div className="min-w-0 flex-1 space-y-1">
+                      {formatCompactStat(148200 + (isFollowingProfile ? 1 : 0))}
+                    </p>
+                    <p
+                      className="text-[10px] font-bold mt-0.5"
+                      style={{ color: 'var(--meei-text-sec)' }}
+                    >
+                      Fans
+                    </p>
+                  </div>
+                  <div className="text-center px-1" style={{ borderColor: 'var(--meei-border-strong)' }}>
+                    <p
+                      className="text-[13px] font-extrabold leading-tight tabular-nums"
+                      style={{ color: 'var(--meei-text)' }}
+                    >
+                      {formatCompactStat(428 + followedUids.length)}
+                    </p>
+                    <p
+                      className="text-[10px] font-bold mt-0.5"
+                      style={{ color: 'var(--meei-text-sec)' }}
+                    >
+                      Following
+                    </p>
+                  </div>
+                  <div className="text-center px-1" style={{ borderColor: 'var(--meei-border-strong)' }}>
+                    <p
+                      className="text-[13px] font-extrabold leading-tight tabular-nums"
+                      style={{ color: 'var(--meei-text)' }}
+                    >
+                      {formatCompactStat(userWallet?.beansBalance ?? 892500)}
+                    </p>
+                    <p
+                      className="text-[10px] font-bold mt-0.5"
+                      style={{ color: 'var(--meei-text-sec)' }}
+                    >
+                      Beans
+                    </p>
+                  </div>
+                  <div className="text-center px-1" style={{ borderColor: 'var(--meei-border-strong)' }}>
+                    <p
+                      className="text-[13px] font-extrabold leading-tight tabular-nums"
+                      style={{ color: 'var(--meei-text)' }}
+                    >
+                      {formatCompactStat(userWallet?.diamondBalance ?? 64100)}
+                    </p>
+                    <p
+                      className="text-[10px] font-bold mt-0.5"
+                      style={{ color: 'var(--meei-text-sec)' }}
+                    >
+                      Diamonds
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* 7 ROUNDED-SQUARE SOCIAL + WEBSITE ICONS */}
+              <div className="mt-3.5 flex flex-col items-center w-full">
+                <div className="flex items-center justify-center gap-[7px] w-full min-h-[40px]">
+                  {socials
+                    .filter((s) => s.enabled)
+                    .map((s) => (
                       <button
-                        type="button"
-                        onClick={() => setSheet({ type: 'mediaPlayer', item: vid })}
-                        className="text-left block w-full"
-                      >
-                        <p className="text-[13.5px] font-bold leading-snug line-clamp-2" style={{ color: theme.textPrimary }}>
-                          {vid.title}
-                        </p>
-                        <p className="text-[12px] font-semibold mt-0.5 line-clamp-2" style={{ color: theme.textSecondary }}>
-                          {vid.caption}
-                        </p>
-                        <p className="text-[10.5px] font-medium mt-0.5 line-clamp-1" style={{ color: theme.textMuted }}>
-                          {vid.views || '1'} views · {vid.createdAtLabel}
-                        </p>
-                      </button>
-                      <button
+                        key={s.id}
                         type="button"
                         onClick={() =>
-                          openBoostPostSheet({
-                            id: vid.id,
-                            title: vid.title,
-                            mediaType: 'long_video',
-                            thumbnail: vid.isVideo ? vid.posterUrl : vid.mediaUrl,
-                          })
+                          onShowToast(
+                            s.url
+                              ? `${s.name}: ${s.url}`
+                              : `Set ${s.name} link in Edit Social Links`
+                          )
                         }
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[9.5px] font-extrabold"
+                        aria-label={s.name}
+                        title={s.url || `${s.name} (${s.handle})`}
+                        className="social-squircle cursor-pointer"
                       >
-                        <Megaphone className="w-2.5 h-2.5" />
-                        <span>
-                          {promo
-                            ? promo.status === 'APPROVED'
-                              ? 'Promoted'
-                              : promo.status === 'REJECTED'
-                                ? 'Boost Again'
-                                : 'Pending Admin'
-                            : 'Boost Post'}
-                        </span>
+                        {renderSocialGlyph(s.id)}
                       </button>
-                    </div>
-                  </div>
-                );
-              })}
-          </div>
-
-          {/* NORMAL POSTS */}
-          <div className="space-y-3">
-            {myProfileMediaItems
-              .filter((m) => m.kind === 'post')
-              .map((item) => {
-                const promo = getPostPromoStatus(item.id);
-                return (
-                  <div
-                    key={item.id}
-                    style={{
-                      backgroundColor: theme.cardBg,
-                      borderColor: theme.borderSubtle,
-                      borderRadius: `${theme.radius}px`,
-                    }}
-                    className="w-full border overflow-hidden text-left p-2.5 flex items-center gap-3"
+                    ))}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onShowToast(
+                        profile.url
+                          ? `Website: ${profile.url}`
+                          : 'Set website link in Edit Social Links'
+                      )
+                    }
+                    aria-label="Website"
+                    title={profile.url}
+                    className="social-squircle cursor-pointer"
                   >
+                    <Globe className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => openSocialEditModal('socials')}
+                  className="mt-2 text-[11px] font-bold underline underline-offset-4 inline-flex items-center gap-1 cursor-pointer hover:opacity-85"
+                  style={{ color: 'var(--meei-accent)' }}
+                >
+                  <Link2 className="w-3 h-3" />
+                  <span>Edit Social Links &amp; Website</span>
+                </button>
+              </div>
+
+              {/* ACTION BAR: SUBMIT APP OPENING AD (if eligible) + GOLDEN SHINE UPLOAD */}
+              <div className="mt-3.5 flex items-center justify-between gap-2 px-0.5 flex-wrap">
+                {showSubmitOpeningAdButton && (
+                  <button
+                    type="button"
+                    onClick={onOpenOpeningAds}
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="px-3 py-2 rounded-full border text-[11px] font-extrabold inline-flex items-center gap-1.5 min-h-[38px] shadow hover:opacity-90 transition cursor-pointer"
+                  >
+                    <Megaphone className="w-3.5 h-3.5" style={{ color: 'var(--meei-accent)' }} />
+                    <span>Submit Opening Ad</span>
+                    {userOpeningAds.length > 0 && (
+                      <span className="ml-0.5 px-1.5 py-0.5 rounded-full bg-[#E5B96B] text-[#120E0B] text-[9.5px] font-black leading-none">
+                        {userOpeningAds.length}
+                      </span>
+                    )}
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => openCreatorUploadStudio('post', 'photo')}
+                  className={`btn-gold-shine px-4 py-2 rounded-full text-[11.5px] tracking-wider uppercase flex items-center gap-2 cursor-pointer ${
+                    showSubmitOpeningAdButton ? 'ml-auto' : ''
+                  }`}
+                >
+                  <span className="w-5 h-5 rounded-full bg-[#120E0B] text-[#F5D076] flex items-center justify-center">
+                    <Plus className="w-3 h-3" strokeWidth={3} />
+                  </span>
+                  <span>UPLOAD</span>
+                </button>
+              </div>
+
+              {/* 4-COLUMN CATEGORY HIGHLIGHTS GRID */}
+              <section className="mt-4">
+                <div className="flex items-center justify-end mb-1.5">
+                  <button
+                    type="button"
+                    onClick={openCategoryEditModal}
+                    className="text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:opacity-85"
+                    style={{ color: 'var(--meei-accent)' }}
+                  >
+                    <Pencil className="w-3 h-3" />
+                    <span>Edit 4 Cards</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-4 gap-2">
+                  {quickHub.map((item) => {
+                    const CategoryIcon =
+                      item.id === 'outfits'
+                        ? Camera
+                        : item.id === 'blog'
+                        ? MapPin
+                        : item.id === 'destinations'
+                        ? Compass
+                        : Briefcase;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => setSheet({ type: 'category', item })}
+                        className="relative h-[112px] rounded-[15px] overflow-hidden cursor-pointer group border shadow-md text-left"
+                        style={{ borderColor: 'var(--meei-border)' }}
+                      >
+                        <ResilientImage
+                          src={item.image}
+                          alt={item.title}
+                          fallbackLabel={item.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                        <div className="absolute bottom-[36px] left-2 w-6 h-6 rounded-full bg-white text-[#120E0B] flex items-center justify-center shadow">
+                          <CategoryIcon className="w-3 h-3" />
+                        </div>
+                        <div className="absolute bottom-2 left-2 right-1.5 flex items-end justify-between gap-1">
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-extrabold text-white leading-tight truncate">
+                              {item.title}
+                            </p>
+                            <p className="text-[8px] font-semibold text-white/85 leading-tight truncate">
+                              {item.subtitle}
+                            </p>
+                          </div>
+                          <span className="w-4 h-4 rounded-full bg-white/25 backdrop-blur-sm text-white flex items-center justify-center shrink-0">
+                            <ChevronRight className="w-2.5 h-2.5" />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* FEATURED VIDEO CARD (16:9 LANDSCAPE) + EXTRA LONG VIDEOS */}
+              <section className="mt-3.5">
+                <div
+                  className="rounded-[16px] p-2.5 border transition-all"
+                  style={{
+                    backgroundColor: 'var(--meei-card)',
+                    borderColor: 'var(--meei-border)',
+                    boxShadow: 'var(--meei-shadow-card)',
+                  }}
+                >
+                  <div className="grid grid-cols-12 gap-2.5 items-center">
                     <button
                       type="button"
-                      onClick={() => setSheet({ type: 'mediaPlayer', item })}
-                      className="w-16 h-16 rounded-xl overflow-hidden shrink-0"
+                      onClick={() => setSheet({ type: 'video' })}
+                      aria-label={`Play ${featuredVideo.title}`}
+                      className="col-span-6 relative h-[126px] rounded-[12px] overflow-hidden cursor-pointer group"
                     >
                       <ResilientImage
-                        src={item.mediaUrl}
-                        alt={item.title}
-                        fallbackLabel={item.title}
-                        className="w-full h-full object-cover"
+                        src={featuredVideo.thumbnailUrl}
+                        alt={featuredVideo.title}
+                        fallbackLabel={featuredVideo.title}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                       />
-                    </button>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <button
-                        type="button"
-                        onClick={() => setSheet({ type: 'mediaPlayer', item })}
-                        className="text-left block w-full"
-                      >
-                        <p className="text-[13.5px] font-bold truncate" style={{ color: theme.textPrimary }}>
-                          {item.title}
-                        </p>
-                        <p className="text-[13px] font-semibold line-clamp-2 mt-0.5 leading-snug" style={{ color: theme.textSecondary }}>
-                          {item.caption}
-                        </p>
-                      </button>
-                      <div className="flex items-center justify-between">
-                        <span className="text-[9.5px] font-semibold" style={{ color: theme.accentColor }}>
-                          {item.createdAtLabel}
+                      <div className="absolute inset-0 bg-black/25 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+                        <span className="w-10 h-10 rounded-full bg-white/30 backdrop-blur-md border border-white/60 text-white flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                          <Play className="w-4 h-4 fill-current ml-0.5" />
                         </span>
+                      </div>
+                      {!userPrivacy.hideMyStreamTime && (
+                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-black/80 text-[8.5px] font-extrabold text-white tabular-nums">
+                          14:28
+                        </span>
+                      )}
+                    </button>
+
+                    <div className="col-span-6 pr-0.5 flex flex-col justify-between">
+                      <div>
+                        <div className="flex items-center justify-between gap-1">
+                          <span
+                            className="inline-block px-2 py-0.5 rounded-full text-[8px] font-extrabold tracking-[0.12em] uppercase"
+                            style={{
+                              backgroundColor: 'var(--meei-featured-badge-bg)',
+                              color: 'var(--meei-featured-badge-text)',
+                            }}
+                          >
+                            {featuredVideo.badge}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={openFeaturedEditModal}
+                            title="Edit Video"
+                            aria-label="Edit Featured Video"
+                            className="text-[11px] cursor-pointer hover:opacity-80"
+                            style={{ color: 'var(--meei-accent)' }}
+                          >
+                            <Pencil className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <h2
+                          className="font-serif text-[18px] font-bold leading-[1.12] mt-1"
+                          style={{ color: 'var(--meei-text)' }}
+                        >
+                          {featuredVideo.title}
+                        </h2>
+                        <p
+                          className="text-[11px] font-semibold leading-[1.35] mt-1 line-clamp-2"
+                          style={{ color: 'var(--meei-text-sec)' }}
+                        >
+                          {featuredVideo.description}
+                        </p>
+                      </div>
+
+                      <div className="mt-2 flex flex-col gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSheet({ type: 'video' })}
+                          className="w-full py-1.5 px-2.5 rounded-full text-[10px] font-extrabold flex items-center justify-center gap-1.5 shadow-sm active:scale-95 transition cursor-pointer"
+                          style={{
+                            backgroundColor: 'var(--meei-cta-bg)',
+                            color: 'var(--meei-cta-text)',
+                          }}
+                        >
+                          <span className="w-4 h-3 rounded-[3px] bg-[#120E0B] text-white inline-flex items-center justify-center shrink-0">
+                            <Play className="w-2 h-2 fill-current" />
+                          </span>
+                          <span className="truncate">{featuredVideo.ctaLabel}</span>
+                          <ChevronRight className="w-2.5 h-2.5 shrink-0" />
+                        </button>
+
                         <button
                           type="button"
                           onClick={() =>
                             openBoostPostSheet({
-                              id: item.id,
-                              title: item.title,
-                              mediaType: 'post',
-                              thumbnail: item.mediaUrl,
+                              id: 'featured_video',
+                              title: featuredVideo.title,
+                              mediaType: 'long_video',
+                              thumbnail: featuredVideo.thumbnailUrl,
                             })
                           }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-400 text-stone-950 text-[9.5px] font-extrabold"
+                          className="meei-boost-pill w-full py-1.5 px-2.5 rounded-full text-[10px] inline-flex items-center justify-center gap-1 cursor-pointer"
                         >
-                          <Megaphone className="w-2.5 h-2.5" />
-                          <span>{promo ? promo.status : 'Boost Post'}</span>
+                          <Megaphone className="w-3 h-3 shrink-0" />
+                          <span>Boost Post</span>
                         </button>
                       </div>
                     </div>
                   </div>
-                );
-              })}
 
-            <div className="grid grid-cols-2 gap-2">
-              {posts.map((post) => {
-                const promo = getPostPromoStatus(post.id);
-                return (
-                  <div
-                    key={post.id}
-                    style={{
-                      backgroundColor: theme.cardBg,
-                      borderColor: theme.borderSubtle,
-                      borderRadius: `${Math.max(10, theme.radius - 2)}px`,
-                    }}
-                    className="border overflow-hidden text-left flex flex-col justify-between group"
+                  {/* Uploaded 16:9 Long Videos */}
+                  {myProfileMediaItems.filter((m) => m.kind === 'long_video').length > 0 && (
+                    <div
+                      className="mt-2.5 pt-2.5 border-t space-y-2"
+                      style={{ borderColor: 'var(--meei-border-strong)' }}
+                    >
+                      {myProfileMediaItems
+                        .filter((m) => m.kind === 'long_video')
+                        .map((vid) => {
+                          const promo = getPostPromoStatus(vid.id);
+                          return (
+                            <div
+                              key={vid.id}
+                              className="flex items-center gap-2.5 p-2 rounded-xl"
+                              style={{ backgroundColor: 'var(--meei-elev)' }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setSheet({ type: 'mediaPlayer', item: vid })}
+                                className="relative w-24 h-14 rounded-lg overflow-hidden shrink-0 bg-black cursor-pointer"
+                              >
+                                {vid.isVideo ? (
+                                  <video
+                                    src={vid.mediaUrl}
+                                    poster={vid.posterUrl}
+                                    muted
+                                    playsInline
+                                    className="w-full h-full object-cover"
+                                  />
+                                ) : (
+                                  <ResilientImage
+                                    src={vid.mediaUrl}
+                                    alt={vid.title}
+                                    fallbackLabel={vid.title}
+                                    className="w-full h-full object-cover"
+                                  />
+                                )}
+                                <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
+                                  <Play className="w-4 h-4 text-white fill-current" />
+                                </div>
+                                {!userPrivacy.hideMyStreamTime && (
+                                  <span className="absolute bottom-1 right-1 px-1 rounded bg-black/80 text-white text-[8px] font-extrabold tabular-nums">
+                                    {vid.duration || '16:9'}
+                                  </span>
+                                )}
+                              </button>
+
+                              <div className="min-w-0 flex-1 space-y-1">
+                                <button
+                                  type="button"
+                                  onClick={() => setSheet({ type: 'mediaPlayer', item: vid })}
+                                  className="text-left block w-full cursor-pointer"
+                                >
+                                  <p
+                                    className="text-[12px] font-extrabold truncate"
+                                    style={{ color: 'var(--meei-text)' }}
+                                  >
+                                    {vid.title}
+                                  </p>
+                                  <p
+                                    className="text-[10.5px] font-semibold line-clamp-1 mt-0.5"
+                                    style={{ color: 'var(--meei-text-sec)' }}
+                                  >
+                                    {vid.caption}
+                                  </p>
+                                </button>
+                                <div className="flex items-center justify-between gap-2">
+                                  <span
+                                    className="text-[9.5px] font-bold truncate"
+                                    style={{ color: 'var(--meei-text-muted)' }}
+                                  >
+                                    {vid.views || '1'} views · {vid.createdAtLabel}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      openBoostPostSheet({
+                                        id: vid.id,
+                                        title: vid.title,
+                                        mediaType: 'long_video',
+                                        thumbnail: vid.isVideo ? vid.posterUrl : vid.mediaUrl,
+                                      })
+                                    }
+                                    className="meei-boost-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] shrink-0 cursor-pointer"
+                                  >
+                                    <Megaphone className="w-2.5 h-2.5" />
+                                    <span>
+                                      {promo
+                                        ? promo.status === 'APPROVED'
+                                          ? 'Promoted'
+                                          : promo.status === 'REJECTED'
+                                          ? 'Boost Again'
+                                          : 'Pending'
+                                        : 'Boost Post'}
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              {/* REELS STRIP (WHEN AVAILABLE) */}
+              {myProfileMediaItems.filter((m) => m.kind === 'reel').length > 0 && (
+                <section className="mt-4">
+                  <div className="flex items-center justify-between mb-2 px-0.5">
+                    <h2
+                      className="font-serif text-[18px] font-bold"
+                      style={{ color: 'var(--meei-text)' }}
+                    >
+                      Reels &amp; Shorts
+                    </h2>
+                    <span
+                      className="text-[10.5px] font-bold"
+                      style={{ color: 'var(--meei-text-muted)' }}
+                    >
+                      {myProfileMediaItems.filter((m) => m.kind === 'reel').length} clips
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {myProfileMediaItems
+                      .filter((m) => m.kind === 'reel')
+                      .map((reel) => {
+                        const promo = getPostPromoStatus(reel.id);
+                        return (
+                          <div
+                            key={reel.id}
+                            style={{
+                              backgroundColor: 'var(--meei-card)',
+                              borderColor: 'var(--meei-border)',
+                            }}
+                            className="relative aspect-[9/15] rounded-[14px] border overflow-hidden text-left group"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setSheet({ type: 'mediaPlayer', item: reel })}
+                              className="w-full h-full block text-left cursor-pointer"
+                            >
+                              {reel.isVideo ? (
+                                <video
+                                  src={reel.mediaUrl}
+                                  muted
+                                  playsInline
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                <ResilientImage
+                                  src={reel.mediaUrl}
+                                  alt={reel.title}
+                                  fallbackLabel={reel.title}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                />
+                              )}
+                              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/25 to-transparent" />
+                              <span className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-black/70 border border-white/40 text-white flex items-center justify-center">
+                                <Play className="w-3 h-3 fill-current ml-0.5" />
+                              </span>
+                              <div className="absolute bottom-8 inset-x-1.5">
+                                <p className="text-[10px] font-extrabold text-white leading-tight line-clamp-2">
+                                  {reel.title}
+                                </p>
+                                <p className="text-[8.5px] font-bold text-white/85 mt-0.5 tabular-nums">
+                                  ▶ {reel.views || 'New'} · {reel.duration || '0:30'}
+                                </p>
+                              </div>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openBoostPostSheet({
+                                  id: reel.id,
+                                  title: reel.title,
+                                  mediaType: 'reel',
+                                  thumbnail: reel.isVideo ? undefined : reel.mediaUrl,
+                                })
+                              }
+                              className="meei-boost-pill absolute bottom-1.5 inset-x-1.5 py-1 rounded-full text-[9px] inline-flex items-center justify-center gap-1 cursor-pointer"
+                            >
+                              <Megaphone className="w-2.5 h-2.5" />
+                              <span>
+                                {promo
+                                  ? promo.status === 'APPROVED'
+                                    ? 'Promoted'
+                                    : promo.status === 'REJECTED'
+                                    ? 'Boost Again'
+                                    : 'Pending'
+                                  : 'Boost Post'}
+                              </span>
+                            </button>
+                          </div>
+                        );
+                      })}
+                  </div>
+                </section>
+              )}
+
+              {/* UPLOADED PHOTO POSTS */}
+              {myProfileMediaItems.filter((m) => m.kind === 'post').length > 0 && (
+                <section className="mt-4 space-y-2.5">
+                  {myProfileMediaItems
+                    .filter((m) => m.kind === 'post')
+                    .map((item) => {
+                      const promo = getPostPromoStatus(item.id);
+                      return (
+                        <div
+                          key={item.id}
+                          style={{
+                            backgroundColor: 'var(--meei-card)',
+                            borderColor: 'var(--meei-border)',
+                          }}
+                          className="w-full rounded-2xl border overflow-hidden text-left p-2.5 flex items-center gap-3"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setSheet({ type: 'mediaPlayer', item })}
+                            className="w-16 h-16 rounded-xl overflow-hidden shrink-0 cursor-pointer"
+                          >
+                            <ResilientImage
+                              src={item.mediaUrl}
+                              alt={item.title}
+                              fallbackLabel={item.title}
+                              className="w-full h-full object-cover"
+                            />
+                          </button>
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <button
+                              type="button"
+                              onClick={() => setSheet({ type: 'mediaPlayer', item })}
+                              className="text-left block w-full cursor-pointer"
+                            >
+                              <p
+                                className="text-[13px] font-extrabold truncate"
+                                style={{ color: 'var(--meei-text)' }}
+                              >
+                                {item.title}
+                              </p>
+                              <p
+                                className="text-[12px] font-semibold line-clamp-2 mt-0.5 leading-snug"
+                                style={{ color: 'var(--meei-text-sec)' }}
+                              >
+                                {item.caption}
+                              </p>
+                            </button>
+                            <div className="flex items-center justify-between gap-2">
+                              <span
+                                className="text-[10px] font-bold"
+                                style={{ color: 'var(--meei-accent)' }}
+                              >
+                                {item.createdAtLabel}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openBoostPostSheet({
+                                    id: item.id,
+                                    title: item.title,
+                                    mediaType: 'post',
+                                    thumbnail: item.mediaUrl,
+                                  })
+                                }
+                                className="meei-boost-pill inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[9.5px] cursor-pointer"
+                              >
+                                <Megaphone className="w-2.5 h-2.5" />
+                                <span>{promo ? promo.status : 'Boost Post'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                </section>
+              )}
+
+              {/* LATEST POSTS (4-COLUMN EDITORIAL CARD GRID + UNIFIED DARK BOOST PILL) */}
+              <section className="mt-4">
+                <div className="flex items-center justify-between mb-2 px-0.5">
+                  <h2
+                    className="font-serif text-[19px] font-bold"
+                    style={{ color: 'var(--meei-text)' }}
                   >
+                    Latest Posts
+                  </h2>
+                  <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setSheet({ type: 'post', post })}
-                      className="text-left block w-full"
+                      onClick={() => setSheet({ type: 'editPosts' })}
+                      className="text-[11px] font-bold flex items-center gap-1 cursor-pointer hover:opacity-85"
+                      style={{ color: 'var(--meei-accent)' }}
                     >
-                      <div className="h-24 w-full overflow-hidden">
-                        <ResilientImage
-                          src={post.image}
-                          alt={post.title}
-                          fallbackLabel={post.title}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                        />
-                      </div>
-                      <div className="p-2 pb-1">
-                        <p
-                          className="text-[11px] font-bold leading-snug line-clamp-2"
-                          style={{ color: theme.textPrimary }}
-                        >
-                          {post.title}
-                        </p>
-                        <span className="text-[9.5px] block mt-1" style={{ color: theme.textMuted }}>
-                          {post.date}
-                        </span>
-                      </div>
+                      <Pencil className="w-3 h-3" />
+                      <span>Edit</span>
                     </button>
-                    <div className="px-2 pb-2 pt-1 flex items-center justify-between gap-1">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openBoostPostSheet({
-                            id: post.id,
-                            title: post.title,
-                            mediaType: 'post',
-                            thumbnail: post.image,
-                          })
-                        }
-                        className="flex-1 py-1 px-2 rounded-lg bg-amber-400/20 border border-amber-400/50 text-amber-300 text-[9.5px] font-extrabold inline-flex items-center justify-center gap-1"
-                      >
-                        <Megaphone className="w-2.5 h-2.5" />
-                        <span>
-                          {promo
-                            ? promo.status === 'APPROVED'
-                              ? 'Promoted'
-                              : promo.status === 'REJECTED'
-                                ? 'Re-Boost'
-                                : 'Pending'
-                            : 'Boost Post'}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSheet({ type: 'post', post })}
-                        aria-label={`Open ${post.title}`}
-                        style={{
-                          backgroundColor: theme.elevBg,
-                          color: theme.textPrimary,
-                        }}
-                        className="w-6 h-6 rounded-full flex items-center justify-center text-[10px] shrink-0"
-                      >
-                        →
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSheet({ type: 'allPosts' })}
+                      className="text-[11px] font-extrabold flex items-center gap-1 hover:opacity-80 cursor-pointer"
+                      style={{ color: 'var(--meei-text-sec)' }}
+                    >
+                      <span>View All</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
                   </div>
-                );
-              })}
+                </div>
+
+                <div className="grid grid-cols-4 gap-2">
+                  {posts.slice(0, 4).map((post) => {
+                    const promo = getPostPromoStatus(post.id);
+                    return (
+                      <div
+                        key={post.id}
+                        className="rounded-[12px] overflow-hidden border flex flex-col shadow-sm"
+                        style={{
+                          backgroundColor: 'var(--meei-post-footer-bg)',
+                          borderColor: 'var(--meei-border)',
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSheet({ type: 'post', post })}
+                          className="text-left block w-full flex-1 flex flex-col cursor-pointer group"
+                        >
+                          <div className="relative h-[66px] w-full overflow-hidden">
+                            <ResilientImage
+                              src={post.image}
+                              alt={post.title}
+                              fallbackLabel={post.title}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                            />
+                          </div>
+                          <div
+                            className="p-1.5 flex items-center justify-between gap-1 flex-1"
+                            style={{
+                              backgroundColor: 'var(--meei-post-footer-bg)',
+                              color: 'var(--meei-post-footer-text)',
+                            }}
+                          >
+                            <p className="text-[8.5px] font-extrabold leading-[1.18] line-clamp-2 text-left">
+                              {post.title}
+                            </p>
+                            <span
+                              className="w-4 h-4 rounded-full flex items-center justify-center shrink-0"
+                              style={{
+                                backgroundColor: 'var(--meei-post-arrow-bg)',
+                                color: 'var(--meei-post-arrow-text)',
+                              }}
+                            >
+                              <ArrowRight className="w-2 h-2" />
+                            </span>
+                          </div>
+                        </button>
+                        <div className="px-1 pb-1 pt-0.5 bg-white">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openBoostPostSheet({
+                                id: post.id,
+                                title: post.title,
+                                mediaType: 'post',
+                                thumbnail: post.image,
+                              })
+                            }
+                            className="meei-boost-pill w-full py-1 rounded-full text-[8px] inline-flex items-center justify-center gap-0.5 cursor-pointer"
+                          >
+                            <Megaphone className="w-2.5 h-2.5 shrink-0" />
+                            <span className="truncate">
+                              {promo
+                                ? promo.status === 'APPROVED'
+                                  ? 'Promoted'
+                                  : promo.status === 'REJECTED'
+                                  ? 'Re-Boost'
+                                  : 'Pending'
+                                : 'Boost'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* MINIMAL LUXURY FOOTER */}
+              <footer className="mt-6 pt-3 text-center">
+                <div
+                  className="flex items-center justify-center gap-2.5 text-[13px] font-serif font-bold"
+                  style={{ color: 'var(--meei-text)' }}
+                >
+                  <span
+                    className="w-12 h-[1px]"
+                    style={{ backgroundColor: 'var(--meei-border-strong)' }}
+                  />
+                  <span>{footer.brandLabel}</span>
+                  <span style={{ color: 'var(--meei-accent)' }}>♥</span>
+                  <span
+                    className="w-12 h-[1px]"
+                    style={{ backgroundColor: 'var(--meei-border-strong)' }}
+                  />
+                </div>
+                <div
+                  className="mt-1.5 flex items-center justify-center gap-3 text-[10.5px] font-bold"
+                  style={{ color: 'var(--meei-text-muted)' }}
+                >
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowSettingsHub({ open: true, initialSection: 'policies' })
+                    }
+                    className="hover:underline cursor-pointer"
+                  >
+                    Privacy
+                  </button>
+                  <span>|</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowSettingsHub({ open: true, initialSection: 'policies' })
+                    }
+                    className="hover:underline cursor-pointer"
+                  >
+                    Terms
+                  </button>
+                  <span>|</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setShowSettingsHub({ open: true, initialSection: 'jobs' })
+                    }
+                    className="hover:underline cursor-pointer"
+                  >
+                    MEEi Jobs
+                  </button>
+                </div>
+              </footer>
             </div>
           </div>
-        </section>
 
-        {/* Footer */}
-        <footer className="mt-5 px-4 text-center">
-          <p
-            className="text-xs font-medium"
-            style={{ color: theme.textSecondary }}
-          >
-            {footer.brandLabel}
-          </p>
-          <div
-            className="mt-1.5 flex items-center justify-center gap-3 text-[11px]"
-            style={{ color: theme.textMuted }}
-          >
-            <button
-              type="button"
-              onClick={() =>
-                setShowSettingsHub({ open: true, initialSection: 'policies' })
-              }
-              className="hover:underline"
-            >
-              Privacy
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() =>
-                setShowSettingsHub({ open: true, initialSection: 'policies' })
-              }
-              className="hover:underline"
-            >
-              Terms
-            </button>
-            <span aria-hidden="true">·</span>
-            <button
-              type="button"
-              onClick={() =>
-                setShowSettingsHub({ open: true, initialSection: 'jobs' })
-              }
-              className="hover:underline"
-            >
-              MEEi Jobs
-            </button>
-          </div>
-        </footer>
+          {/* 9:16 STORY VIEWER OVERLAY */}
+          {storyViewerOpen && profileStories[activeStoryIndex] && (
+            <div className="absolute inset-0 z-50 bg-black flex flex-col justify-between select-none">
+              <div className="relative z-20 pt-10 px-3 bg-gradient-to-b from-black/85 via-black/45 to-transparent pb-6">
+                <div className="flex items-center gap-1 mb-2.5">
+                  {profileStories.map((st, idx) => (
+                    <div
+                      key={st.id}
+                      className="h-1 flex-1 rounded-full overflow-hidden bg-white/30"
+                    >
+                      <div
+                        className="h-full bg-[#F5D076] transition-all duration-300"
+                        style={{ width: idx <= activeStoryIndex ? '100%' : '0%' }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <ResilientImage
+                      src={profile.avatarUrl}
+                      alt={profile.name}
+                      className="w-8 h-8 rounded-full object-cover border border-[#E5B96B]"
+                    />
+                    <div>
+                      <p className="text-xs font-extrabold text-white leading-tight">
+                        {profile.name}
+                      </p>
+                      <p className="text-[10px] font-semibold text-white/80">
+                        {profileStories[activeStoryIndex].timeAgo}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStoryViewerOpen(false)}
+                    aria-label="Close Story"
+                    className="w-8 h-8 rounded-full bg-white/20 backdrop-blur-md text-white flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="absolute inset-0 flex items-center justify-center bg-black">
+                {profileStories[activeStoryIndex].isVideo ? (
+                  <video
+                    src={profileStories[activeStoryIndex].url}
+                    autoPlay
+                    playsInline
+                    loop
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <ResilientImage
+                    src={profileStories[activeStoryIndex].url}
+                    alt={profile.name}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+              </div>
+
+              <div className="absolute inset-y-24 inset-x-0 z-10 flex">
+                <button
+                  type="button"
+                  aria-label="Previous Story"
+                  onClick={() =>
+                    setActiveStoryIndex((idx) => Math.max(0, idx - 1))
+                  }
+                  className="w-1/3 h-full cursor-pointer bg-transparent"
+                />
+                <button
+                  type="button"
+                  aria-label="Next Story"
+                  onClick={() => {
+                    if (activeStoryIndex < profileStories.length - 1) {
+                      setActiveStoryIndex((idx) => idx + 1);
+                    } else {
+                      setStoryViewerOpen(false);
+                    }
+                  }}
+                  className="w-2/3 h-full cursor-pointer bg-transparent"
+                />
+              </div>
+
+              <div className="relative z-20 p-4 bg-gradient-to-t from-black/90 via-black/55 to-transparent">
+                <p className="text-xs font-bold text-white mb-1">
+                  {profileStories[activeStoryIndex].caption}
+                </p>
+                <p className="text-[11px] font-extrabold text-[#F5D076] mb-3">
+                  {profileStories[activeStoryIndex].tags}
+                </p>
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const clean = storyReplyText.trim();
+                    if (!clean) return;
+                    onSendProfileMessage?.({
+                      text: `Replied to story: "${clean}"`,
+                      isFollowingOwner: isFollowingProfile,
+                      isVipSender: isSubscribed,
+                    });
+                    setStoryReplyText('');
+                    onShowToast(`Reply sent to ${profile.name}`);
+                  }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    type="text"
+                    value={storyReplyText}
+                    onChange={(e) => setStoryReplyText(e.target.value)}
+                    placeholder="Send a reply to story..."
+                    className="flex-1 px-3.5 py-2 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs font-semibold text-white placeholder-white/75 outline-none"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Send Story Reply"
+                    className="w-9 h-9 rounded-full bg-[#E5B96B] text-[#120E0B] flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <Send className="w-4 h-4" />
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2454,25 +3402,46 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             <div className="w-10 h-1 bg-[#E6B84C]/35 rounded-full mx-auto mb-3.5" />
 
             {sheet.type === 'createMenu' && (
-              <div className="space-y-4">
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
                 <div className="flex items-center justify-between">
-                  <div>
-                    <h4 className="font-serif text-base font-bold text-white">
-                      {sheet.mode === 'menu'
-                        ? 'Choose Action'
-                        : 'Create Post on MEEi'}
-                    </h4>
-                    <p className="text-[11px] text-stone-400">
-                      {sheet.mode === 'menu'
-                        ? 'Create a Post or Go Live right now'
-                        : 'Upload Photo, Long Video, or Reels to Feed, Search & Profile'}
-                    </p>
+                  <div className="flex items-center gap-2">
+                    {sheet.mode === 'create_post' && (
+                      <span className="w-7 h-7 rounded-full btn-gold-shine flex items-center justify-center shrink-0">
+                        <Upload className="w-3.5 h-3.5" />
+                      </span>
+                    )}
+                    <div>
+                      <h4 className="font-serif text-lg font-bold leading-tight">
+                        {sheet.mode === 'menu'
+                          ? 'Choose Action'
+                          : 'Creator Upload Studio'}
+                      </h4>
+                      {sheet.mode === 'menu' && (
+                        <p
+                          className="text-[11px]"
+                          style={{ color: 'var(--meei-text-sec)' }}
+                        >
+                          Upload Story, Photo/Reels, Video or Go Live right now
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <button
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -2482,16 +3451,28 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   <div className="grid grid-cols-2 gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={() => openCreatePostComposer('post')}
-                      className="p-4 rounded-2xl bg-[#120B07] border border-[#E6B84C]/25 hover:border-amber-400/70 text-left space-y-2.5 transition-colors"
+                      onClick={() => openCreatorUploadStudio('post', 'photo')}
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                      }}
+                      className="p-4 rounded-2xl border text-left space-y-2.5 transition cursor-pointer"
                     >
-                      <span className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-stone-950 flex items-center justify-center shadow-lg">
+                      <span className="w-11 h-11 rounded-2xl btn-gold-shine flex items-center justify-center shadow-lg">
                         <FilePlus2 className="w-5 h-5" />
                       </span>
                       <div>
-                        <p className="text-sm font-extrabold text-white">Create Post</p>
-                        <p className="text-[11px] text-stone-400 mt-0.5">
-                          Photo · Long Video · Reels
+                        <p
+                          className="text-sm font-extrabold"
+                          style={{ color: 'var(--meei-text)' }}
+                        >
+                          Creator Upload
+                        </p>
+                        <p
+                          className="text-[11px] mt-0.5"
+                          style={{ color: 'var(--meei-text-sec)' }}
+                        >
+                          Story · Photo/Reels · Video
                         </p>
                       </div>
                     </button>
@@ -2499,7 +3480,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     <button
                       type="button"
                       onClick={() => openCreatorStudio('live_setup')}
-                      className="p-4 rounded-2xl bg-gradient-to-br from-[#23140c] to-[#120a06] border border-[#f5d680]/60 hover:border-[#f5d680] text-left space-y-2.5 transition-colors"
+                      className="p-4 rounded-2xl bg-gradient-to-br from-[#23140c] to-[#120a06] border border-[#f5d680]/60 text-left space-y-2.5 transition cursor-pointer"
                     >
                       <span className="w-11 h-11 rounded-2xl bg-rose-600 text-white flex items-center justify-center shadow-lg shadow-rose-600/35">
                         <Video className="w-5 h-5" />
@@ -2514,174 +3495,411 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   </div>
                 )}
 
-                {sheet.mode === 'create_post' && (
-                  <form
-                    onSubmit={(e) => handlePublishNewPost(e, createPostKind)}
-                    className="space-y-3"
-                  >
-                    <div className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl bg-[#120B07] border border-[#E6B84C]/20">
-                      {(
-                        [
-                          { id: 'post', label: 'Photo', icon: Camera },
-                          { id: 'long_video', label: 'Long Video', icon: Film },
-                          { id: 'reel', label: 'Reels', icon: Clapperboard },
-                        ] as { id: ProfileMediaKind; label: string; icon: React.ComponentType<{ className?: string }> }[]
-                      ).map((tab) => {
-                        const TabIcon = tab.icon;
-                        const active = createPostKind === tab.id;
-                        return (
-                          <button
-                            key={tab.id}
-                            type="button"
-                            onClick={() => {
-                              setCreatePostKind(tab.id);
-                              if (tab.id === 'post' && newPostIsVideo) {
-                                setNewPostIsVideo(false);
-                                setNewPostFile(null);
-                                setNewPostMediaUrl(GENERATED_IMAGES.heroBanner);
+                {sheet.mode === 'create_post' && (() => {
+                  const isVideoTab = uploadStudioTab === 'longvideo';
+                  const isPhotoReelsTab = uploadStudioTab === 'post';
+                  const isReelSelected = isPhotoReelsTab && uploadPhotoReelSubType === 'reel';
+                  const pickerMeta = isVideoTab
+                    ? {
+                        heading: 'Upload Video File',
+                        badge: 'Video',
+                        buttonLabel: newPostMediaUrl
+                          ? 'Change Video File'
+                          : 'Select Video from Device',
+                        accept: 'video/*',
+                        isVideo: true,
+                      }
+                    : uploadStudioTab === 'story'
+                    ? {
+                        heading: 'Upload Story Media File',
+                        badge: 'Story',
+                        buttonLabel: newPostMediaUrl
+                          ? 'Change Photo/Reel File'
+                          : 'Select Photo/Reel from Device',
+                        accept: 'image/*,video/*',
+                        isVideo: newPostIsVideo,
+                      }
+                    : isReelSelected
+                    ? {
+                        heading: 'Upload Reel File',
+                        badge: 'Reel',
+                        buttonLabel: newPostMediaUrl
+                          ? 'Change Reel File'
+                          : 'Select Reel from Device',
+                        accept: 'video/*',
+                        isVideo: true,
+                      }
+                    : {
+                        heading: 'Upload Photo File',
+                        badge: 'Photo',
+                        buttonLabel: newPostMediaUrl
+                          ? 'Change Photo File'
+                          : 'Select Photo from Device',
+                        accept: 'image/*',
+                        isVideo: false,
+                      };
+
+                  return (
+                    <form onSubmit={handlePublishCreatorUpload} className="space-y-3">
+                      {/* Strict 3-Tab Switch: Story | Photo/Reels | Video */}
+                      <div
+                        className="grid grid-cols-3 gap-1.5 p-1 rounded-2xl border"
+                        style={{
+                          backgroundColor: 'var(--meei-elev)',
+                          borderColor: 'var(--meei-border)',
+                        }}
+                      >
+                        {(
+                          [
+                            { id: 'story', label: 'Story', icon: Sparkles },
+                            { id: 'post', label: 'Photo/Reels', icon: ImageIcon },
+                            { id: 'longvideo', label: 'Video', icon: Film },
+                          ] as const
+                        ).map((tab) => {
+                          const TabIcon = tab.icon;
+                          const active = uploadStudioTab === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              onClick={() => {
+                                setUploadStudioTab(tab.id);
+                                setNewPostMediaUrl('');
                                 setNewPostPosterUrl('');
-                              } else if (tab.id !== 'post') {
-                                setNewPostDuration(tab.id === 'reel' ? '0:30' : '06:40');
+                                setNewPostFile(null);
+                                setNewPostThumbFile(null);
+                                setNewPostIsVideo(
+                                  tab.id === 'longvideo' ||
+                                    (tab.id === 'post' && uploadPhotoReelSubType === 'reel')
+                                );
+                                setNewPostDuration(tab.id === 'longvideo' ? '12:40' : '0:30');
+                              }}
+                              className={`py-2 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                                active ? 'btn-gold-shine' : ''
+                              }`}
+                              style={!active ? { color: 'var(--meei-text)' } : undefined}
+                            >
+                              <TabIcon className="w-3.5 h-3.5" />
+                              <span>{tab.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      {/* Photo vs Reel Sub-Toggle inside Photo/Reels Tab */}
+                      {isPhotoReelsTab && (
+                        <div
+                          className="grid grid-cols-2 gap-1.5 p-1 rounded-xl border"
+                          style={{
+                            backgroundColor: 'var(--meei-elev)',
+                            borderColor: 'var(--meei-border)',
+                          }}
+                        >
+                          {(
+                            [
+                              { id: 'photo', label: 'Photo', icon: ImageIcon },
+                              { id: 'reel', label: 'Reel', icon: Clapperboard },
+                            ] as const
+                          ).map((sub) => {
+                            const SubIcon = sub.icon;
+                            const active = uploadPhotoReelSubType === sub.id;
+                            return (
+                              <button
+                                key={sub.id}
+                                type="button"
+                                onClick={() => {
+                                  setUploadPhotoReelSubType(sub.id);
+                                  setNewPostMediaUrl('');
+                                  setNewPostPosterUrl('');
+                                  setNewPostFile(null);
+                                  setNewPostIsVideo(sub.id === 'reel');
+                                  setNewPostDuration('0:30');
+                                }}
+                                className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                                  active ? 'btn-gold-shine' : ''
+                                }`}
+                                style={!active ? { color: 'var(--meei-text)' } : undefined}
+                              >
+                                <SubIcon className="w-3 h-3" />
+                                <span>{sub.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* Device File Picker Section (Local Files Only — No URL Inputs) */}
+                      <div
+                        className="p-3 rounded-2xl border space-y-2"
+                        style={{
+                          backgroundColor: 'var(--meei-elev)',
+                          borderColor: 'var(--meei-border)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold">{pickerMeta.heading}</span>
+                          <span
+                            className="px-2 py-0.5 rounded-full text-[9px] font-extrabold"
+                            style={{
+                              backgroundColor: 'var(--meei-featured-badge-bg)',
+                              color: 'var(--meei-accent)',
+                            }}
+                          >
+                            {pickerMeta.badge}
+                          </span>
+                        </div>
+
+                        <label
+                          className="w-full py-2.5 px-3 rounded-xl text-xs font-bold cursor-pointer border flex items-center justify-center gap-2 transition hover:opacity-90"
+                          style={{
+                            backgroundColor: 'var(--meei-card)',
+                            borderColor: 'var(--meei-border)',
+                            color: 'var(--meei-text)',
+                          }}
+                        >
+                          {pickerMeta.isVideo ? (
+                            <Video
+                              className="w-4 h-4"
+                              style={{ color: 'var(--meei-accent)' }}
+                            />
+                          ) : (
+                            <Upload
+                              className="w-4 h-4"
+                              style={{ color: 'var(--meei-accent)' }}
+                            />
+                          )}
+                          <span>{pickerMeta.buttonLabel}</span>
+                          <input
+                            type="file"
+                            accept={pickerMeta.accept}
+                            className="hidden"
+                            onChange={async (e) => {
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (!file) return;
+                              const isSelectedVideo =
+                                isVideoTab ||
+                                isReelSelected ||
+                                file.type.startsWith('video/');
+                              if (isSelectedVideo && file.type.startsWith('video/')) {
+                                const blobUrl = URL.createObjectURL(file);
+                                setNewPostFile(file);
+                                setNewPostMediaUrl(blobUrl);
+                                setNewPostIsVideo(true);
+                                const meta = await extractVideoThumbnailAndDuration(file);
+                                setNewPostDuration(
+                                  meta.durationLabel || (isReelSelected ? '0:28' : '12:40')
+                                );
+                                if (meta.posterDataUrl && !newPostThumbFile) {
+                                  setNewPostPosterUrl(meta.posterDataUrl);
+                                }
+                                onShowToast(`Selected: ${file.name}`);
+                                return;
+                              }
+                              try {
+                                const dataUrl = await processUploadedImage(file, 960, 0.82);
+                                setNewPostFile(file);
+                                setNewPostMediaUrl(dataUrl);
+                                setNewPostIsVideo(false);
+                                if (!isVideoTab) setNewPostPosterUrl('');
+                                onShowToast(`Selected: ${file.name}`);
+                              } catch {
+                                onShowToast('Unable to read media file');
                               }
                             }}
-                            className={`min-h-[38px] rounded-xl text-[11px] font-extrabold inline-flex items-center justify-center gap-1.5 transition-colors ${
-                              active
-                                ? 'bg-amber-400 text-stone-950 shadow'
-                                : 'text-stone-300 hover:text-white'
-                            }`}
+                          />
+                        </label>
+
+                        {newPostMediaUrl && (
+                          <div
+                            className="h-28 rounded-xl overflow-hidden border bg-black"
+                            style={{ borderColor: 'var(--meei-border)' }}
                           >
-                            <TabIcon className="w-3.5 h-3.5" />
-                            <span>{tab.label}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                            {newPostIsVideo || isVideoTab ? (
+                              <video
+                                src={newPostMediaUrl}
+                                poster={newPostPosterUrl || undefined}
+                                muted
+                                loop
+                                autoPlay
+                                playsInline
+                                controls
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <ResilientImage
+                                src={newPostMediaUrl}
+                                alt="Selected preview"
+                                fallbackLabel="Preview"
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </div>
+                        )}
+                      </div>
 
-                    <div
-                      className={`relative rounded-2xl overflow-hidden bg-black border border-white/10 ${
-                        createPostKind === 'reel'
-                          ? 'aspect-[9/14] max-h-[190px] mx-auto'
-                          : 'aspect-video max-h-[165px] w-full'
-                      }`}
-                    >
-                      {newPostIsVideo ? (
-                        <video
-                          src={newPostMediaUrl}
-                          poster={newPostPosterUrl || undefined}
-                          controls
-                          playsInline
-                          muted
-                          className="w-full h-full object-contain"
-                        />
-                      ) : (
-                        <ResilientImage
-                          src={newPostMediaUrl}
-                          alt="Post media preview"
-                          fallbackLabel="Media Preview"
-                          className="w-full h-full object-cover"
-                        />
-                      )}
-                      <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-black/70 text-[10px] font-bold text-amber-300">
-                        {createPostKind === 'reel'
-                          ? `Reel · ${newPostDuration}`
-                          : createPostKind === 'long_video'
-                          ? `Long Video · ${newPostDuration}`
-                          : 'Photo Post'}
-                      </span>
-                    </div>
-
-                    <input
-                      type="text"
-                      value={newPostTitle}
-                      onChange={(e) => setNewPostTitle(e.target.value)}
-                      placeholder={
-                        createPostKind === 'reel'
-                          ? 'Reel title (e.g. Sunset Dance Challenge)'
-                          : createPostKind === 'long_video'
-                          ? 'Long video title (e.g. Full Trip Vlog)'
-                          : 'Photo title / headline...'
-                      }
-                      className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
-                    />
-                    <textarea
-                      rows={2}
-                      required
-                      value={newPostCaption}
-                      onChange={(e) => setNewPostCaption(e.target.value)}
-                      placeholder="Write a caption, story, or #hashtags..."
-                      className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2 text-xs text-white outline-none focus:border-amber-400/60"
-                    />
-                    <div className="flex items-center gap-2">
-                      <label className="flex-1 min-h-[42px] rounded-xl bg-[#120B07] border border-[#E6B84C]/25 hover:border-amber-400/50 text-xs font-semibold text-stone-100 flex items-center justify-center gap-2 cursor-pointer px-3">
-                        <Upload className="w-3.5 h-3.5 text-amber-300" />
-                        <span>
-                          {newPostFile
-                            ? `Selected: ${newPostFile.name.slice(0, 18)}`
-                            : createPostKind === 'post'
-                            ? 'Choose Photo'
-                            : createPostKind === 'long_video'
-                            ? 'Choose Long Video'
-                            : 'Choose Reel Video'}
-                        </span>
-                        <input
-                          type="file"
-                          accept={createPostKind === 'post' ? 'image/*' : 'video/*,image/*'}
-                          className="hidden"
-                          onChange={async (e) => {
-                            const file = e.target.files?.[0];
-                            e.target.value = '';
-                            if (!file) return;
-                            if (file.type.startsWith('video/')) {
-                              const blobUrl = URL.createObjectURL(file);
-                              setNewPostFile(file);
-                              setNewPostMediaUrl(blobUrl);
-                              setNewPostIsVideo(true);
-                              const meta = await extractVideoThumbnailAndDuration(file);
-                              setNewPostDuration(
-                                meta.durationLabel || (createPostKind === 'reel' ? '0:28' : '08:12')
-                              );
-                              setNewPostPosterUrl(meta.posterDataUrl || '');
-                              onShowToast(`Video attached: ${file.name}`);
-                              return;
-                            }
-                            try {
-                              const dataUrl = await processUploadedImage(file, 960, 0.8);
-                              setNewPostFile(file);
-                              setNewPostMediaUrl(dataUrl);
-                              setNewPostPosterUrl('');
-                              setNewPostIsVideo(false);
-                              onShowToast('Photo attached');
-                            } catch {
-                              onShowToast('Unable to read media file');
-                            }
+                      {/* Video Thumbnail Picker (Shown ONLY on Video Tab) */}
+                      {isVideoTab && (
+                        <div
+                          className="p-3 rounded-2xl border space-y-2"
+                          style={{
+                            backgroundColor: 'var(--meei-elev)',
+                            borderColor: 'var(--meei-border)',
                           }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold">
+                              Upload Video Thumbnail
+                            </span>
+                            <span
+                              className="text-[9.5px] font-bold"
+                              style={{ color: 'var(--meei-accent)' }}
+                            >
+                              Thumbnail
+                            </span>
+                          </div>
+
+                          <label
+                            className="w-full py-2 px-3 rounded-xl text-xs font-bold cursor-pointer border flex items-center justify-center gap-2 transition hover:opacity-90"
+                            style={{
+                              backgroundColor: 'var(--meei-card)',
+                              borderColor: 'var(--meei-border)',
+                              color: 'var(--meei-text)',
+                            }}
+                          >
+                            <ImageIcon
+                              className="w-4 h-4"
+                              style={{ color: 'var(--meei-accent)' }}
+                            />
+                            <span>
+                              {newPostPosterUrl
+                                ? 'Change Thumbnail Image'
+                                : 'Select Thumbnail Image'}
+                            </span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                try {
+                                  const dataUrl = await processUploadedImage(file, 960, 0.82);
+                                  setNewPostThumbFile(file);
+                                  setNewPostPosterUrl(dataUrl);
+                                  onShowToast('Thumbnail attached');
+                                } catch {
+                                  onShowToast('Unable to read thumbnail image');
+                                }
+                              }}
+                            />
+                          </label>
+
+                          {newPostPosterUrl && (
+                            <div
+                              className="h-24 rounded-xl overflow-hidden border bg-black"
+                              style={{ borderColor: 'var(--meei-border)' }}
+                            >
+                              <ResilientImage
+                                src={newPostPosterUrl}
+                                alt="Video thumbnail preview"
+                                fallbackLabel="Thumbnail"
+                                className="w-full h-full object-cover"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {uploadStudioTab !== 'story' && (
+                        <div>
+                          <label className="block text-[11px] font-bold mb-1">Title</label>
+                          <input
+                            type="text"
+                            required
+                            value={newPostTitle}
+                            onChange={(e) => setNewPostTitle(e.target.value)}
+                            placeholder={
+                              isVideoTab
+                                ? 'e.g., Sunset Yacht Tour in Positano'
+                                : isReelSelected
+                                ? 'e.g., Santorini Cliff Reel'
+                                : 'e.g., Golden Hour in Oia'
+                            }
+                            style={{
+                              backgroundColor: 'var(--meei-elev)',
+                              borderColor: 'var(--meei-border)',
+                              color: 'var(--meei-text)',
+                            }}
+                            className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                          />
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-[11px] font-bold mb-1">Caption</label>
+                        <textarea
+                          rows={2}
+                          required
+                          value={newPostCaption}
+                          onChange={(e) => setNewPostCaption(e.target.value)}
+                          placeholder="Write an engaging caption for your followers..."
+                          style={{
+                            backgroundColor: 'var(--meei-elev)',
+                            borderColor: 'var(--meei-border)',
+                            color: 'var(--meei-text)',
+                          }}
+                          className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
                         />
-                      </label>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-bold mb-1">Tags</label>
+                        <input
+                          type="text"
+                          value={newPostTags}
+                          onChange={(e) => setNewPostTags(e.target.value)}
+                          placeholder="#Travel #Luxury #Santorini #Vlog"
+                          style={{
+                            backgroundColor: 'var(--meei-elev)',
+                            borderColor: 'var(--meei-border)',
+                            color: 'var(--meei-text)',
+                          }}
+                          className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                        />
+                      </div>
+
+                      {isVideoTab && (
+                        <label className="flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={studioSetFeaturedVideo}
+                            onChange={(e) => setStudioSetFeaturedVideo(e.target.checked)}
+                            className="accent-[#E5B96B] w-4 h-4"
+                          />
+                          <span>Set as Featured Video on Profile</span>
+                        </label>
+                      )}
+
                       <button
-                        type="button"
-                        onClick={() =>
-                          setSheet({ type: 'createMenu', mode: 'menu' })
-                        }
-                        className="px-3.5 min-h-[42px] rounded-xl bg-[#281910] border border-[#E6B84C]/25 text-xs font-semibold"
+                        type="submit"
+                        disabled={publishingPost}
+                        className="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine uppercase tracking-wider disabled:opacity-60 cursor-pointer"
                       >
-                        Back
+                        {publishingPost
+                          ? 'Publishing...'
+                          : uploadStudioTab === 'story'
+                          ? 'Publish Story'
+                          : isVideoTab
+                          ? 'Publish Video'
+                          : isReelSelected
+                          ? 'Publish Reel'
+                          : 'Publish Photo'}
                       </button>
-                    </div>
-                    <button
-                      type="submit"
-                      disabled={publishingPost}
-                      className="w-full min-h-[44px] rounded-full golden-shine-btn font-extrabold text-xs disabled:opacity-60"
-                    >
-                      {publishingPost
-                        ? 'Publishing Post...'
-                        : createPostKind === 'reel'
-                        ? 'Publish Reel'
-                        : createPostKind === 'long_video'
-                        ? 'Publish Long Video'
-                        : 'Publish Photo Post'}
-                    </button>
-                  </form>
-                )}
+                    </form>
+                  );
+                })()}
               </div>
             )}
 
@@ -3277,32 +4495,944 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             )}
 
             {sheet.type === 'share' && (
-              <div>
-                <div className="flex items-center justify-between mb-3">
-                  <h4 className="font-serif text-base font-bold">
-                    Share {profile.name}
+              <div
+                className="-m-4 p-4 space-y-2.5"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-center justify-between mb-1">
+                  <h4 className="font-serif text-lg font-bold">Profile Options</h4>
+                  <button
+                    type="button"
+                    onClick={closeSheet}
+                    aria-label="Close"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={copyLink}
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Link2 className="w-4 h-4" />
+                      <span>Copy Profile Link</span>
+                    </span>
+                    <Copy className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeSheet();
+                      setActiveAppTab('profile');
+                      if (profileScrollRef.current) profileScrollRef.current.scrollTop = 0;
+                      setIsCoverExpanded(true);
+                    }}
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Maximize2 className="w-4 h-4" />
+                      <span>View Full-Screen Cover</span>
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openCreatorUploadStudio('post', 'photo')}
+                    className="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between btn-gold-shine cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <Upload className="w-4 h-4" />
+                      <span>UPLOAD Story / Photo-Reels / Video</span>
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setSheet({ type: 'coverManager' })}
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-full py-2.5 px-3.5 rounded-2xl text-xs font-bold flex items-center justify-between border cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ImageIcon className="w-4 h-4" />
+                      <span>Manage Cover Photos &amp; Videos (Max 3)</span>
+                    </span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {sheet.type === 'editProfile' && (
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="font-serif text-lg font-bold">
+                    Edit Profile &amp; Theme
                   </h4>
                   <button
                     type="button"
                     onClick={closeSheet}
                     aria-label="Close"
-                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-full bg-[#281910] border border-[#E6B84C]/25"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 </div>
-                <div className="bg-[#120B07] border border-[#E6B84C]/20 rounded-xl p-3 flex items-center justify-between gap-2">
-                  <span className="text-xs text-stone-300 truncate">
-                    {profile.url}
-                  </span>
+
+                {/* Two-Theme Switcher (Espresso Gold | Gala Gold Lite) */}
+                <div
+                  className="p-2.5 rounded-2xl border space-y-1.5"
+                  style={{
+                    backgroundColor: 'var(--meei-elev)',
+                    borderColor: 'var(--meei-border)',
+                  }}
+                >
+                  <label
+                    className="block text-[10.5px] font-bold uppercase tracking-wider"
+                    style={{ color: 'var(--meei-accent)' }}
+                  >
+                    Profile Theme
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeThemeKey?.('espresso');
+                        onShowToast('Espresso Gold theme active');
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition ${
+                        !isGalaLight
+                          ? 'border-2 border-[#E5B96B] bg-[#120E0B] text-[#F7D88B] shadow'
+                          : 'border opacity-80'
+                      }`}
+                      style={
+                        isGalaLight
+                          ? {
+                              backgroundColor: 'var(--meei-card)',
+                              borderColor: 'var(--meei-border)',
+                              color: 'var(--meei-text)',
+                            }
+                          : undefined
+                      }
+                    >
+                      <span className="w-3 h-3 rounded-full bg-[#120E0B] border border-[#E5B96B]" />
+                      <span>Espresso Gold</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onChangeThemeKey?.('gala');
+                        onShowToast('Gala Gold Lite theme active');
+                      }}
+                      className={`py-2 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 cursor-pointer transition ${
+                        isGalaLight
+                          ? 'border-2 border-[#B8862D] bg-[#FBF8F3] text-[#1B1410] shadow'
+                          : 'border opacity-80'
+                      }`}
+                      style={
+                        !isGalaLight
+                          ? {
+                              backgroundColor: 'var(--meei-card)',
+                              borderColor: 'var(--meei-border)',
+                              color: 'var(--meei-text)',
+                            }
+                          : undefined
+                      }
+                    >
+                      <span className="w-3 h-3 rounded-full bg-[#FBF8F3] border border-[#B8862D]" />
+                      <span>Gala Gold Lite</span>
+                    </button>
+                  </div>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onSaveProfileDetails?.({
+                      name: draftProfName.trim() || profile.name,
+                      tagline: draftProfTagline.trim() || profile.tagline,
+                      bio: draftProfBio.trim() || profile.bio,
+                      scriptText: draftProfScript,
+                    });
+                    closeSheet();
+                    onShowToast('Profile updated ✨');
+                  }}
+                  className="space-y-3"
+                >
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Profile Photo</label>
+                    <div className="flex items-center gap-2">
+                      <div className="w-11 h-11 rounded-full overflow-hidden border shrink-0">
+                        <ResilientImage
+                          src={profile.avatarUrl}
+                          alt={profile.name}
+                          fallbackLabel={profile.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                      <label
+                        className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--meei-elev)',
+                          borderColor: 'var(--meei-border)',
+                          color: 'var(--meei-text)',
+                        }}
+                      >
+                        Upload New Photo
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            try {
+                              const dataUrl = await processUploadedImage(file, 512, 0.85);
+                              onUpdateProfileMedia?.({ avatarUrl: dataUrl });
+                              onShowToast('Profile photo updated');
+                            } catch {
+                              onShowToast('Unable to read image file');
+                            }
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Display Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={draftProfName}
+                      onChange={(e) => setDraftProfName(e.target.value)}
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                        color: 'var(--meei-text)',
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">
+                      Gold Shine Subtitle Tagline
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={draftProfTagline}
+                      onChange={(e) => setDraftProfTagline(e.target.value)}
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                        color: 'var(--meei-text)',
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Bio</label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={draftProfBio}
+                      onChange={(e) => setDraftProfBio(e.target.value)}
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                        color: 'var(--meei-text)',
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">
+                      Cover Handwritten Script
+                    </label>
+                    <textarea
+                      rows={3}
+                      value={draftProfScript}
+                      onChange={(e) => setDraftProfScript(e.target.value)}
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                        color: 'var(--meei-text)',
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine cursor-pointer"
+                  >
+                    Save Profile
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {sheet.type === 'coverManager' && (
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="font-serif text-lg font-bold">Manage Cover Media</h4>
+                    <p
+                      className="text-[10.5px]"
+                      style={{ color: 'var(--meei-text-sec)' }}
+                    >
+                      Upload up to 3 photos or videos from your device. Only 1 displays cleanly on your profile.
+                    </p>
+                  </div>
                   <button
                     type="button"
-                    onClick={copyLink}
-                    className="inline-flex items-center gap-1.5 bg-white text-stone-950 text-xs font-bold px-3 py-1.5 rounded-full shrink-0"
+                    onClick={closeSheet}
+                    aria-label="Close"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
                   >
-                    <Copy className="w-3 h-3" />
-                    <span>Copy</span>
+                    <X className="w-4 h-4" />
                   </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  {[0, 1, 2].map((idx) => {
+                    const item = coverSlots[idx];
+                    const isActive = activeCoverIdx === idx && Boolean(item);
+                    return (
+                      <div
+                        key={idx}
+                        className={`p-2.5 rounded-2xl border space-y-2 ${
+                          isActive ? 'ring-2 ring-[#E5B96B]' : ''
+                        }`}
+                        style={{
+                          backgroundColor: 'var(--meei-elev)',
+                          borderColor: 'var(--meei-border)',
+                        }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold">
+                            Cover Slot #{idx + 1}{' '}
+                            {item ? `(${item.type.toUpperCase()})` : '(Empty)'}
+                          </span>
+                          {item && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveCoverIdx(idx);
+                                onUpdateProfileMedia?.({ bannerUrl: item.url });
+                                onShowToast(`Cover #${idx + 1} is now live`);
+                              }}
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold cursor-pointer ${
+                                isActive
+                                  ? 'bg-[#E5B96B] text-[#120E0B]'
+                                  : 'border'
+                              }`}
+                              style={
+                                !isActive
+                                  ? {
+                                      borderColor: 'var(--meei-accent)',
+                                      color: 'var(--meei-text)',
+                                    }
+                                  : undefined
+                              }
+                            >
+                              {isActive ? '✓ Active on Profile' : 'Set as Cover'}
+                            </button>
+                          )}
+                        </div>
+
+                        {item && (
+                          <div
+                            className={`relative rounded-xl overflow-hidden bg-black ${
+                              item.type === 'video'
+                                ? 'w-24 aspect-[9/16] mx-auto border border-white/15'
+                                : 'h-20'
+                            }`}
+                          >
+                            {item.type === 'video' ? (
+                              <video
+                                key={item.url}
+                                src={item.url}
+                                poster={item.url === '/intro.mp4' ? '/intro-poster.jpg' : undefined}
+                                muted
+                                loop
+                                autoPlay
+                                playsInline
+                                preload="auto"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <ResilientImage
+                                src={item.url}
+                                alt={item.label}
+                                fallbackLabel={`Cover ${idx + 1}`}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </div>
+                        )}
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          <label
+                            className="py-1.5 px-2 rounded-xl text-[10px] font-bold text-center cursor-pointer border flex items-center justify-center gap-1"
+                            style={{
+                              borderColor: 'var(--meei-border)',
+                              backgroundColor: 'var(--meei-card)',
+                              color: 'var(--meei-text)',
+                            }}
+                          >
+                            <Upload className="w-3 h-3" />
+                            <span>Photo / 9:16 Video</span>
+                            <input
+                              type="file"
+                              accept="image/*,video/*"
+                              className="hidden"
+                              onChange={async (e) => {
+                                const file = e.target.files?.[0];
+                                e.target.value = '';
+                                if (!file) return;
+                                const isVid =
+                                  file.type.startsWith('video/') ||
+                                  /\.(mp4|mov|webm|m4v)$/i.test(file.name);
+                                try {
+                                  const nextUrl = isVid
+                                    ? URL.createObjectURL(file)
+                                    : await processUploadedImage(file, 1200, 0.84);
+                                  const nextItem: CoverSlotItem = {
+                                    id: `cov_${Date.now()}`,
+                                    type: isVid ? 'video' : 'image',
+                                    url: nextUrl,
+                                    label: file.name,
+                                  };
+                                  setCoverSlots((prev) => {
+                                    const copy = [...prev];
+                                    copy[idx] = nextItem;
+                                    return copy;
+                                  });
+                                  setActiveCoverIdx(idx);
+                                  onUpdateProfileMedia?.({ bannerUrl: nextUrl });
+                                  onShowToast(
+                                    `${isVid ? 'Video' : 'Photo'} set to Cover #${idx + 1}`
+                                  );
+                                } catch {
+                                  onShowToast('Unable to read cover file');
+                                }
+                              }}
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (coverSlots.filter(Boolean).length <= 1) {
+                                onShowToast('At least 1 cover item must remain');
+                                return;
+                              }
+                              const next = coverSlots.filter((_, i) => i !== idx);
+                              setCoverSlots(next);
+                              const nextActive = Math.min(activeCoverIdx, next.length - 1);
+                              setActiveCoverIdx(Math.max(0, nextActive));
+                              if (next[Math.max(0, nextActive)]) {
+                                onUpdateProfileMedia?.({
+                                  bannerUrl: next[Math.max(0, nextActive)].url,
+                                });
+                              }
+                              onShowToast(`Cover Slot #${idx + 1} removed`);
+                            }}
+                            style={{
+                              borderColor: 'var(--meei-border)',
+                              backgroundColor: 'var(--meei-card)',
+                            }}
+                            className="py-1.5 px-2 rounded-xl text-[10px] font-bold border flex items-center justify-center gap-1 text-rose-500 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                            <span>Remove</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {sheet.type === 'editSocials' && (
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="font-serif text-lg font-bold">Links &amp; Website</h4>
+                  <button
+                    type="button"
+                    onClick={closeSheet}
+                    aria-label="Close"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div
+                  className="grid grid-cols-2 gap-1.5 p-1 rounded-2xl border"
+                  style={{
+                    backgroundColor: 'var(--meei-elev)',
+                    borderColor: 'var(--meei-border)',
+                  }}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setSheet({ type: 'editSocials', tab: 'socials' })}
+                    className={`py-1.5 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      sheet.tab === 'socials' ? 'btn-gold-shine' : ''
+                    }`}
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Social Links</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSheet({ type: 'editSocials', tab: 'website' })}
+                    className={`py-1.5 px-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      sheet.tab === 'website' ? 'btn-gold-shine' : ''
+                    }`}
+                  >
+                    <Globe className="w-3.5 h-3.5" />
+                    <span>Website Link</span>
+                  </button>
+                </div>
+
+                {sheet.tab === 'socials' ? (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const nextSocials: SocialLink[] = socials.map((s) => ({
+                        ...s,
+                        url: (draftSocialUrls[s.id] ?? s.url).trim(),
+                      }));
+                      onUpdateCreatorSections?.({ socials: nextSocials });
+                      closeSheet();
+                      onShowToast('Social links updated');
+                    }}
+                    className="space-y-2.5"
+                  >
+                    {socials.map((s) => (
+                      <div key={s.id} className="flex items-center gap-2">
+                        <span className="social-squircle shrink-0">
+                          {renderSocialGlyph(s.id)}
+                        </span>
+                        <div className="flex-1">
+                          <label className="block text-[10px] font-bold mb-0.5">
+                            {s.name}
+                          </label>
+                          <input
+                            type="url"
+                            value={draftSocialUrls[s.id] ?? ''}
+                            onChange={(e) =>
+                              setDraftSocialUrls((prev) => ({
+                                ...prev,
+                                [s.id]: e.target.value,
+                              }))
+                            }
+                            placeholder={`https://${s.id}.com/username`}
+                            style={{
+                              backgroundColor: 'var(--meei-elev)',
+                              borderColor: 'var(--meei-border)',
+                              color: 'var(--meei-text)',
+                            }}
+                            className="w-full px-3 py-1.5 rounded-xl text-xs border outline-none"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    <button
+                      type="submit"
+                      className="w-full mt-2 py-2.5 rounded-full text-xs font-extrabold btn-gold-shine cursor-pointer"
+                    >
+                      Save Social Links
+                    </button>
+                  </form>
+                ) : (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const val = draftWebsiteUrl.trim();
+                      onSaveProfileDetails?.({ url: val });
+                      closeSheet();
+                      onShowToast(val ? 'Website link updated ✨' : 'Website link cleared');
+                    }}
+                    className="space-y-3"
+                  >
+                    <div
+                      className="p-3 rounded-2xl border space-y-2.5"
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                      }}
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="social-squircle shrink-0">
+                          <Globe className="w-4 h-4" />
+                        </span>
+                        <div>
+                          <p className="text-xs font-bold">Official Website URL</p>
+                          <p
+                            className="text-[10px]"
+                            style={{ color: 'var(--meei-text-sec)' }}
+                          >
+                            Displayed as a clickable Globe icon in your social links bar.
+                          </p>
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-[10.5px] font-bold mb-1">
+                          Website URL
+                        </label>
+                        <input
+                          type="url"
+                          value={draftWebsiteUrl}
+                          onChange={(e) => setDraftWebsiteUrl(e.target.value)}
+                          placeholder="https://yourwebsite.com"
+                          style={{
+                            backgroundColor: 'var(--meei-card)',
+                            borderColor: 'var(--meei-border)',
+                            color: 'var(--meei-text)',
+                          }}
+                          className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                        />
+                      </div>
+                      <div className="flex items-center justify-between pt-1">
+                        <span
+                          className="text-[10.5px] font-semibold"
+                          style={{ color: 'var(--meei-text-sec)' }}
+                        >
+                          Leave empty to clear link
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDraftWebsiteUrl('')}
+                          className="text-[10.5px] font-bold text-rose-500 hover:underline cursor-pointer"
+                        >
+                          Clear Link
+                        </button>
+                      </div>
+                    </div>
+                    <button
+                      type="submit"
+                      className="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine cursor-pointer"
+                    >
+                      Save Website Link
+                    </button>
+                  </form>
+                )}
+              </div>
+            )}
+
+            {sheet.type === 'editCategories' && (
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="font-serif text-lg font-bold">
+                    Edit 4 Highlight Cards
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={closeSheet}
+                    aria-label="Close"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    onUpdateCreatorSections?.({ quickHub: draftCategories });
+                    closeSheet();
+                    onShowToast('Highlight cards updated');
+                  }}
+                  className="space-y-2.5"
+                >
+                  {draftCategories.map((c, idx) => (
+                    <div
+                      key={c.id}
+                      className="p-2.5 rounded-2xl border grid grid-cols-2 gap-2"
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                      }}
+                    >
+                      <div>
+                        <label className="block text-[9.5px] font-bold">
+                          Card #{idx + 1} Title
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={c.title}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraftCategories((prev) =>
+                              prev.map((item, i) => (i === idx ? { ...item, title: v } : item))
+                            );
+                          }}
+                          style={{
+                            backgroundColor: 'var(--meei-card)',
+                            borderColor: 'var(--meei-border)',
+                            color: 'var(--meei-text)',
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg text-xs border mt-0.5 outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[9.5px] font-bold">Subtitle</label>
+                        <input
+                          type="text"
+                          required
+                          value={c.subtitle}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            setDraftCategories((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, subtitle: v } : item
+                              )
+                            );
+                          }}
+                          style={{
+                            backgroundColor: 'var(--meei-card)',
+                            borderColor: 'var(--meei-border)',
+                            color: 'var(--meei-text)',
+                          }}
+                          className="w-full px-2.5 py-1.5 rounded-lg text-xs border mt-0.5 outline-none"
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine cursor-pointer"
+                  >
+                    Save Highlight Cards
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {sheet.type === 'editFeatured' && (
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="font-serif text-lg font-bold">Edit Featured Video</h4>
+                  <button
+                    type="button"
+                    onClick={closeSheet}
+                    aria-label="Close"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const nextFeat: FeaturedVideo = {
+                      ...featuredVideo,
+                      title: draftFeatTitle.trim() || featuredVideo.title,
+                      description: draftFeatDesc.trim() || featuredVideo.description,
+                    };
+                    onUpdateCreatorSections?.({ featuredVideo: nextFeat });
+                    closeSheet();
+                    onShowToast('Featured video updated');
+                  }}
+                  className="space-y-3"
+                >
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Video Title</label>
+                    <input
+                      type="text"
+                      required
+                      value={draftFeatTitle}
+                      onChange={(e) => setDraftFeatTitle(e.target.value)}
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                        color: 'var(--meei-text)',
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-bold mb-1">Description</label>
+                    <textarea
+                      rows={2}
+                      required
+                      value={draftFeatDesc}
+                      onChange={(e) => setDraftFeatDesc(e.target.value)}
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                        color: 'var(--meei-text)',
+                      }}
+                      className="w-full px-3 py-2 rounded-xl text-xs border outline-none"
+                    />
+                  </div>
+                  <button
+                    type="submit"
+                    className="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine cursor-pointer"
+                  >
+                    Save Featured Video
+                  </button>
+                </form>
+              </div>
+            )}
+
+            {sheet.type === 'editPosts' && (
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="font-serif text-lg font-bold">Manage Latest Posts</h4>
+                  <button
+                    type="button"
+                    onClick={closeSheet}
+                    aria-label="Close"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div className="space-y-2">
+                  {posts.map((p) => (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between p-2 rounded-xl border"
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                      }}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div className="w-9 h-9 rounded-lg overflow-hidden shrink-0">
+                          <ResilientImage
+                            src={p.image}
+                            alt={p.title}
+                            fallbackLabel={p.title}
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                        <p className="text-xs font-bold truncate">{p.title}</p>
+                      </div>
+                      {posts.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const remaining = posts.filter((item) => item.id !== p.id);
+                            onUpdateCreatorSections?.({ posts: remaining });
+                            onShowToast('Post removed');
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-500 text-[10px] font-bold shrink-0 cursor-pointer"
+                        >
+                          Delete
+                        </button>
+                      )}
+                    </div>
+                  ))}
                 </div>
               </div>
             )}
@@ -3541,20 +5671,33 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   </button>
                 </div>
                 <div className="relative rounded-2xl overflow-hidden bg-black aspect-video border border-white/10">
-                  <ResilientImage
-                    src={featuredVideo.thumbnailUrl}
-                    alt={featuredVideo.title}
-                    fallbackLabel={featuredVideo.title}
-                    className="w-full h-full object-cover opacity-80"
-                  />
-                  <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/30">
-                    <div className="w-12 h-12 rounded-full bg-white text-stone-950 flex items-center justify-center shadow-lg">
-                      <Play className="w-5 h-5 fill-current ml-0.5" />
-                    </div>
-                    <span className="mt-2 text-[11px] font-semibold bg-black/75 px-3 py-1 rounded-full">
-                      {featuredVideo.title}
-                    </span>
-                  </div>
+                  {featuredVideoStreamUrl ? (
+                    <video
+                      src={featuredVideoStreamUrl}
+                      poster={featuredVideo.thumbnailUrl}
+                      controls
+                      autoPlay
+                      playsInline
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <>
+                      <ResilientImage
+                        src={featuredVideo.thumbnailUrl}
+                        alt={featuredVideo.title}
+                        fallbackLabel={featuredVideo.title}
+                        className="w-full h-full object-cover opacity-80"
+                      />
+                      <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/30">
+                        <div className="w-12 h-12 rounded-full bg-white text-stone-950 flex items-center justify-center shadow-lg">
+                          <Play className="w-5 h-5 fill-current ml-0.5" />
+                        </div>
+                        <span className="mt-2 text-[11px] font-semibold bg-black/75 px-3 py-1 rounded-full">
+                          {featuredVideo.title}
+                        </span>
+                      </div>
+                    </>
+                  )}
                 </div>
                 <p className="text-[14px] font-semibold text-stone-100 mt-3 leading-relaxed">
                   {featuredVideo.description}
@@ -3811,17 +5954,17 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       </button>
                     </div>
 
-                    {/* 1. VIP User ID Privilege (1 Time / Month, Own Country Only) */}
+                    {/* 1. Custom 6-Char User ID Privilege */}
                     <div className="p-3 rounded-2xl bg-stone-950 border border-white/15 space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <Globe className="w-3.5 h-3.5 text-amber-300 shrink-0" />
                           <span className="text-xs font-bold text-white">
-                            VIP User ID Privilege (1 Time / Month)
+                            6-Char User ID ({isSubscribed ? '1 Time / Month' : '1 Time / 6 Months'})
                           </span>
                         </div>
                         <span className="text-[10px] font-bold text-amber-300 tabular-nums">
-                          {monthlyIdChangesLeft} / 1 left
+                          {idChangeStatus.remainingChanges} / 1 left
                         </span>
                       </div>
 
@@ -3838,23 +5981,26 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             {activeCountryOption.flag} {activeCountryOption.label}
                           </span>
                           <span className="text-[10px] font-bold text-amber-300 uppercase">
-                            Own Country Locked
+                            6 Letters / Numbers Only
                           </span>
                         </div>
 
                         <div className="flex items-center gap-2">
                           <input
                             type="text"
+                            maxLength={6}
                             value={svipSlug}
                             onChange={(e) =>
-                              setSvipSlug(e.target.value.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 14))
+                              setSvipSlug(
+                                e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6)
+                              )
                             }
-                            placeholder="New ID (e.g. KING007)"
-                            className="flex-1 min-w-0 rounded-xl bg-stone-900 border border-white/15 px-2.5 py-2 text-xs font-mono text-white outline-none focus:border-amber-400"
+                            placeholder="6-char ID (e.g. MEEI07)"
+                            className="flex-1 min-w-0 rounded-xl bg-stone-900 border border-white/15 px-2.5 py-2 text-xs font-mono tracking-widest uppercase text-white outline-none focus:border-amber-400"
                           />
                           <button
                             type="button"
-                            disabled={svipSaving || monthlyIdChangesLeft <= 0 || svipSlug.trim().length < 3}
+                            disabled={svipSaving || !idChangeStatus.canChange || svipSlug.trim().length !== 6}
                             onClick={async () => {
                               setSvipSaving(true);
                               const ok = await onChangeSvipId?.(svipCountry, svipSlug);
@@ -3868,7 +6014,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         </div>
                       </div>
                       <p className="text-[10px] text-stone-400">
-                        Change your User ID Once In a every month — own country User IDs only.
+                        {isSubscribed
+                          ? 'Prime Host: Change your 6-character ID once every month.'
+                          : idChangeStatus.canChange
+                            ? 'Normal users can change their 6-character ID once every 6 months.'
+                            : `ID change locked — next change available in ${idChangeStatus.monthsRemaining} month(s).`}
                       </p>
                     </div>
 
@@ -4096,6 +6246,161 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     </button>
                   </>
                 )}
+              </div>
+            )}
+
+            {sheet.type === 'editUserId' && (
+              <div
+                className="-m-4 p-4 space-y-3"
+                style={{
+                  backgroundColor: 'var(--meei-card)',
+                  color: 'var(--meei-text)',
+                }}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h4 className="font-serif text-lg font-bold">Edit 6-Digit User ID</h4>
+                    <p
+                      className="text-[10.5px]"
+                      style={{ color: 'var(--meei-text-sec)' }}
+                    >
+                      Use strictly 6 letters or numbers (e.g. 482910 or MEEI07).
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={closeSheet}
+                    aria-label="Close"
+                    style={{
+                      backgroundColor: 'var(--meei-elev)',
+                      borderColor: 'var(--meei-border)',
+                      color: 'var(--meei-text)',
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center shrink-0 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <div
+                  className="p-2.5 rounded-2xl border flex items-center justify-between text-xs"
+                  style={{
+                    backgroundColor: 'var(--meei-elev)',
+                    borderColor: 'var(--meei-border)',
+                  }}
+                >
+                  <span style={{ color: 'var(--meei-text-sec)' }}>Current ID</span>
+                  <span className="font-mono font-extrabold tracking-widest">
+                    {activeCountryOption.flag} {displayedMeeiId}
+                  </span>
+                </div>
+
+                <div
+                  className="p-2.5 rounded-2xl border text-[11px] space-y-1"
+                  style={{
+                    backgroundColor: 'var(--meei-elev)',
+                    borderColor: 'var(--meei-border)',
+                  }}
+                >
+                  <div className="flex items-center justify-between font-bold">
+                    <span>{isSubscribed ? 'Prime Host Limit' : 'Normal User Limit'}</span>
+                    <span style={{ color: 'var(--meei-accent)' }}>
+                      {idChangeStatus.canChange
+                        ? '1 change available'
+                        : `Locked (${idChangeStatus.monthsRemaining} mo left)`}
+                    </span>
+                  </div>
+                  <p className="text-[10px]" style={{ color: 'var(--meei-text-muted)' }}>
+                    {isSubscribed
+                      ? 'Prime Host can change their 6-character ID once every month.'
+                      : 'Normal users can change their 6-character ID once every 6 months.'}
+                  </p>
+                </div>
+
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    const clean = draftUserId.replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
+                    if (!/^[A-Z0-9]{6}$/.test(clean)) {
+                      onShowToast('User ID must be strictly 6 letters or numbers');
+                      return;
+                    }
+                    if (clean === displayedMeeiId.toUpperCase()) {
+                      onShowToast('Enter a new 6-character ID different from current ID');
+                      return;
+                    }
+                    if (!idChangeStatus.canChange) {
+                      onShowToast(
+                        isSubscribed
+                          ? 'You already changed your ID this month.'
+                          : `Normal users can change ID once every 6 months (${idChangeStatus.monthsRemaining} month(s) remaining).`
+                      );
+                      return;
+                    }
+                    setSavingUserId(true);
+                    try {
+                      const ok = await onChangeSvipId?.(activeCountryOption.code, clean);
+                      if (ok) {
+                        closeSheet();
+                      }
+                    } finally {
+                      setSavingUserId(false);
+                    }
+                  }}
+                  className="space-y-3"
+                >
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-bold">New 6-Character ID</label>
+                      <span
+                        className="text-[10px] font-mono font-bold"
+                        style={{
+                          color:
+                            draftUserId.length === 6
+                              ? 'var(--meei-accent)'
+                              : 'var(--meei-text-muted)',
+                        }}
+                      >
+                        {draftUserId.length}/6
+                      </span>
+                    </div>
+                    <input
+                      type="text"
+                      maxLength={6}
+                      required
+                      disabled={!idChangeStatus.canChange}
+                      value={draftUserId}
+                      onChange={(e) =>
+                        setDraftUserId(
+                          e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 6)
+                        )
+                      }
+                      placeholder="e.g. 482910 or MEEI07"
+                      style={{
+                        backgroundColor: 'var(--meei-elev)',
+                        borderColor: 'var(--meei-border)',
+                        color: 'var(--meei-text)',
+                      }}
+                      className="w-full px-3 py-2.5 rounded-xl text-sm font-mono font-bold tracking-[0.25em] uppercase border outline-none disabled:opacity-50"
+                    />
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={
+                      savingUserId ||
+                      !idChangeStatus.canChange ||
+                      !/^[A-Z0-9]{6}$/.test(draftUserId)
+                    }
+                    className="w-full py-2.5 rounded-full text-xs font-extrabold btn-gold-shine cursor-pointer disabled:opacity-50"
+                  >
+                    {savingUserId
+                      ? 'Saving ID...'
+                      : !idChangeStatus.canChange
+                        ? `Available in ${idChangeStatus.monthsRemaining} Month(s)`
+                        : 'Save 6-Char User ID'}
+                  </button>
+                </form>
               </div>
             )}
 

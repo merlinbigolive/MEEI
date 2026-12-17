@@ -194,10 +194,12 @@ function mergeWithDefaults(parsed: Partial<CreatorAppState>): CreatorAppState {
       (!parsed.theme ||
         parsed.theme.canvasBg === '#120F0D' ||
         parsed.theme.canvasBg === '#120B07' ||
-        parsed.theme.canvasBg === '#0A0F1E')) ||
+        parsed.theme.canvasBg === '#0A0F1E' ||
+        parsed.theme.accentColor === '#F4C96B')) ||
     (resolvedThemeKey === 'gala' &&
       (!parsed.theme ||
         parsed.theme.canvasBg === '#FAF7F2' ||
+        parsed.theme.canvasBg === '#FFFFFF' ||
         parsed.themeKey !== 'gala'));
 
   return {
@@ -1076,8 +1078,28 @@ export default function App() {
         ...prev.profile,
         ...updates,
       },
+      footer: updates.name
+        ? { ...prev.footer, brandLabel: updates.name }
+        : prev.footer,
     }));
     showToast('Profile details saved');
+  };
+
+  const handleUpdateCreatorSections = (
+    updates: Partial<
+      Pick<
+        CreatorAppState,
+        'socials' | 'quickHub' | 'featuredVideo' | 'posts' | 'footer' | 'profile'
+      >
+    >
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      ...updates,
+      profile: updates.profile
+        ? { ...prev.profile, ...updates.profile }
+        : prev.profile,
+    }));
   };
 
   const handlePublishUserPost = async (params: {
@@ -1333,7 +1355,7 @@ export default function App() {
 
   const handleChangeSvipId = async (countryCode: string, customSlug: string): Promise<boolean> => {
     if (!auth.currentUser) {
-      showToast('Sign in with Gmail to save SVIP User ID');
+      showToast('Sign in to save your 6-character User ID');
       return false;
     }
     try {
@@ -1341,21 +1363,22 @@ export default function App() {
         uid: auth.currentUser.uid,
         countryCode,
         customSlug,
+        isSubscribed: isVipSubscribed,
       });
       setVipPerks(updated);
-      const remaining = Math.max(0, 1 - updated.idChangesUsedThisMonth);
+      const cooldownLabel = isVipSubscribed ? '1 month' : '6 months';
       createSystemNotification({
         recipientUid: auth.currentUser.uid,
         category: 'id_change',
-        title: 'VIP User ID Updated',
-        body: `Your User ID changed to ${updated.customMeeiId} (${remaining} change left this month).`,
+        title: 'User ID Updated',
+        body: `Your User ID changed to ${updated.customMeeiId}. Next change available after ${cooldownLabel}.`,
       }).catch(() => {});
       showToast(
-        `VIP User ID updated to ${updated.customMeeiId} (${remaining} change left this month)`
+        `User ID updated to ${updated.customMeeiId} (Next change in ${cooldownLabel})`
       );
       return true;
     } catch (error) {
-      showToast(error instanceof Error ? error.message : 'Unable to update VIP User ID');
+      showToast(error instanceof Error ? error.message : 'Unable to update User ID');
       return false;
     }
   };
@@ -1399,7 +1422,7 @@ export default function App() {
       }
       const targetId =
         vipPerks?.customMeeiId ||
-        (activeUser?.uid ? getMeeiPublicId(activeUser.uid) : 'IN-MEEI01');
+        (activeUser?.uid ? getMeeiPublicId(activeUser.uid) : '104829');
       const newCredit: SaWalletCreditRecord = {
         creditId: `dia_buy_${Date.now()}`,
         targetUserId: targetId,
@@ -2158,6 +2181,7 @@ export default function App() {
                 appearanceMode={appearanceMode}
                 onChangeAppearanceMode={handleChangeAppearanceMode}
                 onSaveProfileDetails={handleSaveProfileDetails}
+                onUpdateCreatorSections={handleUpdateCreatorSections}
                 userPrivacy={userPrivacy}
                 onUpdatePrivacy={handleUpdatePrivacy}
                 onConfirmAge={handleConfirmAge}
@@ -2328,6 +2352,7 @@ export default function App() {
               appearanceMode={appearanceMode}
               onChangeAppearanceMode={handleChangeAppearanceMode}
               onSaveProfileDetails={handleSaveProfileDetails}
+              onUpdateCreatorSections={handleUpdateCreatorSections}
               userPrivacy={userPrivacy}
               onUpdatePrivacy={handleUpdatePrivacy}
               onConfirmAge={handleConfirmAge}
@@ -2499,7 +2524,7 @@ export default function App() {
         onClose={() => setSvipModalOpen(false)}
         meeiPublicId={
           vipPerks?.customMeeiId ||
-          (user?.uid ? getMeeiPublicId(user.uid) : 'IN-MEEI01')
+          (user?.uid ? getMeeiPublicId(user.uid) : '104829')
         }
         svipPoints={vipPerks?.svipPoints ?? 124500}
         svipTier={vipPerks?.svipTier ?? 4}
@@ -2533,7 +2558,7 @@ export default function App() {
           ownerName={state.profile.name}
           ownPublicId={
             vipPerks?.customMeeiId ||
-            (user?.uid ? getMeeiPublicId(user.uid) : 'IN-MEEI01')
+            (user?.uid ? getMeeiPublicId(user.uid) : '104829')
           }
           saPricing={saPricing}
           userOpeningAds={userOpeningAds}
