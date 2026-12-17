@@ -6,8 +6,8 @@ import {
   Award,
   BadgeCheck,
   Banknote,
-  BarChart3,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -16,7 +16,6 @@ import {
   Crown,
   FileSpreadsheet,
   Info,
-  Layers,
   LayoutGrid,
   Lock,
   Palette,
@@ -33,6 +32,7 @@ import { CreatorAppState, UserWalletRecord } from '../types/creator';
 import { MeeiThemeKey, THEME_PRESETS, resolveMeeiThemeKey } from '../data/defaults';
 import { DIAMOND_PACKS, calculateWithGst } from '../utils/pricing';
 import {
+  BLUE_TICK_MONTHLY_INR,
   CREATOR_VIDEO_CALL_SLOTS,
   CreatorVideoCallSlotId,
   normalizeCreatorVideoCallSlot,
@@ -50,7 +50,7 @@ export type CreatorCenterScreenId =
   | 'PREMIUM_ELIGIBILITY'
   | 'SALARY_REPORT'
   | 'WITHDRAWAL_HISTORY'
-  | 'SUBSCRIPTION_BENEFITS'
+  | 'BLUE_TICK_VERIFIED'
   | 'REFERRAL_COMMISSION';
 
 type StatusFilter = 'ALL' | 'PENDING' | 'APPROVED' | 'PAID' | 'REJECTED';
@@ -59,7 +59,9 @@ interface CreatorCenterViewProps {
   state: CreatorAppState;
   user: User | null;
   isVipSubscribed: boolean;
-  onOpenVipUpgrade?: () => void;
+  isBlueTickVerified?: boolean;
+  isPurchasingBlueTick?: boolean;
+  onPurchaseBlueTick?: () => Promise<void> | void;
   onBackToProfile: () => void;
   existingApplications: PremiumApplicationRecord[];
   onSubmitPremiumApplication: (
@@ -101,7 +103,7 @@ const SCREEN_TABS: { id: CreatorCenterScreenId; label: string }[] = [
   { id: 'PREMIUM_ELIGIBILITY', label: '4. Premium' },
   { id: 'SALARY_REPORT', label: '5. Salary' },
   { id: 'WITHDRAWAL_HISTORY', label: '6. Withdrawals' },
-  { id: 'SUBSCRIPTION_BENEFITS', label: '7. Subscription' },
+  { id: 'BLUE_TICK_VERIFIED', label: '7. Blue Tick' },
   { id: 'REFERRAL_COMMISSION', label: '8. Referral Center' },
 ];
 
@@ -292,7 +294,9 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
   state,
   user,
   isVipSubscribed,
-  onOpenVipUpgrade,
+  isBlueTickVerified = false,
+  isPurchasingBlueTick = false,
+  onPurchaseBlueTick,
   onBackToProfile,
   existingApplications,
   onSubmitPremiumApplication,
@@ -322,6 +326,8 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
   );
   const [premiumNote, setPremiumNote] = useState('');
   const [submittingPremium, setSubmittingPremium] = useState(false);
+  const [blueTickCategory, setBlueTickCategory] = useState('Live Creator & Entertainment');
+  const [blueTickSocialProof, setBlueTickSocialProof] = useState('');
   const [buyingPackId, setBuyingPackId] = useState<string | null>(null);
   const activeThemeKey = resolveMeeiThemeKey(themeKey || state.themeKey);
 
@@ -606,8 +612,8 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                     >
                       {connectedName}
                     </h2>
-                    {profile.verified && (
-                      <BadgeCheck className="w-4 h-4 text-[#2D8CFF] shrink-0" />
+                    {(isBlueTickVerified || profile.verified) && (
+                      <BadgeCheck className="w-4 h-4 text-[#1D9BF0] shrink-0" />
                     )}
                   </div>
                   <p className="text-[11px] truncate" style={{ color: theme.textSecondary }}>
@@ -627,29 +633,33 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
               >
                 <div>
                   <p className="text-[10px] font-semibold" style={{ color: theme.textMuted }}>
-                    Membership &amp; Theme
+                    Verification &amp; Status
                   </p>
                   <p className="text-xs font-bold" style={{ color: theme.textPrimary }}>
-                    {isVipSubscribed
-                      ? 'Golden VIP Active'
+                    {isBlueTickVerified || profile.verified
+                      ? 'Blue Tick Verified'
                       : 'Standard Creator'}{' '}
-                    · {theme.name}
+                    · {isVipSubscribed ? 'VIP Shine Active' : theme.name}
                   </p>
                 </div>
 
-                {isVipSubscribed ? (
-                  <span className="golden-shine-btn px-3 py-1.5 rounded-full text-[10.5px] font-extrabold inline-flex items-center gap-1 shrink-0">
-                    <Crown className="w-3 h-3" />
-                    <span>Prime Host</span>
-                  </span>
+                {isBlueTickVerified || profile.verified ? (
+                  <button
+                    type="button"
+                    onClick={() => setActiveScreen('BLUE_TICK_VERIFIED')}
+                    className="px-3 py-1.5 rounded-full bg-[#2D2520] border border-[#E6B84C]/45 text-[#FFF0B8] text-[10.5px] font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <BadgeCheck className="w-3.5 h-3.5 text-[#1D9BF0] shrink-0" />
+                    <span>Blue Tick Active</span>
+                  </button>
                 ) : (
                   <button
                     type="button"
-                    onClick={onOpenVipUpgrade}
-                    className="golden-shine-btn px-3 py-1.5 rounded-full text-[10.5px] font-extrabold inline-flex items-center gap-1 shrink-0"
+                    onClick={() => setActiveScreen('BLUE_TICK_VERIFIED')}
+                    className="px-3 py-1.5 rounded-full golden-shine-btn text-[10.5px] font-extrabold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                   >
-                    <Crown className="w-3 h-3" />
-                    <span>Upgrade VIP</span>
+                    <BadgeCheck className="w-3.5 h-3.5 shrink-0" />
+                    <span>Get Blue Tick</span>
                   </button>
                 )}
               </div>
@@ -859,12 +869,13 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
                   icon: Wallet,
                 },
                 {
-                  id: 'SUBSCRIPTION_BENEFITS' as const,
-                  title: 'Subscription & Creator Benefits',
-                  sub: isVipSubscribed
-                    ? 'Golden VIP active'
-                    : 'Standard tier perks',
-                  icon: ShieldCheck,
+                  id: 'BLUE_TICK_VERIFIED' as const,
+                  title: 'Blue Tick Verification',
+                  sub:
+                    isBlueTickVerified || profile.verified
+                      ? 'Verified Blue Tick active on profile'
+                      : `₹${BLUE_TICK_MONTHLY_INR}/month (+ 18% GST) · Instant verified badge`,
+                  icon: BadgeCheck,
                 },
                 {
                   id: 'REFERRAL_COMMISSION' as const,
@@ -1459,140 +1470,161 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
           </>
         )}
 
-        {activeScreen === 'SUBSCRIPTION_BENEFITS' && (
-          <>
-            <section className="p-3.5 rounded-2xl bg-[#2D2520] border border-white/10 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <p className="text-[10px] font-semibold text-[#D8CFC4]">
-                    Membership Status
-                  </p>
-                  <h2 className="text-base font-bold text-[#FBF6EF]">
-                    {connectedName}
-                  </h2>
-                </div>
-                {isVipSubscribed ? (
-                  <span className="golden-shine-btn px-3 py-1.5 rounded-full text-[10.5px] font-extrabold inline-flex items-center gap-1">
-                    <Crown className="w-3.5 h-3.5" />
-                    <span>Prime Host</span>
+        {activeScreen === 'BLUE_TICK_VERIFIED' && (() => {
+          const blueTickActive = Boolean(isBlueTickVerified || profile.verified);
+          const blueTickGst = calculateWithGst(BLUE_TICK_MONTHLY_INR);
+          return (
+            <>
+              <section className="p-4 rounded-2xl bg-[#2D2520] border border-[#E6B84C]/40 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="relative w-12 h-12 rounded-full overflow-hidden border-2 border-[#E6B84C] shrink-0">
+                      <ResilientImage
+                        src={connectedAvatar}
+                        alt={connectedName}
+                        fallbackLabel={connectedName}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <h2 className="text-base font-extrabold text-[#FBF6EF] truncate">
+                          {connectedName}
+                        </h2>
+                        <span
+                          className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-[#1D9BF0] text-white shadow shrink-0"
+                          title="MEEi Verified Blue Tick"
+                        >
+                          <Check className="w-3 h-3" strokeWidth={3} />
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[#D8CFC4] truncate">
+                        Official Creator Verification · ID #{publicUserId}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 border ${
+                      blueTickActive
+                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/40'
+                        : 'bg-[#171311] text-[#FFF0B8] border-[#E6B84C]/45'
+                    }`}
+                  >
+                    {blueTickActive ? 'ACTIVE' : 'AVAILABLE'}
                   </span>
+                </div>
+
+                {!blueTickActive && (
+                  <div className="p-3 rounded-xl bg-[#171311] border border-white/10 space-y-2.5">
+                    <div>
+                      <label className="block text-[10.5px] font-semibold text-[#D8CFC4] mb-1">
+                        Verification Category
+                      </label>
+                      <input
+                        type="text"
+                        value={blueTickCategory}
+                        onChange={(e) => setBlueTickCategory(e.target.value)}
+                        placeholder="e.g. Live Host, Music, Gaming, Lifestyle"
+                        className="w-full px-3 py-2 rounded-xl bg-[#241E1A] border border-white/10 text-xs text-[#FBF6EF] outline-none focus:border-[#E6B84C]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10.5px] font-semibold text-[#D8CFC4] mb-1">
+                        Creator Handle / Official Note (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={blueTickSocialProof}
+                        onChange={(e) => setBlueTickSocialProof(e.target.value)}
+                        placeholder={`${connectedHandle} · Official MEEi Creator`}
+                        className="w-full px-3 py-2 rounded-xl bg-[#241E1A] border border-white/10 text-xs text-[#FBF6EF] outline-none focus:border-[#E6B84C]"
+                      />
+                    </div>
+                  </div>
+                )}
+
+                <div className="p-3 rounded-xl bg-[#171311] border border-white/10 space-y-1.5 text-xs tabular-nums">
+                  <div className="flex items-center justify-between text-[#D8CFC4]">
+                    <span>Blue Tick Monthly Plan</span>
+                    <span className="font-bold text-[#FBF6EF]">
+                      ₹{blueTickGst.baseAmount.toFixed(2)}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[#9E9387] text-[11px]">
+                    <span>GST (18%)</span>
+                    <span>₹{blueTickGst.gstAmount.toFixed(2)}</span>
+                  </div>
+                  <div className="pt-1.5 border-t border-white/10 flex items-center justify-between font-extrabold text-[#FFF0B8]">
+                    <span>Total Payable / Month</span>
+                    <span>₹{blueTickGst.totalAmount.toFixed(2)}</span>
+                  </div>
+                </div>
+
+                {blueTickActive ? (
+                  <div className="p-3 rounded-xl bg-[#171311] border border-[#E6B84C]/40 flex items-center gap-2 text-xs font-bold text-[#FFF0B8]">
+                    <BadgeCheck className="w-4 h-4 text-[#1D9BF0] shrink-0" />
+                    <span>
+                      Your Verified Blue Tick is active across Profile, Feed, Search &amp; Creator Center.
+                    </span>
+                  </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={onOpenVipUpgrade}
-                    className="golden-shine-btn px-3 py-1.5 rounded-full text-[10.5px] font-extrabold inline-flex items-center gap-1"
+                    disabled={isPurchasingBlueTick}
+                    onClick={() => onPurchaseBlueTick?.()}
+                    className="w-full min-h-[44px] golden-shine-btn rounded-full text-xs font-extrabold inline-flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
                   >
-                    <Crown className="w-3.5 h-3.5" />
-                    <span>Join Golden VIP</span>
+                    <BadgeCheck className="w-4 h-4" />
+                    <span>
+                      {isPurchasingBlueTick
+                        ? 'Activating Blue Tick...'
+                        : `Apply & Pay ₹${blueTickGst.totalAmount.toFixed(2)} (incl. GST)`}
+                    </span>
                   </button>
                 )}
-              </div>
-              <div className="p-2.5 rounded-xl bg-[#171311] border border-[#E6B84C]/35 flex items-start gap-2">
-                <Layers className="w-4 h-4 text-[#FFF0B8] shrink-0 mt-0.5" />
-                <p className="text-[10.5px] leading-snug text-[#D8CFC4]">
-                  Subscription memberships (Golden VIP), Gift Beans (₹0.50/Bean
-                  reference rate), and Monthly Live Salary are strictly
-                  separated in MEEi accounting.
-                </p>
-              </div>
-            </section>
+              </section>
 
-            <section className="space-y-2">
-              {[
-                {
-                  title: '1. VIP User ID Privilege (1 Time / Month)',
-                  req: 'Golden VIP · Own Country Only',
-                  desc: 'Change your User ID Once In a every month — switch between own country User IDs only.',
-                  icon: Sparkles,
-                  unlocked: isVipSubscribed,
-                },
-                {
-                  title: '2. Total 30Mins/Month Creator Video Call',
-                  req: 'Golden VIP · ₹100 / 30 Mins Extra',
-                  desc: 'Video call subscribed creator 30mins monthly. After 30 mins finish, buy 30 extra mins for ₹100.',
-                  icon: Video,
-                  unlocked: isVipSubscribed,
-                },
-                {
-                  title: '3. VIP Golden Shine Badge on Profile',
-                  req: 'Golden VIP Membership',
-                  desc: 'Glowing Golden Shine VIP badge displayed right on your profile & chats.',
-                  icon: Crown,
-                  unlocked: isVipSubscribed,
-                },
-                {
-                  title: '4. Direct Inbox Message Access',
-                  req: 'Golden VIP Membership',
-                  desc: 'Send private direct inbox messages anytime with priority creator access.',
-                  icon: UserCheck,
-                  unlocked: isVipSubscribed,
-                },
-                {
-                  title: `5. Available Call Window: ${resolvedCreatorSlot}`,
-                  req: '4-Hour Creator Video Call Schedule',
-                  desc: `Creator receives VIP video calls only during their chosen 4-hour slot (${resolvedCreatorSlot}), selected during Premium Creator application.`,
-                  icon: Clock,
-                  unlocked: true,
-                },
-                {
-                  title: 'Creator Center Performance View',
-                  req: 'Active Creator Account',
-                  desc: 'Read-only view of valid live days, eligible broadcast hours, and server-audited reports.',
-                  icon: BarChart3,
-                  unlocked: true,
-                },
-                {
-                  title: 'Monthly Live Salary Program',
-                  req: 'Cycle Targets & Admin Audit',
-                  desc: 'Eligible for backend salary review when live days & eligible hours meet cycle rules.',
-                  icon: Wallet,
-                  unlocked: true,
-                },
-                {
-                  title: 'Anti-Tamper Read-Only Ledger',
-                  req: 'Backend Rules Enforced',
-                  desc: 'Beans, salary, withdrawal status, and verification flags cannot be altered on client.',
-                  icon: Lock,
-                  unlocked: true,
-                },
-              ].map((b) => {
-                const Icon = b.icon;
-                return (
-                  <div
-                    key={b.title}
-                    className="p-3 rounded-2xl bg-[#241E1A] border border-white/10 space-y-1.5"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span
-                        className={`w-8 h-8 rounded-full bg-[#2D2520] border border-white/10 flex items-center justify-center shrink-0 ${
-                          b.unlocked ? 'text-[#FFF0B8]' : 'text-[#9E9387]'
-                        }`}
-                      >
+              <section className="space-y-2">
+                {[
+                  {
+                    title: 'Official Blue Tick Badge',
+                    desc: 'Display the verified blue checkmark right next to your name on your Profile, Feed posts, Search & Creator Center.',
+                    icon: BadgeCheck,
+                  },
+                  {
+                    title: 'Creator Authenticity & Protection',
+                    desc: 'Prevents impersonation and signals verified creator identity to viewers and supporters.',
+                    icon: ShieldCheck,
+                  },
+                  {
+                    title: 'Separate from Prime Host VIP Shine Pass',
+                    desc: 'Prime Host ₹600/month subscriptions (unlocking the VIP Shine badge) are available only by tapping a Prime Host’s badge on their profile.',
+                    icon: Crown,
+                  },
+                ].map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div
+                      key={item.title}
+                      className="p-3 rounded-2xl bg-[#241E1A] border border-white/10 flex items-start gap-2.5"
+                    >
+                      <span className="w-8 h-8 rounded-full bg-[#2D2520] border border-white/10 flex items-center justify-center text-[#FFF0B8] shrink-0">
                         <Icon className="w-4 h-4" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-[#FBF6EF]">
-                          {b.title}
+                        <p className="text-xs font-bold text-[#FBF6EF]">{item.title}</p>
+                        <p className="text-[11px] text-[#D8CFC4] leading-snug mt-0.5">
+                          {item.desc}
                         </p>
-                        <p className="text-[10px] text-[#9E9387]">{b.req}</p>
                       </div>
-                      <span
-                        className={`text-[10px] font-bold ${
-                          b.unlocked ? 'text-emerald-300' : 'text-[#9E9387]'
-                        }`}
-                      >
-                        {b.unlocked ? 'ACTIVE' : 'LOCKED'}
-                      </span>
                     </div>
-                    <p className="text-[11px] text-[#D8CFC4] leading-snug">
-                      {b.desc}
-                    </p>
-                  </div>
-                );
-              })}
-            </section>
-          </>
-        )}
+                  );
+                })}
+              </section>
+            </>
+          );
+        })()}
 
         {activeScreen === 'REFERRAL_COMMISSION' && (
           <>
@@ -1745,7 +1777,7 @@ export const CreatorCenterView: React.FC<CreatorCenterViewProps> = ({
             { id: 'BEANS_HISTORY', label: 'Beans', icon: Sparkles },
             { id: 'LIVE_TARGETS', label: 'Live', icon: Video },
             { id: 'SALARY_REPORT', label: 'Salary', icon: FileSpreadsheet },
-            { id: 'SUBSCRIPTION_BENEFITS', label: 'Perks', icon: Crown },
+            { id: 'BLUE_TICK_VERIFIED', label: 'Blue Tick', icon: BadgeCheck },
           ] as const
         ).map((item) => {
           const Icon = item.icon;

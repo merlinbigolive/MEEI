@@ -48,6 +48,8 @@ import {
   AdminBannerConfigRecord,
   auth,
   blockUserAccount,
+  BLUE_TICK_MONTHLY_INR,
+  BLUE_TICK_SUBSCRIPTION_KEY,
   buyExtraVideoMinutesPack,
   changeSvipUserId,
   ChatDirectoryUserRecord,
@@ -252,6 +254,9 @@ export default function App() {
   const [introInitialStage, setIntroInitialStage] = useState<'splash' | 'login'>('splash');
   const [user, setUser] = useState<User | null>(null);
   const [isVipSubscribed, setIsVipSubscribed] = useState(false);
+  const [isBlueTickSubscribed, setIsBlueTickSubscribed] = useState(false);
+  const [isPurchasingBlueTick, setIsPurchasingBlueTick] = useState(false);
+  const [subscribedHostNames, setSubscribedHostNames] = useState<string[]>([]);
   const [isSubscribing, setIsSubscribing] = useState(false);
   const [vipPerks, setVipPerks] = useState<VipMemberPerksRecord | null>(null);
   const [premiumApplications, setPremiumApplications] = useState<
@@ -739,7 +744,17 @@ export default function App() {
             fetchUserThemePreference(firebaseUser.uid),
             fetchUserAppearancePreference(firebaseUser.uid),
           ]);
-          setIsVipSubscribed(subs.some((s) => s.status === 'active'));
+          const blueTickActive = subs.some(
+            (s) => s.status === 'active' && s.creatorName === BLUE_TICK_SUBSCRIPTION_KEY
+          );
+          const vipHostSubs = subs.filter(
+            (s) => s.status === 'active' && s.creatorName !== BLUE_TICK_SUBSCRIPTION_KEY
+          );
+          setIsBlueTickSubscribed(blueTickActive);
+          setIsVipSubscribed(vipHostSubs.length > 0);
+          setSubscribedHostNames(
+            Array.from(new Set(vipHostSubs.map((s) => s.creatorName).filter(Boolean)))
+          );
           setPremiumApplications(apps);
           if (apps[0]?.videoCallSlot) {
             setState((prev) => ({
@@ -775,7 +790,9 @@ export default function App() {
           // Non-fatal if rules/network delay
         }
       } else {
+        setIsBlueTickSubscribed(false);
         setIsVipSubscribed(false);
+        setSubscribedHostNames([]);
         setVipPerks(null);
         setUserWallet({
           uid: '',
@@ -1302,7 +1319,8 @@ export default function App() {
     tier: 'monthly' | 'annual',
     priceUsd: number,
     basePriceUsd?: number,
-    gstUsd?: number
+    gstUsd?: number,
+    hostName?: string
   ) => {
     setIsSubscribing(true);
     try {
@@ -1321,9 +1339,10 @@ export default function App() {
       }
 
       if (activeUser) {
+        const cleanHostName = (hostName || state.profile.name || 'Prime Host').slice(0, 80);
         await createVipSubscription({
           subscriberUid: activeUser.uid,
-          creatorName: state.profile.name,
+          creatorName: cleanHostName,
           tier,
           priceUsd,
           basePriceUsd,
@@ -1332,24 +1351,83 @@ export default function App() {
         const perks = await ensureVipPerksDoc(activeUser.uid).catch(() => null);
         if (perks) setVipPerks(perks);
         setIsVipSubscribed(true);
+        setSubscribedHostNames((prev) =>
+          Array.from(new Set([cleanHostName, ...prev]))
+        );
         createSystemNotification({
           recipientUid: activeUser.uid,
           category: 'vip',
-          title: 'Golden VIP Activated',
-          body: `Paid $${priceUsd.toFixed(2)} (incl. 18% GST). Golden Shine badge, own-country User ID (1x/mo), 30m/month Video Call & Direct Inbox access are active.`,
+          title: 'VIP Shine Badge Unlocked',
+          body: `Subscribed to Prime Host ${cleanHostName} (₹${priceUsd.toFixed(2)} incl. 18% GST). Your VIP Shine badge, monthly 6-char ID change, 30m/month Video Call & Direct Inbox access are active.`,
         }).catch(() => {});
-        showToast(`Golden VIP ${tier} active ($${priceUsd.toFixed(2)} incl. 18% GST)!`);
+        showToast(`VIP Shine unlocked via ${cleanHostName} (₹${priceUsd.toFixed(2)} incl. 18% GST)!`);
       }
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Subscription could not be completed';
       if (message.includes('popup-closed-by-user')) {
-        showToast('Sign in with Gmail to activate Golden VIP');
+        showToast('Sign in with Gmail to subscribe to Prime Host');
       } else {
         showToast('Unable to complete subscription right now');
       }
     } finally {
       setIsSubscribing(false);
+    }
+  };
+
+  const handlePurchaseBlueTick = async () => {
+    setIsPurchasingBlueTick(true);
+    try {
+      let activeUser = auth.currentUser;
+      if (!activeUser) {
+        const result = await signInWithPopup(auth, googleProvider);
+        activeUser = result.user;
+        if (activeUser) {
+          await syncUserProfile({
+            uid: activeUser.uid,
+            displayName: activeUser.displayName,
+            email: activeUser.email,
+            photoURL: activeUser.photoURL,
+          });
+        }
+      }
+
+      if (activeUser) {
+        const gst = calculateWithGst(BLUE_TICK_MONTHLY_INR);
+        await createVipSubscription({
+          subscriberUid: activeUser.uid,
+          creatorName: BLUE_TICK_SUBSCRIPTION_KEY,
+          tier: 'monthly',
+          priceUsd: gst.totalAmount,
+          basePriceUsd: gst.baseAmount,
+          gstUsd: gst.gstAmount,
+        });
+        setIsBlueTickSubscribed(true);
+        setState((prev) => ({
+          ...prev,
+          profile: {
+            ...prev.profile,
+            verified: true,
+          },
+        }));
+        createSystemNotification({
+          recipientUid: activeUser.uid,
+          category: 'service',
+          title: 'Verified Blue Tick Activated',
+          body: `Paid ₹${gst.totalAmount.toFixed(2)} (₹${gst.baseAmount} + 18% GST). Your MEEi Verified Blue Tick badge is now active on your profile & Creator Center.`,
+        }).catch(() => {});
+        showToast(`Blue Tick Verified activated (₹${gst.totalAmount.toFixed(2)}/mo)!`);
+      }
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Blue Tick payment failed';
+      if (message.includes('popup-closed-by-user')) {
+        showToast('Sign in with Gmail to purchase Verified Blue Tick');
+      } else {
+        showToast('Unable to activate Blue Tick right now');
+      }
+    } finally {
+      setIsPurchasingBlueTick(false);
     }
   };
 
@@ -2127,6 +2205,10 @@ export default function App() {
                 onSubmitAdPromotion={handleSubmitAdPromotion}
                 isSubscribed={isVipSubscribed}
                 isSubscribing={isSubscribing}
+                isBlueTickVerified={Boolean(state.profile.verified || isBlueTickSubscribed)}
+                isPurchasingBlueTick={isPurchasingBlueTick}
+                onPurchaseBlueTick={handlePurchaseBlueTick}
+                subscribedHostNames={subscribedHostNames}
                 vipPerks={vipPerks}
                 onSubscribeVip={handleSubscribeVip}
                 onChangeSvipId={handleChangeSvipId}
@@ -2297,6 +2379,10 @@ export default function App() {
               onSubmitAdPromotion={handleSubmitAdPromotion}
               isSubscribed={isVipSubscribed}
               isSubscribing={isSubscribing}
+              isBlueTickVerified={Boolean(state.profile.verified || isBlueTickSubscribed)}
+              isPurchasingBlueTick={isPurchasingBlueTick}
+              onPurchaseBlueTick={handlePurchaseBlueTick}
+              subscribedHostNames={subscribedHostNames}
               vipPerks={vipPerks}
               onSubscribeVip={handleSubscribeVip}
               onChangeSvipId={handleChangeSvipId}

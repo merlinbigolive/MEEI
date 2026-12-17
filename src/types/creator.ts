@@ -41,6 +41,7 @@ export interface CreatorProfile {
   bio: string;
   scriptText: string;
   bannerUrl: string;
+  bannerMediaType?: 'image' | 'video';
   avatarUrl: string;
   url: string;
   videoCallSlot?: string;

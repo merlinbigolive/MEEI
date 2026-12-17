@@ -22,6 +22,7 @@ import {
 } from '../data/defaults';
 import { CreatorAppState, EditorSection } from '../types/creator';
 import { processUploadedImage } from '../utils/imageUpload';
+import { ACTIVE_COVER_VIDEO_BLOB_URLS, saveCoverBlobToIdb } from '../utils/coverVideoStore';
 
 interface EditorPanelProps {
   state: CreatorAppState;
@@ -319,11 +320,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                     />
                   </div>
                   <div>
-                    <label className={labelClass}>Monthly Price (USD)</label>
+                    <label className={labelClass}>Monthly Price (₹ INR)</label>
                     <input
                       type="number"
-                      step="0.5"
-                      min={1}
+                      step="1"
+                      min={100}
                       max={999}
                       value={profile.subscriptionMonthlyPrice}
                       onChange={(e) =>
@@ -332,7 +333,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                           profile: {
                             ...prev.profile,
                             subscriptionMonthlyPrice:
-                              parseFloat(e.target.value) || 9.99,
+                              parseFloat(e.target.value) || 600,
                           },
                         }))
                       }
@@ -344,7 +345,7 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-amber-500/20 text-[11px] text-stone-600 dark:text-stone-300">
                   <span>
                     Plan: <strong>{profile.subscriptionLabel}</strong> ·{' '}
-                    <strong>${profile.subscriptionMonthlyPrice.toFixed(2)}/mo</strong>
+                    <strong>₹{profile.subscriptionMonthlyPrice.toFixed(0)}/mo</strong>
                   </span>
                   <span>
                     Golden Badge:{' '}
@@ -375,24 +376,38 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
               <div className="p-3.5 rounded-xl border border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] space-y-2.5">
                 <div className="flex items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-stone-700 dark:text-stone-300">
-                    Cover / Banner Photo
+                    Cover / Banner Photo or Video
                   </label>
                   <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-stone-900 text-white dark:bg-gradient-to-r dark:from-[#F6D365] dark:to-[#D4AF37] dark:text-[#1A0E07] text-[11px] font-semibold cursor-pointer hover:opacity-90 transition-opacity min-h-[32px]">
                     <Upload className="w-3 h-3" />
                     <span>Upload Cover</span>
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/*,video/*"
                       className="hidden"
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         e.target.value = '';
                         if (!file) return;
+                        const isVid =
+                          file.type.startsWith('video/') ||
+                          /\.(mp4|mov|webm|m4v)$/i.test(file.name);
                         try {
-                          const dataUrl = await processUploadedImage(file, 1200);
+                          let nextUrl: string;
+                          if (isVid) {
+                            nextUrl = URL.createObjectURL(file);
+                            ACTIVE_COVER_VIDEO_BLOB_URLS.add(nextUrl);
+                            await saveCoverBlobToIdb(`cov_editor_${Date.now()}`, file);
+                          } else {
+                            nextUrl = await processUploadedImage(file, 1200, 0.84);
+                          }
                           onChangeState((prev) => ({
                             ...prev,
-                            profile: { ...prev.profile, bannerUrl: dataUrl },
+                            profile: {
+                              ...prev.profile,
+                              bannerUrl: nextUrl,
+                              bannerMediaType: isVid ? 'video' : 'image',
+                            },
                           }));
                         } catch {
                           // Ignore invalid file
@@ -404,13 +419,21 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                 <input
                   type="text"
                   value={profile.bannerUrl}
-                  onChange={(e) =>
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    const isVidUrl =
+                      /\.(mp4|webm|mov|m4v)(\?|$)/i.test(val) ||
+                      val.startsWith('data:video/');
                     onChangeState((prev) => ({
                       ...prev,
-                      profile: { ...prev.profile, bannerUrl: e.target.value },
-                    }))
-                  }
-                  placeholder="Paste cover image URL"
+                      profile: {
+                        ...prev.profile,
+                        bannerUrl: val,
+                        bannerMediaType: isVidUrl ? 'video' : 'image',
+                      },
+                    }));
+                  }}
+                  placeholder="Paste cover image or .mp4 video URL"
                   className={inputClass}
                 />
                 <div className="flex flex-wrap gap-2">
@@ -421,7 +444,11 @@ export const EditorPanel: React.FC<EditorPanelProps> = ({
                       onClick={() =>
                         onChangeState((prev) => ({
                           ...prev,
-                          profile: { ...prev.profile, bannerUrl: preset.url },
+                          profile: {
+                            ...prev.profile,
+                            bannerUrl: preset.url,
+                            bannerMediaType: 'image',
+                          },
                         }))
                       }
                       className="px-2.5 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700 text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors min-h-[36px]"

@@ -321,7 +321,7 @@ export function buildStandaloneHtml(state: CreatorAppState): string {
         <h1 style="font-family:'Playfair Display',serif;" class="text-2xl font-bold">${escapeHtml(profile.name)}</h1>
         ${
           profile.subscriptionEnabled
-            ? `<span style="background:linear-gradient(135deg,#b8860b,#f6d365,#fff0a8,#d4af37);color:#1a1204;" class="px-3 py-1 rounded-full text-[11px] font-bold shadow-md">${escapeHtml(profile.subscriptionLabel || 'Golden VIP')} · $${Number(profile.subscriptionMonthlyPrice || 9.99).toFixed(2)}</span>`
+            ? `<span style="background:linear-gradient(135deg,#b8860b,#f6d365,#fff0a8,#d4af37);color:#1a1204;" class="px-3 py-1 rounded-full text-[11px] font-bold shadow-md">${escapeHtml(profile.subscriptionLabel || 'Prime Host VIP')} · ₹${Number(profile.subscriptionMonthlyPrice || 600).toFixed(0)}/mo</span>`
             : ''
         }
       </div>

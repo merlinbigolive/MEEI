@@ -109,6 +109,7 @@ import {
   OpeningAdRecord,
   OWN_COUNTRY_CODE,
   PremiumApplicationRecord,
+  PRIME_HOST_MONTHLY_INR,
   SaMarqueeConfig,
   SaModerationRecord,
   SaPricingConfig,
@@ -142,6 +143,14 @@ import { CreatorCenterView } from './CreatorCenterView';
 import { BoostablePostOption, BoostPostSheet } from './BoostPostSheet';
 import { MeeiSettingsHub, SettingsSectionId } from './MeeiSettingsHub';
 import { ResilientImage } from './ResilientImage';
+import {
+  ACTIVE_COVER_IDX_STORAGE_KEY,
+  ACTIVE_COVER_VIDEO_BLOB_URLS,
+  COVER_SLOTS_SYNC_EVENT,
+  deleteCoverBlobFromIdb,
+  loadCoverBlobFromIdb,
+  saveCoverBlobToIdb,
+} from '../utils/coverVideoStore';
 
 export type ProfileMediaKind = 'reel' | 'long_video' | 'post';
 
@@ -228,12 +237,17 @@ interface DevicePreviewFrameProps {
   }) => Promise<AdPromotionRecord | null>;
   isSubscribed?: boolean;
   isSubscribing?: boolean;
+  isBlueTickVerified?: boolean;
+  isPurchasingBlueTick?: boolean;
+  onPurchaseBlueTick?: () => Promise<void> | void;
+  subscribedHostNames?: string[];
   vipPerks?: VipMemberPerksRecord | null;
   onSubscribeVip?: (
     tier: 'monthly' | 'annual',
     priceUsd: number,
     basePriceUsd?: number,
-    gstUsd?: number
+    gstUsd?: number,
+    hostName?: string
   ) => void;
   onChangeSvipId?: (countryCode: string, customSlug: string) => Promise<boolean>;
   onBuyExtraVideoPack?: () => Promise<void>;
@@ -247,6 +261,7 @@ interface DevicePreviewFrameProps {
   onUpdateCreatorVideoCallSlot?: (slot: CreatorVideoCallSlotId) => Promise<void> | void;
   onUpdateProfileMedia?: (updates: {
     bannerUrl?: string;
+    bannerMediaType?: 'image' | 'video';
     avatarUrl?: string;
   }) => void;
   followedUids?: string[];
@@ -381,7 +396,7 @@ type SheetState =
   | { type: 'post'; post: EditorialPost }
   | { type: 'allPosts' }
   | { type: 'cart' }
-  | { type: 'subscription' }
+  | { type: 'subscription'; targetHostName?: string; targetHostUid?: string }
   | { type: 'legal'; title: string };
 
 export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
@@ -402,6 +417,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   onSubmitAdPromotion,
   isSubscribed = false,
   isSubscribing = false,
+  isBlueTickVerified = false,
+  isPurchasingBlueTick = false,
+  onPurchaseBlueTick,
+  subscribedHostNames = [],
   vipPerks = null,
   onSubscribeVip,
   onChangeSvipId,
@@ -631,9 +650,20 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       },
     ];
   });
-  const [activeCoverIdx, setActiveCoverIdx] = useState<number>(0);
+  const [activeCoverIdx, setActiveCoverIdx] = useState<number>(() => {
+    try {
+      const savedIdx = Number(localStorage.getItem(ACTIVE_COVER_IDX_STORAGE_KEY));
+      if (Number.isInteger(savedIdx) && savedIdx >= 0 && savedIdx <= 2) {
+        return savedIdx;
+      }
+    } catch {
+      // Ignore
+    }
+    return 0;
+  });
   const [isCoverMuted, setIsCoverMuted] = useState<boolean>(true);
   const coverVideoRef = React.useRef<HTMLVideoElement | null>(null);
+  const idbHydratedRef = React.useRef<boolean>(false);
 
   // New Profile modal drafts
   const [draftProfName, setDraftProfName] = useState(state.profile.name);
@@ -705,18 +735,91 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   }, [uploadedStories]);
 
   React.useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const hasPendingIdb = coverSlots.some((c) => c.url.startsWith('idb://'));
+      if (!hasPendingIdb) {
+        idbHydratedRef.current = true;
+        return;
+      }
+      const nextSlots = [...coverSlots];
+      let changed = false;
+      let restoredActiveBanner: { url: string; type: 'image' | 'video' } | null = null;
+      for (let i = 0; i < nextSlots.length; i += 1) {
+        const slot = nextSlots[i];
+        if (!slot?.url.startsWith('idb://')) continue;
+        const blob = await loadCoverBlobFromIdb(slot.id);
+        if (cancelled) return;
+        if (blob) {
+          const freshUrl = URL.createObjectURL(blob);
+          ACTIVE_COVER_VIDEO_BLOB_URLS.add(freshUrl);
+          nextSlots[i] = { ...slot, url: freshUrl };
+          changed = true;
+          if (i === activeCoverIdx) {
+            restoredActiveBanner = { url: freshUrl, type: slot.type };
+          }
+        } else {
+          nextSlots[i] = {
+            ...slot,
+            type: 'video',
+            url: '/intro.mp4',
+            label: slot.label || '9:16 Motion Cover',
+          };
+          changed = true;
+          if (i === activeCoverIdx) {
+            restoredActiveBanner = { url: '/intro.mp4', type: 'video' };
+          }
+        }
+      }
+      if (cancelled) return;
+      idbHydratedRef.current = true;
+      if (changed) {
+        setCoverSlots(nextSlots);
+        if (restoredActiveBanner) {
+          onUpdateProfileMedia?.({
+            bannerUrl: restoredActiveBanner.url,
+            bannerMediaType: restoredActiveBanner.type,
+          });
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // Run once on mount to rehydrate IndexedDB cover videos
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  React.useEffect(() => {
+    const onSync = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ slots?: CoverSlotItem[]; activeIdx?: number }>).detail;
+      if (detail?.slots && Array.isArray(detail.slots)) {
+        setCoverSlots(detail.slots);
+      }
+      if (typeof detail?.activeIdx === 'number') {
+        setActiveCoverIdx(detail.activeIdx);
+      }
+    };
+    window.addEventListener(COVER_SLOTS_SYNC_EVENT, onSync);
+    return () => window.removeEventListener(COVER_SLOTS_SYNC_EVENT, onSync);
+  }, []);
+
+  React.useEffect(() => {
     try {
-      const serializable = coverSlots.filter((c) => !c.url.startsWith('blob:'));
+      const serializable = coverSlots.map((c) =>
+        c.url.startsWith('blob:') ? { ...c, url: `idb://${c.id}` } : c
+      );
       if (serializable.length > 0) {
         localStorage.setItem(
           PROFILE_COVERS_STORAGE_KEY,
           JSON.stringify(serializable)
         );
       }
+      localStorage.setItem(ACTIVE_COVER_IDX_STORAGE_KEY, String(activeCoverIdx));
     } catch {
       // Ignore storage quota errors
     }
-  }, [coverSlots]);
+  }, [coverSlots, activeCoverIdx]);
 
   const hasAdminPanelAccess = roleInfo ? roleInfo.hasAnyAdminAccess : isAdmin;
   const canAccessLive18Plus = Boolean(
@@ -886,7 +989,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   };
 
   const subtotal = cart.reduce((sum, item) => sum + item.price * item.qty, 0);
-  const monthlyPrice = Number(profile.subscriptionMonthlyPrice) || 9.99;
+  const monthlyPrice = PRIME_HOST_MONTHLY_INR;
   const annualPrice = Number((monthlyPrice * 12 * 0.75).toFixed(2));
   const monthlyGst = calculateWithGst(monthlyPrice);
   const annualGst = calculateWithGst(annualPrice);
@@ -905,37 +1008,63 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   const idChangeStatus = getUserIdChangeStatus(vipPerks, isSubscribed);
   const matchingCoverSlot = coverSlots.find((c) => c.url === profile.bannerUrl);
   const isBannerVideo = Boolean(
-    matchingCoverSlot?.type === 'video' ||
+    profile.bannerMediaType === 'video' ||
+      matchingCoverSlot?.type === 'video' ||
+      ACTIVE_COVER_VIDEO_BLOB_URLS.has(profile.bannerUrl) ||
       /\.(mp4|webm|mov|m4v)(\?|$)/i.test(profile.bannerUrl) ||
       profile.bannerUrl.startsWith('data:video/')
   );
 
+  const broadcastCoverSlotsSync = React.useCallback(
+    (nextSlots: CoverSlotItem[], nextActiveIdx: number) => {
+      window.dispatchEvent(
+        new CustomEvent(COVER_SLOTS_SYNC_EVENT, {
+          detail: { slots: nextSlots, activeIdx: nextActiveIdx },
+        })
+      );
+    },
+    []
+  );
+
+  const attemptPlayCoverVideo = React.useCallback(
+    (videoEl: HTMLVideoElement | null) => {
+      if (!videoEl) return;
+      videoEl.defaultMuted = true;
+      videoEl.muted = isCoverMuted;
+      videoEl.playsInline = true;
+      const playPromise = videoEl.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          videoEl.defaultMuted = true;
+          videoEl.muted = true;
+          setIsCoverMuted(true);
+          videoEl.play().catch(() => {});
+        });
+      }
+    },
+    [isCoverMuted]
+  );
+
   React.useEffect(() => {
+    if (!idbHydratedRef.current) return;
     if (
       profile.bannerUrl.startsWith('blob:') &&
+      !ACTIVE_COVER_VIDEO_BLOB_URLS.has(profile.bannerUrl) &&
       !coverSlots.some((c) => c.url === profile.bannerUrl)
     ) {
-      const fallback =
-        coverSlots.find((c) => !c.url.startsWith('blob:'))?.url ||
-        GENERATED_IMAGES.heroBanner;
-      onUpdateProfileMedia?.({ bannerUrl: fallback });
+      const fallbackSlot = coverSlots.find((c) => !c.url.startsWith('blob:') && !c.url.startsWith('idb://'));
+      const fallback = fallbackSlot?.url || GENERATED_IMAGES.heroBanner;
+      onUpdateProfileMedia?.({
+        bannerUrl: fallback,
+        bannerMediaType: fallbackSlot?.type || 'image',
+      });
     }
   }, [profile.bannerUrl, coverSlots, onUpdateProfileMedia]);
 
   React.useEffect(() => {
     if (activeAppTab !== 'profile' || !isBannerVideo) return;
-    const videoEl = coverVideoRef.current;
-    if (!videoEl) return;
-    videoEl.muted = isCoverMuted;
-    const playPromise = videoEl.play();
-    if (playPromise && typeof playPromise.catch === 'function') {
-      playPromise.catch(() => {
-        videoEl.muted = true;
-        setIsCoverMuted(true);
-        videoEl.play().catch(() => {});
-      });
-    }
-  }, [activeAppTab, profile.bannerUrl, isBannerVideo, isCoverExpanded, isCoverMuted]);
+    attemptPlayCoverVideo(coverVideoRef.current);
+  }, [activeAppTab, profile.bannerUrl, isBannerVideo, isCoverExpanded, isCoverMuted, attemptPlayCoverVideo]);
 
   const monthlyVideoRemainingSec = Math.max(
     0,
@@ -1781,7 +1910,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
           isVipSubscribed={isSubscribed}
           vipPerks={vipPerks}
           creatorVideoCallSlot={activeCreatorVideoSlot}
-          onOpenVipUpgrade={() => setSheet({ type: 'subscription' })}
+          onOpenVipUpgrade={() => {
+            setActiveAppTab('profile');
+            onShowToast('Tap the Prime Host badge on a Prime Host profile to subscribe');
+          }}
           onBuyExtraVideoPack={onBuyExtraVideoPack}
           onConsumeVideoSeconds={onConsumeVideoSeconds}
           initialDirectCreatorOpen={openDirectInboxTrigger}
@@ -1923,14 +2055,31 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               {isBannerVideo ? (
                 <video
                   key={profile.bannerUrl}
-                  ref={coverVideoRef}
-                  src={profile.bannerUrl}
+                  ref={(el) => {
+                    coverVideoRef.current = el;
+                    if (el) {
+                      el.defaultMuted = true;
+                      el.muted = isCoverMuted;
+                      el.playsInline = true;
+                    }
+                  }}
+                  src={
+                    profile.bannerUrl.startsWith('idb://') ||
+                    (profile.bannerUrl.startsWith('blob:') &&
+                      !ACTIVE_COVER_VIDEO_BLOB_URLS.has(profile.bannerUrl) &&
+                      !matchingCoverSlot)
+                      ? undefined
+                      : profile.bannerUrl
+                  }
                   poster={profile.bannerUrl === '/intro.mp4' ? '/intro-poster.jpg' : undefined}
                   autoPlay
-                  muted={isCoverMuted}
+                  muted
                   loop
                   playsInline
                   preload="auto"
+                  onLoadedMetadata={(e) => attemptPlayCoverVideo(e.currentTarget)}
+                  onLoadedData={(e) => attemptPlayCoverVideo(e.currentTarget)}
+                  onCanPlay={(e) => attemptPlayCoverVideo(e.currentTarget)}
                   className={
                     isCoverExpanded
                       ? 'w-full h-full max-h-full aspect-[9/16] object-cover object-center'
@@ -2172,7 +2321,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   >
                     {profile.name}
                   </h1>
-                  {profile.verified && (
+                  {(isBlueTickVerified || profile.verified) && (
                     <span
                       className="inline-flex items-center justify-center w-[18px] h-[18px] rounded-full bg-[#1D9BF0] text-white shadow-sm shrink-0"
                       title="Verified Creator"
@@ -2181,28 +2330,78 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     </span>
                   )}
                   {profile.goldenBadgeEnabled !== false && (() => {
-                    const isPrimeHost =
-                      isSubscribed ||
+                    const isPrimeHostCreator =
+                      Boolean(profile.subscriptionEnabled) ||
                       existingApplications.some((app) => app.status === 'APPROVED');
-                    const hostBadgeLabel = isPrimeHost ? 'Prime Host' : 'Host';
-                    return profile.subscriptionEnabled ? (
+
+                    if (isSubscribed) {
+                      return (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSheet({
+                                type: 'subscription',
+                                targetHostName: subscribedHostNames[0] || profile.name,
+                              })
+                            }
+                            className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow cursor-pointer hover:scale-[1.03] active:scale-[0.98] transition-transform"
+                            title="VIP Shine Badge Active"
+                          >
+                            <Crown className="w-3 h-3 shrink-0" />
+                            <span>VIP Shine</span>
+                          </button>
+                          {isPrimeHostCreator && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSheet({
+                                  type: 'subscription',
+                                  targetHostName: profile.name,
+                                })
+                              }
+                              className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow cursor-pointer hover:scale-[1.03] active:scale-[0.98] transition-transform"
+                              title="Prime Host Badge (₹600/mo Subscription)"
+                            >
+                              <Crown className="w-3 h-3 shrink-0" />
+                              <span>Prime Host</span>
+                            </button>
+                          )}
+                        </>
+                      );
+                    }
+
+                    if (isPrimeHostCreator) {
+                      return (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSheet({
+                              type: 'subscription',
+                              targetHostName: profile.name,
+                            })
+                          }
+                          className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow cursor-pointer hover:scale-[1.03] active:scale-[0.98] transition-transform"
+                          title="Tap Prime Host Badge to Subscribe (₹600/mo)"
+                        >
+                          <Crown className="w-3 h-3 shrink-0" />
+                          <span>Prime Host</span>
+                        </button>
+                      );
+                    }
+
+                    return (
                       <button
                         type="button"
-                        onClick={() => setSheet({ type: 'subscription' })}
-                        className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow cursor-pointer hover:scale-[1.03] active:scale-[0.98] transition-transform"
-                        title={isPrimeHost ? 'Prime Host Shine Badge' : 'Host Shine Badge'}
+                        onClick={() =>
+                          onShowToast('Subscription is available only on Prime Host profile badges')
+                        }
+                        className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow cursor-pointer opacity-90"
+                        title="Normal Host"
                       >
                         <Crown className="w-3 h-3 shrink-0" />
-                        <span>{hostBadgeLabel}</span>
+                        <span>Host</span>
                       </button>
-                    ) : (
-                      <span
-                        className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[9.5px] font-black tracking-wide shrink-0 shadow"
-                        title={isPrimeHost ? 'Prime Host Shine Badge' : 'Host Shine Badge'}
-                      >
-                        <Crown className="w-3 h-3 shrink-0" />
-                        <span>{hostBadgeLabel}</span>
-                      </span>
                     );
                   })()}
                 </div>
@@ -4003,6 +4202,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               const authorVideos = authorPosts.filter((p) => p.kind === 'long_video');
               const authorPhotos = authorPosts.filter((p) => p.kind === 'post');
               const isFollowingTarget = followedUids.includes(targetAuthor.uid);
+              const isTargetPrimeHost = !['creator_ankit', 'creator_ravi'].includes(targetAuthor.uid);
               return (
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-2">
@@ -4014,9 +4214,39 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                         className="w-12 h-12 rounded-full object-cover border border-amber-400/50 shrink-0"
                       />
                       <div className="min-w-0">
-                        <h4 className="font-serif text-base font-bold text-white truncate">
-                          {targetAuthor.name}
-                        </h4>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <h4 className="font-serif text-base font-bold text-white truncate">
+                            {targetAuthor.name}
+                          </h4>
+                          {isTargetPrimeHost ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSheet({
+                                  type: 'subscription',
+                                  targetHostName: targetAuthor.name,
+                                  targetHostUid: targetAuthor.uid,
+                                })
+                              }
+                              className="golden-shine-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black tracking-wide shrink-0 shadow cursor-pointer hover:scale-[1.03] active:scale-[0.98] transition-transform"
+                              title="Tap Prime Host badge to subscribe (₹600/mo)"
+                            >
+                              <Crown className="w-2.5 h-2.5 shrink-0" />
+                              <span>Prime Host</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onShowToast('Subscription is available only on Prime Host profiles')
+                              }
+                              className="golden-shine-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black tracking-wide shrink-0 shadow cursor-pointer opacity-85"
+                            >
+                              <Crown className="w-2.5 h-2.5 shrink-0" />
+                              <span>Host</span>
+                            </button>
+                          )}
+                        </div>
                         <p className="text-[11px] text-amber-300 font-semibold truncate">
                           ID: {targetAuthor.publicId} · {authorPosts.length} Posts
                         </p>
@@ -4875,7 +5105,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                               type="button"
                               onClick={() => {
                                 setActiveCoverIdx(idx);
-                                onUpdateProfileMedia?.({ bannerUrl: item.url });
+                                broadcastCoverSlotsSync(coverSlots, idx);
+                                onUpdateProfileMedia?.({
+                                  bannerUrl: item.url,
+                                  bannerMediaType: item.type,
+                                });
                                 onShowToast(`Cover #${idx + 1} is now live`);
                               }}
                               className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold cursor-pointer ${
@@ -4908,13 +5142,24 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             {item.type === 'video' ? (
                               <video
                                 key={item.url}
-                                src={item.url}
+                                ref={(el) => {
+                                  if (el) {
+                                    el.defaultMuted = true;
+                                    el.muted = true;
+                                    el.playsInline = true;
+                                  }
+                                }}
+                                src={item.url.startsWith('idb://') ? undefined : item.url}
                                 poster={item.url === '/intro.mp4' ? '/intro-poster.jpg' : undefined}
                                 muted
                                 loop
                                 autoPlay
                                 playsInline
                                 preload="auto"
+                                onLoadedData={(e) => {
+                                  e.currentTarget.muted = true;
+                                  e.currentTarget.play().catch(() => {});
+                                }}
                                 className="w-full h-full object-cover"
                               />
                             ) : (
@@ -4951,22 +5196,30 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                                   file.type.startsWith('video/') ||
                                   /\.(mp4|mov|webm|m4v)$/i.test(file.name);
                                 try {
-                                  const nextUrl = isVid
-                                    ? URL.createObjectURL(file)
-                                    : await processUploadedImage(file, 1200, 0.84);
+                                  const nextId = `cov_${Date.now()}`;
+                                  let nextUrl: string;
+                                  if (isVid) {
+                                    nextUrl = URL.createObjectURL(file);
+                                    ACTIVE_COVER_VIDEO_BLOB_URLS.add(nextUrl);
+                                    await saveCoverBlobToIdb(nextId, file);
+                                  } else {
+                                    nextUrl = await processUploadedImage(file, 1200, 0.84);
+                                  }
                                   const nextItem: CoverSlotItem = {
-                                    id: `cov_${Date.now()}`,
+                                    id: nextId,
                                     type: isVid ? 'video' : 'image',
                                     url: nextUrl,
                                     label: file.name,
                                   };
-                                  setCoverSlots((prev) => {
-                                    const copy = [...prev];
-                                    copy[idx] = nextItem;
-                                    return copy;
-                                  });
+                                  const copy = [...coverSlots];
+                                  copy[idx] = nextItem;
+                                  setCoverSlots(copy);
                                   setActiveCoverIdx(idx);
-                                  onUpdateProfileMedia?.({ bannerUrl: nextUrl });
+                                  broadcastCoverSlotsSync(copy, idx);
+                                  onUpdateProfileMedia?.({
+                                    bannerUrl: nextUrl,
+                                    bannerMediaType: isVid ? 'video' : 'image',
+                                  });
                                   onShowToast(
                                     `${isVid ? 'Video' : 'Photo'} set to Cover #${idx + 1}`
                                   );
@@ -4984,13 +5237,19 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                                 onShowToast('At least 1 cover item must remain');
                                 return;
                               }
+                              const removed = coverSlots[idx];
+                              if (removed?.id) {
+                                deleteCoverBlobFromIdb(removed.id).catch(() => {});
+                              }
                               const next = coverSlots.filter((_, i) => i !== idx);
+                              const nextActive = Math.max(0, Math.min(activeCoverIdx, next.length - 1));
                               setCoverSlots(next);
-                              const nextActive = Math.min(activeCoverIdx, next.length - 1);
-                              setActiveCoverIdx(Math.max(0, nextActive));
-                              if (next[Math.max(0, nextActive)]) {
+                              setActiveCoverIdx(nextActive);
+                              broadcastCoverSlotsSync(next, nextActive);
+                              if (next[nextActive]) {
                                 onUpdateProfileMedia?.({
-                                  bannerUrl: next[Math.max(0, nextActive)].url,
+                                  bannerUrl: next[nextActive].url,
+                                  bannerMediaType: next[nextActive].type,
                                 });
                               }
                               onShowToast(`Cover Slot #${idx + 1} removed`);
@@ -5548,32 +5807,79 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   </div>
                 ) : (
                   <div className="space-y-3">
-                    <div className="relative h-24 rounded-2xl overflow-hidden border border-white/15">
-                      <ResilientImage
-                        src={profile.bannerUrl}
-                        alt="Cover preview"
-                        fallbackLabel={profile.name}
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="relative h-28 rounded-2xl overflow-hidden border border-white/15 bg-black">
+                      {isBannerVideo ? (
+                        <video
+                          key={profile.bannerUrl}
+                          ref={(el) => {
+                            if (el) {
+                              el.defaultMuted = true;
+                              el.muted = true;
+                              el.playsInline = true;
+                            }
+                          }}
+                          src={profile.bannerUrl.startsWith('idb://') ? undefined : profile.bannerUrl}
+                          muted
+                          loop
+                          autoPlay
+                          playsInline
+                          preload="auto"
+                          onLoadedData={(e) => {
+                            e.currentTarget.muted = true;
+                            e.currentTarget.play().catch(() => {});
+                          }}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        <ResilientImage
+                          src={profile.bannerUrl}
+                          alt="Cover preview"
+                          fallbackLabel={profile.name}
+                          className="w-full h-full object-cover"
+                        />
+                      )}
                     </div>
 
                     <label className="w-full min-h-[44px] rounded-xl bg-white text-stone-950 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 transition-opacity px-3">
                       <Upload className="w-4 h-4" />
-                      <span>Upload Cover Photo</span>
+                      <span>Upload Cover Photo / 9:16 Video</span>
                       <input
                         type="file"
-                        accept="image/*"
+                        accept="image/*,video/*"
                         className="hidden"
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
                           e.target.value = '';
                           if (!file) return;
+                          const isVid =
+                            file.type.startsWith('video/') ||
+                            /\.(mp4|mov|webm|m4v)$/i.test(file.name);
                           try {
-                            const dataUrl = await processUploadedImage(file, 1200);
-                            onUpdateProfileMedia({ bannerUrl: dataUrl });
-                            onShowToast('Cover photo updated');
+                            const nextId = `cov_${Date.now()}`;
+                            const nextUrl = isVid
+                              ? URL.createObjectURL(file)
+                              : await processUploadedImage(file, 1200, 0.84);
+                            if (isVid) {
+                              ACTIVE_COVER_VIDEO_BLOB_URLS.add(nextUrl);
+                              await saveCoverBlobToIdb(nextId, file);
+                            }
+                            const copy = [...coverSlots];
+                            copy[0] = {
+                              id: nextId,
+                              type: isVid ? 'video' : 'image',
+                              url: nextUrl,
+                              label: file.name,
+                            };
+                            setCoverSlots(copy);
+                            setActiveCoverIdx(0);
+                            broadcastCoverSlotsSync(copy, 0);
+                            onUpdateProfileMedia?.({
+                              bannerUrl: nextUrl,
+                              bannerMediaType: isVid ? 'video' : 'image',
+                            });
+                            onShowToast(isVid ? 'Cover video updated' : 'Cover photo updated');
                           } catch {
-                            onShowToast('Unable to read image file');
+                            onShowToast('Unable to read cover file');
                           }
                         }}
                       />
@@ -5585,7 +5891,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           key={preset.label}
                           type="button"
                           onClick={() => {
-                            onUpdateProfileMedia({ bannerUrl: preset.url });
+                            onUpdateProfileMedia?.({
+                              bannerUrl: preset.url,
+                              bannerMediaType: 'image',
+                            });
                             onShowToast(`Applied ${preset.label}`);
                           }}
                           className="px-3 py-1.5 rounded-lg bg-[#120B07] border border-[#E6B84C]/25 text-[11px] font-medium text-stone-200 hover:border-white/40"
@@ -5598,10 +5907,15 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     <input
                       type="text"
                       value={profile.bannerUrl}
-                      onChange={(e) =>
-                        onUpdateProfileMedia({ bannerUrl: e.target.value })
-                      }
-                      placeholder="Paste cover image URL"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        const isVidUrl = /\.(mp4|webm|mov|m4v)(\?|$)/i.test(val) || val.startsWith('data:video/');
+                        onUpdateProfileMedia?.({
+                          bannerUrl: val,
+                          bannerMediaType: isVidUrl ? 'video' : 'image',
+                        });
+                      }}
+                      placeholder="Paste cover image or .mp4 video URL"
                       className="w-full rounded-xl bg-[#120B07] border border-[#E6B84C]/25 px-3 py-2.5 text-xs text-white outline-none focus:border-white/40"
                     />
                   </div>
@@ -5902,7 +6216,15 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
               </div>
             )}
 
-            {sheet.type === 'subscription' && (
+            {sheet.type === 'subscription' && (() => {
+              const targetHostDisplayName = sheet.targetHostName || profile.name;
+              const isViewingCustomHost = Boolean(
+                sheet.targetHostName && sheet.targetHostName !== profile.name
+              );
+              const alreadySubscribedToTarget = isViewingCustomHost
+                ? subscribedHostNames.includes(targetHostDisplayName)
+                : isSubscribed;
+              return (
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -5911,10 +6233,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     </span>
                     <div>
                       <h4 className="font-serif text-base font-bold text-white">
-                        {profile.name} Golden VIP Pass
+                        {targetHostDisplayName} · Prime Host Pass
                       </h4>
                       <p className="text-[11px] text-amber-300">
-                        VIP ID · 30m/Month Private Video Call · VIP Shine Direct Inbox
+                        Unlocks VIP Shine Badge · 1x/Mo ID · 30m Video Call · Direct Inbox
                       </p>
                     </div>
                   </div>
@@ -5928,21 +6250,21 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   </button>
                 </div>
 
-                {isSubscribed ? (
+                {alreadySubscribedToTarget ? (
                   <div className="space-y-3">
-                    {/* Active VIP Golden Shine Status */}
+                    {/* Active VIP Shine Status */}
                     <div className="p-3 rounded-2xl bg-gradient-to-br from-[#2a1a0d] to-stone-950 border border-amber-400/50 space-y-2">
                       <div className="flex items-center justify-between gap-2">
                         <span className="golden-shine-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-extrabold">
                           <Crown className="w-3 h-3" />
-                          <span>VIP GOLDEN SHINE ACTIVE</span>
+                          <span>VIP SHINE ACTIVE</span>
                         </span>
                         <span className="text-[10.5px] font-semibold text-emerald-300">
-                          All 5 VIP Benefits Active
+                          Subscribed to {subscribedHostNames[0] || targetHostDisplayName}
                         </span>
                       </div>
                       <p className="text-[11px] text-stone-300 leading-snug">
-                        Your Golden Shine badge is live on profile &amp; Direct Inbox messaging with {profile.name} is active.
+                        Your VIP Shine badge is active on your profile &amp; chats, and Direct Inbox messaging with {targetHostDisplayName} is unlocked.
                       </p>
                       <button
                         type="button"
@@ -6015,7 +6337,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       </div>
                       <p className="text-[10px] text-stone-400">
                         {isSubscribed
-                          ? 'Prime Host: Change your 6-character ID once every month.'
+                          ? 'VIP Shine: Change your 6-character ID once every month.'
                           : idChangeStatus.canChange
                             ? 'Normal users can change their 6-character ID once every 6 months.'
                             : `ID change locked — next change available in ${idChangeStatus.monthsRemaining} month(s).`}
@@ -6097,7 +6419,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   </div>
                 ) : (
                   <>
-                    {/* Paid Subscription Pricing Cards (Service Price + 18% GST Extra) */}
+                    {/* Paid Subscription Pricing Cards (₹600/month + 18% GST Extra) */}
                     <div className="grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
@@ -6112,10 +6434,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           Monthly Pass
                         </p>
                         <p className="text-lg font-bold text-white tabular-nums mt-0.5">
-                          ${monthlyGst.totalAmount.toFixed(2)}
+                          ₹{monthlyGst.totalAmount.toFixed(2)}
                         </p>
                         <p className="text-[10px] text-stone-400 tabular-nums">
-                          Base ${monthlyGst.baseAmount.toFixed(2)} + 18% GST (${monthlyGst.gstAmount.toFixed(2)})
+                          Base ₹{monthlyGst.baseAmount.toFixed(2)} + 18% GST (₹{monthlyGst.gstAmount.toFixed(2)})
                         </p>
                       </button>
 
@@ -6132,10 +6454,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           Annual · Save 25%
                         </p>
                         <p className="text-lg font-bold text-white tabular-nums mt-0.5">
-                          ${annualGst.totalAmount.toFixed(2)}
+                          ₹{annualGst.totalAmount.toFixed(2)}
                         </p>
                         <p className="text-[10px] text-stone-400 tabular-nums">
-                          Base ${annualGst.baseAmount.toFixed(2)} + 18% GST (${annualGst.gstAmount.toFixed(2)})
+                          Base ₹{annualGst.baseAmount.toFixed(2)} + 18% GST (₹{annualGst.gstAmount.toFixed(2)})
                         </p>
                       </button>
                     </div>
@@ -6143,20 +6465,34 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                     {/* 5 Core Paid Subscription Benefits */}
                     <div className="bg-stone-950 p-3 rounded-2xl border border-amber-400/25 space-y-2.5">
                       <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-300">
-                        Included Golden VIP Benefits
+                        Included VIP Shine Benefits
                       </p>
 
                       <div className="space-y-2 text-xs text-stone-200">
+                        <div className="flex items-start gap-2">
+                          <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                            <Crown className="w-3 h-3" />
+                          </span>
+                          <div>
+                            <p className="font-bold text-white leading-snug">
+                              1. Unlock VIP Shine Badge on Your Profile
+                            </p>
+                            <p className="text-[10.5px] text-stone-400 leading-snug">
+                              Subscribing from {targetHostDisplayName}’s Prime Host profile immediately grants your profile &amp; chats the glowing VIP Shine badge.
+                            </p>
+                          </div>
+                        </div>
+
                         <div className="flex items-start gap-2">
                           <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
                             <Globe className="w-3 h-3" />
                           </span>
                           <div>
                             <p className="font-bold text-white leading-snug">
-                              1. VIP User ID Privilege (1 Time / Month)
+                              2. 6-Char User ID Privilege (1 Time / Month)
                             </p>
                             <p className="text-[10.5px] text-stone-400 leading-snug">
-                              Change your User ID Once In a every month
+                              Change your 6-character alphanumeric User ID once every month.
                             </p>
                           </div>
                         </div>
@@ -6167,24 +6503,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           </span>
                           <div>
                             <p className="font-bold text-white leading-snug">
-                              2. Total 30Mins/Month Creator Video Call
+                              3. Total 30Mins/Month Creator Video Call
                             </p>
                             <p className="text-[10.5px] text-stone-400 leading-snug">
-                              Video call subscribed creator 30mins monthly. After 30 mins finish, buy 30 extra mins for ₹100.
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="flex items-start gap-2">
-                          <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
-                            <Crown className="w-3 h-3" />
-                          </span>
-                          <div>
-                            <p className="font-bold text-white leading-snug">
-                              3. VIP Golden Shine Badge on Profile
-                            </p>
-                            <p className="text-[10.5px] text-stone-400 leading-snug">
-                              Glowing Golden Shine VIP badge displayed right on your profile &amp; chats.
+                              Video call {targetHostDisplayName} 30mins monthly. After 30 mins finish, buy 30 extra mins for ₹100.
                             </p>
                           </div>
                         </div>
@@ -6209,10 +6531,10 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           </span>
                           <div>
                             <p className="font-bold text-white leading-snug">
-                              5. This creator available between {activeCreatorVideoSlot}
+                              5. Available Between {activeCreatorVideoSlot}
                             </p>
                             <p className="text-[10.5px] text-stone-400 leading-snug">
-                              Creator receives VIP video calls only during this 4-hour daily window.
+                              Prime Host receives VIP video calls only during this 4-hour daily window.
                             </p>
                           </div>
                         </div>
@@ -6229,7 +6551,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           selectedTier,
                           chosen.totalAmount,
                           chosen.baseAmount,
-                          chosen.gstAmount
+                          chosen.gstAmount,
+                          targetHostDisplayName
                         );
                       }}
                       className="w-full min-h-[46px] rounded-full golden-shine-btn font-bold text-xs flex items-center justify-center gap-2 disabled:opacity-60"
@@ -6237,8 +6560,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                       <Crown className="w-4 h-4" />
                       <span>
                         {isSubscribing
-                          ? 'Activating Golden VIP...'
-                          : `Activate VIP · $${(selectedTier === 'monthly'
+                          ? 'Unlocking VIP Shine...'
+                          : `Subscribe · ₹${(selectedTier === 'monthly'
                               ? monthlyGst.totalAmount
                               : annualGst.totalAmount
                             ).toFixed(2)} (incl. 18% GST)`}
@@ -6247,7 +6570,8 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                   </>
                 )}
               </div>
-            )}
+              );
+            })()}
 
             {sheet.type === 'editUserId' && (
               <div
@@ -6666,11 +6990,9 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       state={state}
       user={user}
       isVipSubscribed={isSubscribed}
-      onOpenVipUpgrade={() => {
-        setShowCreatorCenter(false);
-        onCloseExternalCenter?.();
-        setSheet({ type: 'subscription' });
-      }}
+      isBlueTickVerified={Boolean(isBlueTickVerified || profile.verified)}
+      isPurchasingBlueTick={isPurchasingBlueTick}
+      onPurchaseBlueTick={onPurchaseBlueTick}
       onBackToProfile={() => {
         setSuspendedStudio(null);
         setShowCreatorCenter(false);

@@ -291,10 +291,10 @@ export async function saveCreatorStorefront(
         themeKey: state.themeKey.slice(0, 32) || 'espresso',
         subscriptionEnabled: state.profile.subscriptionEnabled,
         subscriptionLabel:
-          state.profile.subscriptionLabel.slice(0, 40) || 'Golden VIP',
+          state.profile.subscriptionLabel.slice(0, 40) || 'Prime Host VIP',
         subscriptionMonthlyPrice: Math.max(
           1,
-          Math.min(999, Number(state.profile.subscriptionMonthlyPrice) || 9.99)
+          Math.min(999, Number(state.profile.subscriptionMonthlyPrice) || 600)
         ),
         ...(normalizedSlot ? { videoCallSlot: normalizedSlot } : {}),
         updatedAt: serverTimestamp(),
@@ -305,6 +305,10 @@ export async function saveCreatorStorefront(
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
+
+export const BLUE_TICK_SUBSCRIPTION_KEY = 'MEEi Blue Tick Verification';
+export const PRIME_HOST_MONTHLY_INR = 600;
+export const BLUE_TICK_MONTHLY_INR = 299;
 
 export interface VipSubscriptionRecord {
   id: string;
@@ -3221,8 +3225,8 @@ export function subscribeToProfilePrivileges(
         verified: Boolean(data.verified),
         goldenBadgeEnabled: Boolean(data.goldenBadgeEnabled),
         subscriptionEnabled: Boolean(data.subscriptionEnabled),
-        subscriptionLabel: String(data.subscriptionLabel || 'Golden VIP'),
-        subscriptionMonthlyPrice: Number(data.subscriptionMonthlyPrice || 9.99),
+        subscriptionLabel: String(data.subscriptionLabel || 'Prime Host VIP'),
+        subscriptionMonthlyPrice: Number(data.subscriptionMonthlyPrice || 600),
         updatedByEmail: String(data.updatedByEmail || ADMIN_EMAIL),
         updatedAtMs: Number(data.updatedAtMs || Date.now()),
       });
@@ -3253,13 +3257,13 @@ export async function saveProfilePrivilegesByAdmin(
   }
   const safeUid = (targetUid || DEFAULT_PROFILE_PRIVILEGE_ID).replace(/[^a-zA-Z0-9_-]/g, '_');
   const path = `profilePrivileges/${safeUid}`;
-  const price = Math.max(1, Math.min(999, Number(input.subscriptionMonthlyPrice) || 9.99));
+  const price = Math.max(1, Math.min(999, Number(input.subscriptionMonthlyPrice) || 600));
   const payload = {
     targetUid: safeUid,
     verified: Boolean(input.verified),
     goldenBadgeEnabled: Boolean(input.goldenBadgeEnabled),
     subscriptionEnabled: Boolean(input.subscriptionEnabled),
-    subscriptionLabel: (input.subscriptionLabel.trim() || 'Golden VIP').slice(0, 40),
+    subscriptionLabel: (input.subscriptionLabel.trim() || 'Prime Host VIP').slice(0, 40),
     subscriptionMonthlyPrice: Math.round(price * 100) / 100,
     updatedByEmail: adminUser.email || ADMIN_EMAIL,
     updatedAtMs: Math.trunc(Date.now()),

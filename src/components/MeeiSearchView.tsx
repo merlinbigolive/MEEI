@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   Bookmark,
   Clapperboard,
+  Crown,
   Film,
   Image as ImageIcon,
   Heart,
@@ -1850,9 +1851,36 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                   />
                 </div>
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold truncate" style={{ color: textPrimary }}>
-                    {quickViewCreator.name}
-                  </p>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <p className="text-sm font-extrabold truncate" style={{ color: textPrimary }}>
+                      {quickViewCreator.name}
+                    </p>
+                    {!quickViewCreator.isSelf && (() => {
+                      const isPrime = !['creator_ankit', 'creator_ravi'].includes(quickViewCreator.uid);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isPrime && onOpenAuthorProfile) {
+                              const target = quickViewCreator;
+                              setQuickViewCreatorId(null);
+                              onOpenAuthorProfile({
+                                uid: target.uid,
+                                name: target.name,
+                                avatar: target.avatar,
+                                publicId: target.numericId,
+                                bio: target.bio,
+                              });
+                            }
+                          }}
+                          className="golden-shine-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-black tracking-wide shrink-0 shadow"
+                        >
+                          <Crown className="w-2.5 h-2.5 shrink-0" />
+                          <span>{isPrime ? 'Prime Host' : 'Host'}</span>
+                        </button>
+                      );
+                    })()}
+                  </div>
                   <p className="text-[11px] font-mono font-bold truncate" style={{ color: goldAccent }}>
                     {quickViewCreator.handle} · User ID: {quickViewCreator.numericId}
                   </p>

@@ -2435,7 +2435,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
             <div className="flex flex-col items-end gap-1 shrink-0">
               <span className="golden-shine-btn px-2 py-0.5 rounded-full text-[9px] font-extrabold inline-flex items-center gap-1 shadow">
                 <Crown className="w-2.5 h-2.5" />
-                <span>{isVipSubscribed ? 'Prime Host' : 'Host'}</span>
+                <span>{isVipSubscribed ? 'VIP Shine' : 'Host'}</span>
               </span>
               {!user ? (
                 <button
@@ -4983,7 +4983,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   className="w-full min-h-[42px] rounded-full golden-shine-btn text-xs font-bold flex items-center justify-center gap-1.5"
                 >
                   <Crown className="w-4 h-4" />
-                  <span>Activate Golden VIP</span>
+                  <span>View Prime Host Profile</span>
                 </button>
               </div>
             ) : showVideoQuotaModal === 'outside_hours' ? (

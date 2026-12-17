@@ -314,10 +314,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     profile.subscriptionEnabled
   );
   const [subscriptionLabel, setSubscriptionLabel] = useState<string>(
-    profile.subscriptionLabel || 'Golden VIP'
+    profile.subscriptionLabel || 'Prime Host VIP'
   );
   const [subscriptionMonthlyPrice, setSubscriptionMonthlyPrice] = useState<number>(
-    profile.subscriptionMonthlyPrice || 9.99
+    profile.subscriptionMonthlyPrice >= 100 ? profile.subscriptionMonthlyPrice : 600
   );
   const [savingPrivileges, setSavingPrivileges] = useState(false);
 
@@ -459,8 +459,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
     setVerified(profile.verified);
     setGoldenBadgeEnabled(profile.goldenBadgeEnabled !== false);
     setSubscriptionEnabled(profile.subscriptionEnabled);
-    setSubscriptionLabel(profile.subscriptionLabel || 'Golden VIP');
-    setSubscriptionMonthlyPrice(profile.subscriptionMonthlyPrice || 9.99);
+    setSubscriptionLabel(profile.subscriptionLabel || 'Prime Host VIP');
+    setSubscriptionMonthlyPrice(
+      profile.subscriptionMonthlyPrice >= 100 ? profile.subscriptionMonthlyPrice : 600
+    );
   }, [profile]);
 
   useEffect(() => {
@@ -747,8 +749,8 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
         verified,
         goldenBadgeEnabled,
         subscriptionEnabled,
-        subscriptionLabel: subscriptionLabel.trim() || 'Golden VIP',
-        subscriptionMonthlyPrice: Math.max(1, Math.min(999, Number(subscriptionMonthlyPrice) || 9.99)),
+        subscriptionLabel: subscriptionLabel.trim() || 'Prime Host VIP',
+        subscriptionMonthlyPrice: Math.max(1, Math.min(999, Number(subscriptionMonthlyPrice) || 600)),
       };
       await saveProfilePrivilegesByAdmin(admin, DEFAULT_PROFILE_PRIVILEGE_ID, next);
       onApplyPrivilegesLocally(next);
@@ -2136,16 +2138,16 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
                         </div>
                         <div>
                           <label className="block text-[11px] font-semibold text-white/70 mb-1">
-                            Monthly Price (USD)
+                            Monthly Price (₹ INR)
                           </label>
                           <input
                             type="number"
-                            step="0.5"
-                            min={1}
+                            step="1"
+                            min={100}
                             max={999}
                             value={subscriptionMonthlyPrice}
                             onChange={(e) =>
-                              setSubscriptionMonthlyPrice(parseFloat(e.target.value) || 9.99)
+                              setSubscriptionMonthlyPrice(parseFloat(e.target.value) || 600)
                             }
                             className="w-full rounded-xl border border-white/15 bg-black/50 px-3 py-2 text-xs text-white tabular-nums outline-none focus:border-amber-400"
                           />
