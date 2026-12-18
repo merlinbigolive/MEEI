@@ -596,6 +596,45 @@
   transform: scale(0.97);
 }
 
+/* Medium-thin Metallic Golden Shine Frame around each 1v1 PK host video window */
+.pk-gold-window-frame {
+  padding: 2.5px;
+  background: linear-gradient(
+    130deg,
+    #8f5e16 0%,
+    #d4af37 18%,
+    #f6d365 36%,
+    #fff5c0 50%,
+    #e6b84c 68%,
+    #b97729 84%,
+    #f6d365 100%
+  );
+  background-size: 260% 260%;
+  animation: pillAuraShift 6s ease infinite;
+  box-shadow:
+    0 0 12px rgba(230, 184, 76, 0.36),
+    inset 0 0 0 1px rgba(255, 248, 214, 0.45);
+}
+
+@keyframes pkCountdownPop {
+  0% {
+    opacity: 0.45;
+    transform: scale(1.26);
+  }
+  35% {
+    opacity: 1;
+    transform: scale(0.98);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.pk-final-countdown-pop {
+  animation: pkCountdownPop 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .live-pulse-dot,
   .cs-sheet-enter,
@@ -605,7 +644,9 @@
   .bubble-item-fast,
   .premium-marquee-track,
   .voice-ring-wave,
-  .voice-eq-bar {
+  .voice-eq-bar,
+  .pk-gold-window-frame,
+  .pk-final-countdown-pop {
     animation: none !important;
   }
 }

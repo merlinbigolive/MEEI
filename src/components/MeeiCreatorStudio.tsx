@@ -5,7 +5,6 @@ import {
   Award,
   Camera,
   Eye,
-  Flame,
   Gift,
   KeyRound,
   Lock,
@@ -57,6 +56,7 @@ import {
   computePkScoresFromGiftEvents,
   computeTopSupportersFromEvents,
   CreatorStudioRoomGiftEventRecord,
+  determinePkWinner,
   ensureStarterWalletOnce,
   joinOrPulseRoomPresence,
   leaveRoomPresence,
@@ -100,6 +100,7 @@ import {
   StudioViewersModal,
   ViewerSheetKind,
 } from './studio/CreatorStudioModals';
+import { PkBattleStage, PkResultState } from './studio/PkBattleStage';
 import { StudioAvatar } from './studio/StudioAvatar';
 import {
   createStudioBackdropDataUrl,
@@ -251,6 +252,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   initialFlow,
   watchingRoom = null,
   publicLiveRooms = [],
+  isLightMode = false,
   isAdmin = false,
   virtualGifts = [],
   userWallet,
@@ -1221,12 +1223,97 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   const [pkParticipants, setPkParticipants] = useState<PkParticipant[]>([]);
   const [localPkHostBonus, setLocalPkHostBonus] = useState(0);
   const [localPkOppBonus, setLocalPkOppBonus] = useState(0);
+  const [pkResult, setPkResult] = useState<PkResultState | null>(null);
+  const pkFinalizedRoundRef = useRef<number>(0);
+
+  // Re-attach active camera stream when exiting full-screen PK back to solo Creator Live
+  useEffect(() => {
+    if (flowScreen !== 'viewer' && !pkActive && activeStreamRef.current && sharedVideoRef.current) {
+      void attachStreamToSharedVideo(activeStreamRef.current);
+    }
+  }, [flowScreen, pkActive, attachStreamToSharedVideo]);
+
+  // Hydrate Viewer PK stage when watching a live pk_1v1 room
+  useEffect(() => {
+    const roomMode = activeRoom?.mode || watchingRoom?.mode;
+    if (flowScreen === 'viewer' && (roomMode === 'pk_1v1' || roomMode === 'punishment_pk')) {
+      if (!pkActive) {
+        const hostUid = activeRoom?.hostUid || watchingRoom?.hostUid || 'host_left';
+        const hostName = activeRoom?.hostName || watchingRoom?.hostName || effectiveName;
+        const hostAvatar = activeRoom?.hostAvatar || watchingRoom?.hostAvatar || frontBackdropUrl;
+        const oppCand = pkCandidates[0];
+        setCurrentMode('1V1 PK');
+        setPkActive(true);
+        setPkStartedAtMs((prev) => prev || activeRoom?.updatedAtMs || Date.now());
+        setPkRunning(true);
+        setPkResult(null);
+        pkFinalizedRoundRef.current = 0;
+        setPkParticipants([
+          {
+            id: hostUid,
+            uid: hostUid,
+            side: 'left',
+            isCaptain: true,
+            slotLabel: 'Host',
+            name: hostName,
+            userId: getMeeiPublicId(hostUid),
+            idLevel: 'HOST',
+            score: 0,
+            muted: !(activeRoom?.micOn ?? true),
+            joined: true,
+            photo: hostAvatar,
+            avatar: hostAvatar,
+          },
+          {
+            id: oppCand?.uid || 'pk_opponent',
+            uid: oppCand?.uid || 'pk_opponent',
+            side: 'right',
+            isCaptain: true,
+            slotLabel: 'Opponent',
+            name: oppCand?.name || 'Challenger',
+            userId: oppCand?.publicId || '204810',
+            idLevel: 'HOST',
+            score: 0,
+            muted: false,
+            joined: true,
+            photo: oppCand?.avatar || backBackdropUrl,
+            avatar: oppCand?.avatar || backBackdropUrl,
+          },
+        ]);
+      }
+    }
+  }, [
+    activeRoom?.hostAvatar,
+    activeRoom?.hostName,
+    activeRoom?.hostUid,
+    activeRoom?.micOn,
+    activeRoom?.mode,
+    activeRoom?.updatedAtMs,
+    backBackdropUrl,
+    effectiveName,
+    flowScreen,
+    frontBackdropUrl,
+    pkActive,
+    pkCandidates,
+    watchingRoom?.hostAvatar,
+    watchingRoom?.hostName,
+    watchingRoom?.hostUid,
+    watchingRoom?.mode,
+  ]);
 
   // Sync PK gift events when an active Firestore PK invite exists
   useEffect(() => {
     if (!activePkInviteId || !pkActive) return;
     return subscribeToCreatorStudioPkGiftEvents(activePkInviteId, setPkGiftEvents);
   }, [activePkInviteId, pkActive]);
+
+  const activePkInviteRecord = useMemo(
+    () =>
+      activePkInviteId
+        ? pkInvites.find((inv) => inv.inviteId === activePkInviteId && inv.status === 'accepted') || null
+        : null,
+    [activePkInviteId, pkInvites]
+  );
 
   const pkScores = useMemo(
     () =>
@@ -1242,10 +1329,21 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   const displayLeftPkScore = pkScores.leftScore + localPkHostBonus;
   const displayRightPkScore = pkScores.rightScore + localPkOppBonus;
 
-  // PK countdown timer
+  // PK countdown timer (preserves server/invite expiresAtMs sync when active)
   useEffect(() => {
     if (!pkActive || !pkRunning) return;
-    const id = window.setInterval(() => {
+    const syncRemaining = () => {
+      if (activePkInviteRecord && activePkInviteRecord.expiresAtMs > 0) {
+        const syncedSec = Math.max(
+          0,
+          Math.ceil((activePkInviteRecord.expiresAtMs - Date.now()) / 1000)
+        );
+        setPkSecRemaining(syncedSec);
+        if (syncedSec <= 0) {
+          setPkRunning(false);
+        }
+        return;
+      }
       setPkSecRemaining((prev) => {
         if (prev <= 1) {
           setPkRunning(false);
@@ -1253,9 +1351,52 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         }
         return prev - 1;
       });
-    }, 1000);
+    };
+    const id = window.setInterval(syncRemaining, 1000);
     return () => window.clearInterval(id);
-  }, [pkActive, pkRunning]);
+  }, [pkActive, pkRunning, activePkInviteRecord]);
+
+  // Confirm PK result using existing determinePkWinner when countdown reaches 0
+  useEffect(() => {
+    if (!pkActive || pkSecRemaining > 0 || pkResult || !pkStartedAtMs) return;
+    if (pkFinalizedRoundRef.current === pkStartedAtMs) return;
+    pkFinalizedRoundRef.current = pkStartedAtMs;
+
+    const leftHostName = pkParticipants[0]?.name || effectiveName;
+    const rightHostName = pkParticipants[1]?.name || 'Opponent';
+    const winnerInfo = determinePkWinner({
+      leftScore: displayLeftPkScore,
+      rightScore: displayRightPkScore,
+      leftName: leftHostName,
+      rightName: rightHostName,
+    });
+
+    setPkResult({
+      outcome: winnerInfo.outcome,
+      winnerName: winnerInfo.winnerName,
+      marginBeans: winnerInfo.marginBeans,
+      leftScore: displayLeftPkScore,
+      rightScore: displayRightPkScore,
+      finalizedAtMs: Date.now(),
+    });
+
+    const summaryText =
+      winnerInfo.outcome === 'draw'
+        ? `PK ended in a Draw (${displayLeftPkScore.toLocaleString()} - ${displayRightPkScore.toLocaleString()})`
+        : `${winnerInfo.winnerName} won the PK by ${winnerInfo.marginBeans.toLocaleString()}!`;
+    pushChatEntry('PK Result', summaryText, true);
+    pushMarqueeText(`✦ PK RESULT · ${summaryText} ✦`);
+  }, [
+    displayLeftPkScore,
+    displayRightPkScore,
+    effectiveName,
+    pkActive,
+    pkParticipants,
+    pkResult,
+    pkSecRemaining,
+    pkStartedAtMs,
+    pushChatEntry,
+  ]);
 
   // Listen for real incoming Firestore PK invites and show Recipient Pop-Up Window
   useEffect(() => {
@@ -1298,11 +1439,14 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       setCurrentMode('1V1 PK');
       setPkActive(true);
       setActivePkInviteId(inviteId || null);
-      setPkStartedAtMs(Date.now());
+      const startedNow = Date.now();
+      setPkStartedAtMs(startedNow);
       setPkModeLabel(modeText);
       setPkDurationMins(mins);
       setPkSecRemaining(mins * 60);
       setPkRunning(true);
+      setPkResult(null);
+      pkFinalizedRoundRef.current = 0;
       setLocalPkHostBonus(0);
       setLocalPkOppBonus(0);
       setPkParticipants([
@@ -1881,6 +2025,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     setPkActive(false);
     setActivePkInviteId(null);
     setPkRunning(false);
+    setPkResult(null);
     if (currentRoomId && user?.uid && activeRoom?.hostUid === user.uid) {
       await updateLiveRoomSession(currentRoomId, { status: 'ended' }).catch(() => {});
       onLiveEnded?.(currentRoomId);
@@ -2045,71 +2190,208 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       ? backBackdropUrl
       : frontBackdropUrl;
 
-  const pkMinStr = String(Math.floor(pkSecRemaining / 60)).padStart(2, '0');
-  const pkSecStr = String(pkSecRemaining % 60).padStart(2, '0');
+  const isFullScreen1v1Pk =
+    pkActive &&
+    currentMode === '1V1 PK' &&
+    (flowScreen === 'creator' || flowScreen === 'viewer');
 
   return (
     <div
       ref={rootFrameRef}
-      className="unified-studio-shell relative w-full h-full golden-rim-frame bg-[#120B07] text-[#FFFDF7] overflow-hidden flex flex-col select-none"
+      className={`unified-studio-shell golden-rim-frame overflow-hidden flex flex-col select-none ${
+        isFullScreen1v1Pk
+          ? 'fixed inset-0 z-[120] md:relative md:inset-auto md:z-auto w-full h-full'
+          : 'relative w-full h-full bg-[#120B07] text-[#FFFDF7]'
+      }`}
     >
       {/* =====================================================================
-          TOP UNIFIED FLOW BAR (1. Pre-Live | 2. Creator Live | 3. Viewer Live | Exit)
+          TOP UNIFIED FLOW BAR (Hidden during active full-screen 1V1 PK)
           ===================================================================== */}
-      <nav
-        aria-label="Unified Studio Flow"
-        className="relative z-40 px-2.5 py-2 bg-[#1C120C]/95 backdrop-blur-md border-b border-white/10 flex items-center gap-1 shrink-0"
-      >
-        <button
-          type="button"
-          onClick={() => switchFlowScreen('prelive')}
-          className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
-            flowScreen === 'prelive'
-              ? 'pill-gradient-active'
-              : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
-          }`}
+      {!isFullScreen1v1Pk && (
+        <nav
+          aria-label="Unified Studio Flow"
+          className="relative z-40 px-2.5 py-2 bg-[#1C120C]/95 backdrop-blur-md border-b border-white/10 flex items-center gap-1 shrink-0"
         >
-          1. Pre-Live
-        </button>
-        <button
-          type="button"
-          onClick={() => switchFlowScreen('creator')}
-          className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
-            flowScreen === 'creator'
-              ? 'pill-gradient-active'
-              : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
-          }`}
-        >
-          2. Creator Live
-        </button>
-        <button
-          type="button"
-          onClick={() => switchFlowScreen('viewer')}
-          className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
-            flowScreen === 'viewer'
-              ? 'pill-gradient-active'
-              : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
-          }`}
-        >
-          3. Viewer Live
-        </button>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Exit Studio"
-          title="Exit Creator Studio"
-          className="w-7 h-7 rounded-full frosted-hud hover:bg-white/15 flex items-center justify-center text-[#FAF7F2] shrink-0 cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
-      </nav>
+          <button
+            type="button"
+            onClick={() => switchFlowScreen('prelive')}
+            className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
+              flowScreen === 'prelive'
+                ? 'pill-gradient-active'
+                : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
+            }`}
+          >
+            1. Pre-Live
+          </button>
+          <button
+            type="button"
+            onClick={() => switchFlowScreen('creator')}
+            className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
+              flowScreen === 'creator'
+                ? 'pill-gradient-active'
+                : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
+            }`}
+          >
+            2. Creator Live
+          </button>
+          <button
+            type="button"
+            onClick={() => switchFlowScreen('viewer')}
+            className={`flex-1 py-1.5 px-1.5 rounded-full text-[9.5px] font-extrabold tracking-wide transition cursor-pointer ${
+              flowScreen === 'viewer'
+                ? 'pill-gradient-active'
+                : 'text-[#FAF7F2]/80 hover:text-[#FAF7F2]'
+            }`}
+          >
+            3. Viewer Live
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Exit Studio"
+            title="Exit Creator Studio"
+            className="w-7 h-7 rounded-full frosted-hud hover:bg-white/15 flex items-center justify-center text-[#FAF7F2] shrink-0 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </nav>
+      )}
 
       {/* Main Viewport Area Below Top Flow Switcher */}
       <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
         {/* ===================================================================
-            SHARED CAMERA STAGE (PRE-LIVE + CREATOR LIVE)
+            PREMIUM BIGO-STYLE 1V1 PK FULL-SCREEN STAGE (CREATOR + VIEWER)
             =================================================================== */}
-        {flowScreen !== 'viewer' && (
+        {isFullScreen1v1Pk && (
+          <PkBattleStage
+            isLightMode={isLightMode}
+            flowScreen={flowScreen}
+            onSwitchFlow={switchFlowScreen}
+            onExit={() => {
+              if (flowScreen === 'creator') {
+                setEndLiveModalState({ open: true, ended: false });
+              } else if (watchingRoom) {
+                onClose();
+              } else {
+                switchFlowScreen('creator');
+              }
+            }}
+            hostName={hostNameForScreen}
+            hostAvatar={hostAvatarForScreen}
+            isHostFollowed={isHostFollowed}
+            onToggleHostFollow={handleToggleHostFollow}
+            top3Circles={top3Circles}
+            viewersTotalCount={viewersTotalCount}
+            onOpenViewers={() => setViewersModalOpen(true)}
+            displayRoomTitle={displayRoomTitle}
+            activeCategory={activeCategory}
+            pkModeLabel={pkModeLabel}
+            realCamReady={realCamReady}
+            cameraEnabled={cameraEnabled}
+            cameraFacing={cameraFacing}
+            combinedCameraFilterCss={combinedCameraFilterCss}
+            activeStream={activeStreamRef.current}
+            leftFallbackImg={
+              flowScreen === 'viewer'
+                ? viewerStageImgSrc
+                : effectiveAvatar || frontBackdropUrl
+            }
+            rightParticipant={pkParticipants[1]}
+            rightFallbackImg={backBackdropUrl}
+            micMuted={micMuted}
+            pkSecRemaining={pkSecRemaining}
+            pkRunning={pkRunning}
+            leftScore={displayLeftPkScore}
+            rightScore={displayRightPkScore}
+            pkResult={pkResult}
+            onRematchPk={() => {
+              const restartMs = Date.now();
+              setPkStartedAtMs(restartMs);
+              setPkSecRemaining(pkDurationMins * 60);
+              setPkRunning(true);
+              setPkResult(null);
+              pkFinalizedRoundRef.current = 0;
+              setLocalPkHostBonus(0);
+              setLocalPkOppBonus(0);
+              onShowToast('PK Rematch Started!');
+            }}
+            onEndPkBattle={() => {
+              setPkActive(false);
+              setActivePkInviteId(null);
+              setPkRunning(false);
+              setPkResult(null);
+              setCurrentMode('Live');
+              if (currentRoomId && activeRoom?.hostUid === user?.uid) {
+                void updateLiveRoomSession(currentRoomId, { mode: 'live' }).catch(() => {});
+              }
+              onShowToast('PK Ended');
+            }}
+            combinedMessages={combinedMessages}
+            chatRef={flowScreen === 'creator' ? creatorChatRef : viewerChatRef}
+            onChatScroll={() =>
+              handleChatScroll(flowScreen === 'creator' ? 'creator' : 'viewer')
+            }
+            showJumpBtn={
+              flowScreen === 'creator' ? creatorShowJumpBtn : viewerShowJumpBtn
+            }
+            onJumpToBottom={() =>
+              jumpChatToBottom(flowScreen === 'creator' ? 'creator' : 'viewer')
+            }
+            commentInput={
+              flowScreen === 'creator' ? creatorCommentInput : viewerCommentInput
+            }
+            onChangeCommentInput={(val) =>
+              flowScreen === 'creator'
+                ? setCreatorCommentInput(val)
+                : setViewerCommentInput(val)
+            }
+            emojiOpen={flowScreen === 'creator' ? creatorEmojiOpen : viewerEmojiOpen}
+            onToggleEmojiOpen={() =>
+              flowScreen === 'creator'
+                ? setCreatorEmojiOpen((v) => !v)
+                : setViewerEmojiOpen((v) => !v)
+            }
+            onCloseEmoji={() =>
+              flowScreen === 'creator'
+                ? setCreatorEmojiOpen(false)
+                : setViewerEmojiOpen(false)
+            }
+            onSubmitComment={(e) =>
+              void submitLiveComment(
+                flowScreen === 'creator' ? 'creator' : 'viewer',
+                e
+              )
+            }
+            onOpenMenu={() =>
+              flowScreen === 'creator'
+                ? setCreatorSheet((s) => (s === 'menu' ? null : 'menu'))
+                : setViewerSheet((s) => (s === 'menu' ? null : 'menu'))
+            }
+            unreadInboxCount={
+              typeof messengerUnreadCount === 'number'
+                ? messengerUnreadCount
+                : unreadInboxCount
+            }
+            onActionGuest={() =>
+              flowScreen === 'creator'
+                ? setCreatorSheet((s) => (s === 'guest' ? null : 'guest'))
+                : void handleToggleViewerJoinGuest()
+            }
+            guestPendingCount={joinRequests.length}
+            viewerJoinedLive={viewerJoinedLive}
+            onOpenPkSheet={() => setCreatorSheet((s) => (s === 'pk' ? null : 'pk'))}
+            onOpenGiftSheet={() =>
+              flowScreen === 'creator'
+                ? setCreatorSheet((s) => (s === 'gift' ? null : 'gift'))
+                : setViewerSheet((s) => (s === 'gift' ? null : 'gift'))
+            }
+          />
+        )}
+
+        {/* ===================================================================
+            SHARED CAMERA STAGE (PRE-LIVE + CREATOR LIVE OUTSIDE ACTIVE 1V1 PK)
+            =================================================================== */}
+        {flowScreen !== 'viewer' && !isFullScreen1v1Pk && (
           <div
             ref={stageContainerRef}
             onClick={(e) => {
@@ -2123,120 +2405,39 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             }}
             className="absolute inset-0 z-0 overflow-hidden bg-[#1C120C]"
           >
-            {/* Solo Full-Screen Camera Layer (Hidden only during Creator PK Split-Screen) */}
-            {!(flowScreen === 'creator' && pkActive) && (
-              <div className="relative w-full h-full">
-                {(!realCamReady || !cameraEnabled) && (
-                  <img
-                    src={stageBackdropSrc}
-                    alt="Studio Backdrop"
-                    className="camera-stage-feed transition-opacity duration-300"
-                    style={{
-                      transformOrigin: '50% 50%',
-                      transform: `scale(${cameraFacing === 'environment' ? 1 : -1}, 1)`,
-                      filter: combinedCameraFilterCss,
-                      opacity: cameraEnabled ? 1 : customCoverUrl ? 0.92 : 0.25,
-                    }}
-                  />
-                )}
-                <video
-                  ref={sharedVideoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  onLoadedMetadata={(e) => {
-                    void e.currentTarget.play().catch(() => {});
-                  }}
-                  className={`camera-stage-feed ${
-                    realCamReady && cameraEnabled ? '' : 'opacity-0 pointer-events-none'
-                  }`}
+            {/* Solo Full-Screen Camera Layer */}
+            <div className="relative w-full h-full">
+              {(!realCamReady || !cameraEnabled) && (
+                <img
+                  src={stageBackdropSrc}
+                  alt="Studio Backdrop"
+                  className="camera-stage-feed transition-opacity duration-300"
                   style={{
                     transformOrigin: '50% 50%',
                     transform: `scale(${cameraFacing === 'environment' ? 1 : -1}, 1)`,
                     filter: combinedCameraFilterCss,
+                    opacity: cameraEnabled ? 1 : customCoverUrl ? 0.92 : 0.25,
                   }}
                 />
-              </div>
-            )}
-
-            {/* 50/50 Split-Screen PK Battle Arena (Creator Live PK) */}
-            {flowScreen === 'creator' && pkActive && (
-              <div className="absolute inset-0 flex flex-col pt-24 pb-24 px-2.5 gap-2">
-                <div className="relative grid grid-cols-2 gap-1.5 h-[48%] rounded-3xl overflow-hidden border border-[#E6B84C]/55 shadow-2xl bg-[#1C120C]">
-                  {/* Left: Host Live Camera */}
-                  <div className="relative h-full bg-[#1C120C] overflow-hidden">
-                    {realCamReady && cameraEnabled ? (
-                      <video
-                        ref={(el) => {
-                          if (el && activeStreamRef.current && el.srcObject !== activeStreamRef.current) {
-                            el.srcObject = activeStreamRef.current;
-                            void el.play().catch(() => {});
-                          }
-                        }}
-                        autoPlay
-                        playsInline
-                        muted
-                        className="w-full h-full object-cover"
-                        style={{
-                          transform: `scale(${cameraFacing === 'environment' ? 1 : -1}, 1)`,
-                          filter: combinedCameraFilterCss,
-                        }}
-                      />
-                    ) : (
-                      <img
-                        src={effectiveAvatar || frontBackdropUrl}
-                        alt={effectiveName}
-                        className="w-full h-full object-cover"
-                      />
-                    )}
-                    <div className="absolute top-2 left-2 px-2 py-0.5 rounded-full pill-gradient-active text-[8.5px] font-extrabold">
-                      {effectiveName} · {displayLeftPkScore.toLocaleString()}
-                    </div>
-                  </div>
-
-                  {/* Right: Opponent Stream */}
-                  <div className="relative h-full bg-[#1C120C] overflow-hidden">
-                    <img
-                      src={pkParticipants[1]?.photo || backBackdropUrl}
-                      alt={pkParticipants[1]?.name || 'Opponent'}
-                      className="w-full h-full object-cover"
-                    />
-                    <div className="absolute top-2 right-2 px-2 py-0.5 rounded-full btn-crisp-white text-[8.5px] font-extrabold">
-                      {pkParticipants[1]?.name || 'Opponent'} · {displayRightPkScore.toLocaleString()}
-                    </div>
-                  </div>
-
-                  {/* Center VS Banner & Timer */}
-                  <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 flex flex-col items-center pointer-events-none z-10">
-                    <div className="px-3.5 py-1 rounded-full pill-gradient-active border border-white/60 text-[10px] font-mono-tabular font-extrabold shadow-xl flex items-center gap-1.5">
-                      <Flame className="w-3 h-3" />
-                      <span>{pkModeLabel}</span>
-                      <span>·</span>
-                      <span>
-                        {pkMinStr}:{pkSecStr}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Bottom PK Progress Tug-of-War Bar */}
-                  <div className="absolute inset-x-2 bottom-2 h-2.5 rounded-full bg-[#120B07]/85 overflow-hidden border border-white/25 flex">
-                    {(() => {
-                      const total = Math.max(1, displayLeftPkScore + displayRightPkScore);
-                      const leftPct = Math.round((displayLeftPkScore / total) * 100);
-                      return (
-                        <>
-                          <div
-                            className="h-full bg-gradient-to-r from-[#F6D365] to-[#D4AF37] transition-all duration-300"
-                            style={{ width: `${Math.max(15, Math.min(85, leftPct))}%` }}
-                          />
-                          <div className="flex-1 h-full bg-gradient-to-r from-[#B97729] to-[#EC4899]" />
-                        </>
-                      );
-                    })()}
-                  </div>
-                </div>
-              </div>
-            )}
+              )}
+              <video
+                ref={sharedVideoRef}
+                autoPlay
+                playsInline
+                muted
+                onLoadedMetadata={(e) => {
+                  void e.currentTarget.play().catch(() => {});
+                }}
+                className={`camera-stage-feed ${
+                  realCamReady && cameraEnabled ? '' : 'opacity-0 pointer-events-none'
+                }`}
+                style={{
+                  transformOrigin: '50% 50%',
+                  transform: `scale(${cameraFacing === 'environment' ? 1 : -1}, 1)`,
+                  filter: combinedCameraFilterCss,
+                }}
+              />
+            </div>
 
             {/* 3x3 Rule-of-Thirds Grid */}
             {grid3x3Enabled && (
@@ -2812,9 +3013,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         )}
 
         {/* ===================================================================
-            SCREEN 2: CREATOR LIVE SCREEN
+            SCREEN 2: CREATOR LIVE SCREEN (Outside active 1V1 PK)
             =================================================================== */}
-        {flowScreen === 'creator' && (
+        {flowScreen === 'creator' && !isFullScreen1v1Pk && (
           <div className="relative z-20 flex-1 flex flex-col justify-between h-full">
             {/* Top Bar */}
             <header className="px-3.5 pt-3.5 pb-1.5 flex items-center justify-between gap-2 shrink-0">
@@ -3098,9 +3299,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         )}
 
         {/* ===================================================================
-            SCREEN 3: VIEWER LIVE SCREEN
+            SCREEN 3: VIEWER LIVE SCREEN (Outside active 1V1 PK)
             =================================================================== */}
-        {flowScreen === 'viewer' && (
+        {flowScreen === 'viewer' && !isFullScreen1v1Pk && (
           <div className="relative z-20 flex-1 flex flex-col justify-between h-full">
             {/* Viewer Stage Photo Layer (Tap for Ripple + Fast Heart/Like Bursts) */}
             <div
@@ -3794,8 +3995,11 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
           }}
           onTogglePkRunning={() => setPkRunning((r) => !r)}
           onRematchPk={() => {
+            setPkStartedAtMs(Date.now());
             setPkSecRemaining(pkDurationMins * 60);
             setPkRunning(true);
+            setPkResult(null);
+            pkFinalizedRoundRef.current = 0;
             setLocalPkHostBonus(0);
             setLocalPkOppBonus(0);
             onShowToast('PK Rematch Started!');
@@ -3804,6 +4008,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             setPkActive(false);
             setActivePkInviteId(null);
             setPkRunning(false);
+            setPkResult(null);
             setCurrentMode('Live');
             if (currentRoomId && activeRoom?.hostUid === user?.uid) {
               void updateLiveRoomSession(currentRoomId, { mode: 'live' }).catch(() => {});
