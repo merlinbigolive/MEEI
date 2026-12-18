@@ -294,7 +294,7 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
   };
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-4 pb-4">
       {/* Sheet Header */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -569,24 +569,26 @@ export const BoostPostSheet: React.FC<BoostPostSheetProps> = ({
             <span>4. Ad Start &amp; End Date/Time</span>
           </span>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            <div>
+            <div className="min-w-0">
               <label className="text-[10px] text-[#D6C2AA] block mb-0.5">Start Date &amp; Time</label>
               <input
                 type="datetime-local"
                 value={startAt}
                 onChange={(e) => setStartAt(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 required
-                className="w-full rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-[11px] text-white"
+                className="w-full min-w-0 rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-[11px] text-white"
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <label className="text-[10px] text-[#D6C2AA] block mb-0.5">End Date &amp; Time</label>
               <input
                 type="datetime-local"
                 value={endAt}
                 onChange={(e) => setEndAt(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 required
-                className="w-full rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-[11px] text-white"
+                className="w-full min-w-0 rounded-lg bg-[#1C120C] border border-[#E6B84C]/30 px-2.5 py-1.5 text-[11px] text-white"
               />
             </div>
           </div>

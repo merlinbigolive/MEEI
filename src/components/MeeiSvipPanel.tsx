@@ -276,7 +276,7 @@ export const MeeiSvipPanel: React.FC<MeeiSvipPanelProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[430px] h-[92vh] sm:h-[820px] rounded-t-[32px] sm:rounded-[34px] bg-[#171311] border border-[#E6B84C]/45 text-[#FBF6EF] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-[430px] h-[92dvh] max-h-[calc(100dvh-env(safe-area-inset-top))] sm:h-[820px] rounded-t-[32px] sm:rounded-[34px] bg-[#171311] border border-[#E6B84C]/45 text-[#FBF6EF] flex flex-col overflow-hidden shadow-2xl"
       >
         {/* Top SVIP Header */}
         <div className="shrink-0 px-4 pt-4 pb-2.5 bg-[#1E1916] border-b border-white/10 space-y-2.5">
@@ -749,8 +749,9 @@ export const MeeiSvipPanel: React.FC<MeeiSvipPanelProps> = ({
                     type="text"
                     value={countrySearch}
                     onChange={(e) => setCountrySearch(e.target.value)}
+                    onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                     placeholder="Search all 196 countries or GLOBAL..."
-                    className="flex-1 bg-transparent text-xs text-[#FBF6EF] focus:outline-none"
+                    className="flex-1 min-w-0 bg-transparent text-xs text-[#FBF6EF] focus:outline-none"
                   />
                 </div>
                 <div className="flex flex-wrap gap-1.5 max-h-60 overflow-y-auto no-scrollbar">
@@ -778,7 +779,7 @@ export const MeeiSvipPanel: React.FC<MeeiSvipPanelProps> = ({
         </div>
 
         {/* Bottom Navigation inside SVIP Panel */}
-        <nav className="shrink-0 bg-[#100C0A] border-t border-white/10 px-2 py-2 grid grid-cols-4 gap-1">
+        <nav className="shrink-0 bg-[#100C0A] border-t border-white/10 px-2 pt-2 pb-[max(0.5rem,calc(0.5rem+env(safe-area-inset-bottom)))] grid grid-cols-4 gap-1">
           {(
             [
               { id: 'SVIP_HOME', label: 'SVIP Hub', icon: Crown },

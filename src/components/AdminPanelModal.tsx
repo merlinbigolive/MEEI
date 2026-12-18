@@ -1550,12 +1550,12 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
+      className="fixed inset-0 z-[80] bg-black/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5 pt-[max(0.625rem,env(safe-area-inset-top))] pb-[max(0.625rem,env(safe-area-inset-bottom))]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-3xl border border-amber-400/40 bg-[#120d0a] text-[#fff6eb] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[calc(100dvh-1.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] sm:max-h-[92dvh] flex flex-col rounded-3xl border border-amber-400/40 bg-[#120d0a] text-[#fff6eb] shadow-2xl overflow-hidden">
         {/* Master SA Header */}
         <div className="px-4 sm:px-5 py-3.5 border-b border-amber-400/20 bg-gradient-to-r from-[#26180d] via-[#170f0a] to-[#120d0a] space-y-2.5">
           <div className="flex items-center justify-between gap-3">

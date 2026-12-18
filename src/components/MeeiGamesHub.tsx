@@ -1041,6 +1041,7 @@ function sanitizeChatText(raw: string): string {
 // =====================================================================
 export const MeeiGamesHub: React.FC<{
   theme: CreatorTheme;
+  isStandaloneMobile?: boolean;
   user?: User | null;
   playerName?: string;
   userPrivacy?: UserPrivacySettings;
@@ -1050,6 +1051,7 @@ export const MeeiGamesHub: React.FC<{
   onShowToast: (msg: string) => void;
 }> = ({
   theme,
+  isStandaloneMobile = false,
   user = null,
   playerName = 'You',
   userPrivacy = getDefaultUserPrivacySettings(),
@@ -2276,10 +2278,12 @@ export const MeeiGamesHub: React.FC<{
   const currentMessages = isOnlineMode ? combinedOnlineChat : localMessages;
 
   return (
-    <div className="flex-1 overflow-y-auto no-scrollbar pb-6 relative">
+    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-8 relative">
       {/* Top Sticky Header */}
       <div
-        className="sticky top-0 z-20 px-4 pt-10 pb-3 border-b backdrop-blur-md flex items-center justify-between gap-2"
+        className={`sticky top-0 z-20 px-4 ${
+          isStandaloneMobile ? 'pt-3' : 'pt-10'
+        } pb-3 border-b backdrop-blur-md flex items-center justify-between gap-2`}
         style={{
           backgroundColor: `${theme.canvasBg}E8`,
           borderColor: theme.borderSubtle,
@@ -2378,7 +2382,7 @@ export const MeeiGamesHub: React.FC<{
               borderColor: theme.borderSubtle,
               borderRadius: `${theme.radius + 4}px`,
             }}
-            className="border px-4 py-3 flex items-center justify-between gap-2 shadow-sm"
+            className="border px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-sm"
           >
             <div className="flex items-center gap-2.5 min-w-0">
               <Globe className="w-5 h-5 text-emerald-400 shrink-0" />
@@ -2426,8 +2430,8 @@ export const MeeiGamesHub: React.FC<{
             }}
             className="border overflow-hidden shadow-xl"
           >
-            <div className="relative h-44 w-full bg-gradient-to-br from-[#281910] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between overflow-hidden">
-              <div className="z-10 space-y-1.5 max-w-[64%]">
+            <div className="relative min-h-[168px] w-full bg-gradient-to-br from-[#281910] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between gap-2 overflow-hidden">
+              <div className="z-10 space-y-1.5 max-w-[60%] min-w-0">
                 <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-[#F4C96B]">
                   4 Players · ONLINE &amp; FREE
                 </span>
@@ -2440,7 +2444,7 @@ export const MeeiGamesHub: React.FC<{
               </div>
 
               <svg
-                className="w-28 h-28 shrink-0 drop-shadow-xl"
+                className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 drop-shadow-xl"
                 viewBox="0 0 120 120"
                 fill="none"
                 aria-hidden="true"
@@ -2507,8 +2511,8 @@ export const MeeiGamesHub: React.FC<{
             }}
             className="border overflow-hidden shadow-xl"
           >
-            <div className="relative h-44 w-full bg-gradient-to-br from-[#24160E] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between overflow-hidden">
-              <div className="z-10 space-y-1.5 max-w-[64%]">
+            <div className="relative min-h-[168px] w-full bg-gradient-to-br from-[#24160E] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between gap-2 overflow-hidden">
+              <div className="z-10 space-y-1.5 max-w-[60%] min-w-0">
                 <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-[#F4C96B]">
                   2 Players · ONLINE &amp; FREE
                 </span>
@@ -2520,7 +2524,7 @@ export const MeeiGamesHub: React.FC<{
                 </p>
               </div>
 
-              <div className="w-28 h-28 shrink-0 rounded-xl p-1.5 bg-[#87A65C] shadow-xl grid grid-cols-4 grid-rows-4 overflow-hidden relative">
+              <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-xl p-1.5 bg-[#87A65C] shadow-xl grid grid-cols-4 grid-rows-4 overflow-hidden relative">
                 {Array.from({ length: 16 }, (_, idx) => {
                   const rr = Math.floor(idx / 4);
                   const cc = idx % 4;
@@ -2625,6 +2629,7 @@ export const MeeiGamesHub: React.FC<{
                 type="text"
                 value={roomCodeInput}
                 onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 placeholder="e.g. LUDO_4K8M2P"
                 style={{
                   backgroundColor: theme.canvasBg,
@@ -3586,6 +3591,7 @@ export const MeeiGamesHub: React.FC<{
                     maxLength={160}
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
+                    onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                     placeholder="Type a match message..."
                     style={{
                       backgroundColor: theme.canvasBg,
@@ -3650,6 +3656,7 @@ export const MeeiGamesHub: React.FC<{
                     maxLength={160}
                     value={publicChatInput}
                     onChange={(e) => setPublicChatInput(e.target.value)}
+                    onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                     placeholder="Chat with everyone on MEEi Games..."
                     style={{
                       backgroundColor: theme.canvasBg,
@@ -3674,13 +3681,13 @@ export const MeeiGamesHub: React.FC<{
 
       {/* EXIT MODAL */}
       {showExitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div
             style={{
               backgroundColor: theme.cardBg,
               borderColor: theme.borderSubtle,
             }}
-            className="w-full max-w-xs rounded-2xl border p-4 space-y-3 shadow-2xl"
+            className="w-full max-w-xs max-h-[88dvh] overflow-y-auto rounded-2xl border p-4 space-y-3 shadow-2xl"
           >
             <h3 className="text-sm font-extrabold" style={{ color: theme.textPrimary }}>
               Exit Current Match?
@@ -3720,13 +3727,13 @@ export const MeeiGamesHub: React.FC<{
 
       {/* WINNER / RESULT MODAL */}
       {resultModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div
             style={{
               backgroundColor: theme.cardBg,
               borderColor: theme.borderSubtle,
             }}
-            className="w-full max-w-xs rounded-2xl border p-5 space-y-3 shadow-2xl text-center"
+            className="w-full max-w-xs max-h-[88dvh] overflow-y-auto rounded-2xl border p-5 space-y-3 shadow-2xl text-center"
           >
             <Trophy className="w-8 h-8 mx-auto text-amber-400" />
             <h3 className="text-base font-extrabold" style={{ color: theme.textPrimary }}>

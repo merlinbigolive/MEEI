@@ -1985,7 +1985,13 @@ export default function App() {
   const totalBagCount = cart.reduce((sum, item) => sum + item.qty, 0);
 
   return (
-    <div className="min-h-screen flex flex-col bg-stone-50 dark:bg-[#120B07] text-stone-900 dark:text-[#FBF6EF] transition-colors">
+    <div
+      className={`${
+        mobileTab === 'preview'
+          ? 'h-dvh overflow-hidden md:h-auto md:min-h-dvh md:overflow-visible'
+          : 'min-h-dvh'
+      } flex flex-col bg-stone-50 dark:bg-[#120B07] text-stone-900 dark:text-[#FBF6EF] transition-colors`}
+    >
       {showOpeningIntro && (
         <OpeningSplashLogin
           initialStage={introInitialStage}
@@ -2006,7 +2012,7 @@ export default function App() {
       )}
 
       {/* Three-Zone Top Bar */}
-      <header className="sticky top-0 z-40 h-14 px-4 sm:px-6 bg-white/90 dark:bg-[#160D08]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#E6B84C]/25 flex items-center justify-between gap-8">
+      <header className="sticky top-0 z-40 shrink-0 min-h-[calc(3.5rem+env(safe-area-inset-top))] pt-[env(safe-area-inset-top)] px-3.5 sm:px-6 bg-white/90 dark:bg-[#160D08]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#E6B84C]/25 flex items-center justify-between gap-2 sm:gap-8">
         <a
           href="#top"
           onClick={(e) => {
@@ -2299,7 +2305,7 @@ export default function App() {
       {/* Mobile Studio Mode Switcher (< 768px) placed below header so MEEi Main App Bottom Nav owns the bottom thumb zone */}
       <nav
         aria-label="Mobile studio mode"
-        className="md:hidden sticky top-14 z-30 bg-white/95 dark:bg-[#160D08]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#E6B84C]/25 grid grid-cols-4 h-11 shrink-0"
+        className="md:hidden sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 bg-white/95 dark:bg-[#160D08]/95 backdrop-blur-md border-b border-stone-200 dark:border-[#E6B84C]/25 grid grid-cols-4 h-11 shrink-0"
       >
         <button
           type="button"
@@ -2355,9 +2361,9 @@ export default function App() {
       </nav>
 
       {/* Mobile Native Touch-First Layout (< 768px) */}
-      <main className="md:hidden flex-1 flex flex-col">
+      <main className="md:hidden flex-1 min-h-0 flex flex-col w-full overflow-x-hidden">
         {mobileTab === 'preview' && (
-          <div className="h-[calc(100dvh-100px)] w-full flex flex-col overflow-hidden">
+          <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
             <DevicePreviewFrame
               state={state}
               platform={platform}
@@ -2463,7 +2469,7 @@ export default function App() {
         )}
 
         {mobileTab === 'customize' && (
-          <div className="min-h-[calc(100vh-100px)]">
+          <div className="flex-1 min-h-0 flex flex-col pb-[env(safe-area-inset-bottom)]">
             <EditorPanel
               state={state}
               activeSection={editorSection}
@@ -2477,7 +2483,7 @@ export default function App() {
         )}
 
         {mobileTab === 'bag' && (
-          <div className="p-4 space-y-4">
+          <div className="flex-1 p-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-4">
             <div className="flex items-center justify-between">
               <h2 className="font-serif text-xl font-bold dark:text-[#FFF5DC]">Shopping Bag</h2>
               <span className="text-xs text-stone-500 dark:text-[#D6C2AA] tabular-nums">
@@ -2557,7 +2563,7 @@ export default function App() {
         )}
 
         {mobileTab === 'export' && (
-          <div className="space-y-4">
+          <div className="flex-1 space-y-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
             <div className="px-4 pt-4 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -2702,7 +2708,7 @@ export default function App() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 bg-stone-900 dark:bg-gradient-to-r dark:from-[#F6D365] dark:via-[#FFF0A8] dark:to-[#D4AF37] text-white dark:text-[#1A0E07] border border-transparent dark:border-[#FFF0A8]/50 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl whitespace-nowrap"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] truncate bg-stone-900 dark:bg-gradient-to-r dark:from-[#F6D365] dark:via-[#FFF0A8] dark:to-[#D4AF37] text-white dark:text-[#1A0E07] border border-transparent dark:border-[#FFF0A8]/50 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl whitespace-nowrap"
         >
           {toastMessage}
         </div>

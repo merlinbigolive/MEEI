@@ -92,6 +92,7 @@ interface CommentEntry {
 interface MeeiFeedViewProps {
   theme: CreatorTheme;
   isLightMode?: boolean;
+  isStandaloneMobile?: boolean;
   profile: CreatorProfile;
   currentUserUid?: string;
   meeiPublicId: string;
@@ -242,6 +243,7 @@ const INITIAL_RICH_POSTS: RichFeedItem[] = [
 export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
   theme,
   isLightMode = false,
+  isStandaloneMobile = false,
   profile,
   currentUserUid,
   meeiPublicId,
@@ -650,7 +652,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
 
   return (
     <div
-      className="relative flex-1 h-full flex flex-col overflow-hidden transition-colors duration-200"
+      className="relative flex-1 min-h-0 flex flex-col overflow-hidden transition-colors duration-200"
       style={{ backgroundColor: canvasBg, color: inkPrimary }}
     >
       {/* =====================================================================
@@ -663,7 +665,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
             : theme.cardBg,
           borderColor: borderHairline,
         }}
-        className="sticky top-0 z-30 backdrop-blur-md border-b px-4 py-2.5 flex items-center justify-between shrink-0"
+        className="sticky top-0 z-30 backdrop-blur-md border-b px-3.5 sm:px-4 py-2.5 flex items-center justify-between gap-2 shrink-0"
       >
         <button
           type="button"
@@ -817,7 +819,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
            ===================================================================== */}
       <main
         ref={scrollRef}
-        className="flex-1 overflow-y-auto no-scrollbar pb-6"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-8"
         style={{ backgroundColor: canvasBg }}
       >
         {/* Horizontal Stories Strip */}
@@ -1276,10 +1278,10 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
 
                   {/* Action Row */}
                   <div
-                    className="px-3.5 pt-3 flex items-center justify-between"
+                    className="px-3.5 pt-3 flex items-center justify-between gap-2"
                     style={{ color: inkPrimary }}
                   >
-                    <div className="flex items-center gap-4 text-xs font-extrabold">
+                    <div className="flex items-center flex-wrap gap-x-3.5 gap-y-2 text-xs font-extrabold min-w-0">
                       <button
                         type="button"
                         onClick={() => handleLike(post)}
@@ -1417,9 +1419,13 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
       {storyViewerIdx !== null && stories[storyViewerIdx] && (
         <div
           style={{ backgroundColor: canvasBg, color: inkPrimary }}
-          className="absolute inset-0 z-50 flex flex-col justify-between p-4"
+          className={`absolute inset-0 z-50 flex flex-col justify-between p-4 gap-2.5 overflow-hidden ${
+            isStandaloneMobile
+              ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+              : ''
+          }`}
         >
-          <div className="space-y-2.5">
+          <div className="shrink-0 space-y-2.5">
             <div className="grid grid-cols-5 gap-1">
               {stories.slice(0, 5).map((_, i) => (
                 <div
@@ -1456,7 +1462,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 type="button"
                 onClick={() => setStoryViewerIdx(null)}
                 style={{ backgroundColor: surfaceBg, borderColor: borderHairline }}
-                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full border flex items-center justify-center cursor-pointer shrink-0"
                 aria-label="Close Story"
               >
                 <X className="w-4 h-4" />
@@ -1466,7 +1472,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
 
           <div
             style={{ borderColor: borderHairline, backgroundColor: surfaceBg }}
-            className="relative my-auto w-full aspect-[9/14] max-h-[460px] rounded-3xl overflow-hidden border shadow-sm"
+            className="relative flex-1 min-h-0 w-full max-w-sm mx-auto rounded-3xl overflow-hidden border shadow-sm"
           >
             <ResilientImage
               src={stories[storyViewerIdx].photo}
@@ -1495,7 +1501,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
             </div>
           </div>
 
-          <div className="space-y-2">
+          <div className="shrink-0 space-y-2">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
@@ -1509,6 +1515,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 type="text"
                 value={storyReplyInput}
                 onChange={(e) => setStoryReplyInput(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
                 placeholder="Send a reply..."
                 style={{
                   backgroundColor: surfaceBg,
@@ -1570,7 +1577,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               borderColor: borderHairline,
               color: inkPrimary,
             }}
-            className="rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[72%] flex flex-col"
+            className={`rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[82dvh] flex flex-col overscroll-contain ${
+              isStandaloneMobile
+                ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : ''
+            }`}
           >
             <div
               className="w-10 h-1 rounded-full mx-auto"
@@ -1632,6 +1643,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 type="text"
                 value={commentInput}
                 onChange={(e) => setCommentInput(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
                 placeholder="Add a comment..."
                 style={{
                   backgroundColor: surfaceBg,
@@ -1668,7 +1680,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               borderColor: borderHairline,
               color: inkPrimary,
             }}
-            className="rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[88%] overflow-y-auto no-scrollbar"
+            className={`rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[88dvh] overflow-y-auto overscroll-contain no-scrollbar ${
+              isStandaloneMobile
+                ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : ''
+            }`}
           >
             <div
               className="w-10 h-1 rounded-full mx-auto"
@@ -1782,6 +1798,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 type="text"
                 value={uploadTitle}
                 onChange={(e) => setUploadTitle(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 placeholder="Post title..."
                 style={{
                   backgroundColor: surfaceBg,
@@ -1794,6 +1811,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 rows={2}
                 value={uploadCaption}
                 onChange={(e) => setUploadCaption(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 placeholder="Write a caption..."
                 style={{
                   backgroundColor: surfaceBg,
@@ -1806,6 +1824,7 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
                 type="text"
                 value={uploadHashtags}
                 onChange={(e) => setUploadHashtags(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                 placeholder="#MEEi #Reels #Creator"
                 style={{
                   backgroundColor: surfaceBg,
@@ -1845,7 +1864,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               borderColor: borderHairline,
               color: inkPrimary,
             }}
-            className="rounded-t-3xl border-t p-4 space-y-2.5 shadow-2xl max-h-[65%] overflow-y-auto no-scrollbar"
+            className={`rounded-t-3xl border-t p-4 space-y-2.5 shadow-2xl max-h-[75dvh] overflow-y-auto overscroll-contain no-scrollbar ${
+              isStandaloneMobile
+                ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : ''
+            }`}
           >
             <div
               className="w-10 h-1 rounded-full mx-auto"
@@ -1925,7 +1948,11 @@ export const MeeiFeedView: React.FC<MeeiFeedViewProps> = ({
               borderColor: borderHairline,
               color: inkPrimary,
             }}
-            className="rounded-t-3xl border-t p-4 space-y-2.5 shadow-2xl max-h-[65%] flex flex-col"
+            className={`rounded-t-3xl border-t p-4 space-y-2.5 shadow-2xl max-h-[75dvh] flex flex-col overscroll-contain ${
+              isStandaloneMobile
+                ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : ''
+            }`}
           >
             <div
               className="w-10 h-1 rounded-full mx-auto"

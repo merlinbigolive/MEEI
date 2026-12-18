@@ -1658,7 +1658,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       style={{ backgroundColor: theme.canvasBg, color: theme.textPrimary }}
     >
       {suspendedStudio && !studioOverlay.open && (
-        <div className="shrink-0 z-30 px-3 pt-10 pb-1.5 bg-gradient-to-r from-[#28160C]/95 via-[#1C120C]/95 to-[#28160C]/95 border-b border-[#E6B84C]/45 flex items-center justify-between gap-2">
+        <div
+          className={`shrink-0 z-30 px-3 pb-1.5 bg-gradient-to-r from-[#28160C]/95 via-[#1C120C]/95 to-[#28160C]/95 border-b border-[#E6B84C]/45 flex items-center justify-between gap-2 ${
+            isStandaloneMobile ? 'pt-2.5' : 'pt-10'
+          }`}
+        >
           <span className="text-[11px] font-extrabold truncate" style={{ color: '#F6D365' }}>
             Live Studio Paused
           </span>
@@ -1685,6 +1689,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         <MeeiFeedView
           theme={theme}
           isLightMode={isGalaLight}
+          isStandaloneMobile={isStandaloneMobile}
           profile={profile}
           currentUserUid={user?.uid}
           meeiPublicId={displayedMeeiId}
@@ -1724,6 +1729,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         <MeeiSearchView
           theme={theme}
           isLightMode={isGalaLight}
+          isStandaloneMobile={isStandaloneMobile}
           profile={profile}
           currentUserUid={user?.uid}
           meeiPublicId={displayedMeeiId}
@@ -1872,6 +1878,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       {activeAppTab === 'games' && (
         <MeeiGamesHub
           theme={theme}
+          isStandaloneMobile={isStandaloneMobile}
           user={user}
           playerName={user?.displayName || profile.name}
           userPrivacy={userPrivacy}
@@ -1904,6 +1911,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         <MeeiMessengerHub
           theme={theme}
           isLightMode={isGalaLight}
+          isStandaloneMobile={isStandaloneMobile}
           user={user}
           profileName={profile.name}
           profileAvatar={profile.avatarUrl}
@@ -3463,15 +3471,26 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         aria-label="Main app navigation"
         style={
           isGalaLight
-            ? undefined
+            ? isStandaloneMobile
+              ? {
+                  paddingBottom:
+                    'max(0.625rem, calc(0.375rem + env(safe-area-inset-bottom)))',
+                }
+              : undefined
             : {
                 backgroundColor: `${theme.cardBg}F2`,
                 borderColor: theme.borderSubtle,
+                ...(isStandaloneMobile
+                  ? {
+                      paddingBottom:
+                        'max(0.625rem, calc(0.375rem + env(safe-area-inset-bottom)))',
+                    }
+                  : {}),
               }
         }
-        className={`relative z-30 shrink-0 border-t backdrop-blur-md grid grid-cols-7 items-center px-1 pt-1.5 pb-1.5 ${
-          isGalaLight ? 'meei-gala-bottom-dock' : ''
-        }`}
+        className={`relative z-30 shrink-0 border-t backdrop-blur-md grid grid-cols-7 items-center px-1 pt-1.5 ${
+          isStandaloneMobile ? '' : 'pb-1.5'
+        } ${isGalaLight ? 'meei-gala-bottom-dock' : ''}`}
       >
         {/* Left 1: Feed */}
         <button
@@ -3587,14 +3606,27 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
       </nav>
 
       {/* Bottom Sheet Overlay inside Phone */}
-      {sheet.type !== 'none' && (
+      {sheet.type !== 'none' && (() => {
+        const isPermittedSheet = [
+          'createMenu',
+          'boostPost',
+          'cart',
+          'userProfile',
+          'mediaPlayer',
+          'legal',
+        ].includes(sheet.type);
+        return (
         <>
           <div
             className="absolute inset-0 bg-black/65 backdrop-blur-xs z-40"
             onClick={closeSheet}
           />
           <div
-            className={`absolute inset-x-0 bottom-0 z-50 bg-[#1C120C] border-t border-[#E6B84C]/30 p-4 max-h-[82%] overflow-y-auto text-[#FBF6EF] shadow-2xl ${
+            className={`absolute inset-x-0 bottom-0 z-50 bg-[#1C120C] border-t border-[#E6B84C]/30 p-4 ${
+              isStandaloneMobile && isPermittedSheet
+                ? 'max-h-[88dvh] pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : 'max-h-[82%]'
+            } overflow-y-auto overscroll-contain text-[#FBF6EF] shadow-2xl ${
               platform === 'ios' ? 'rounded-t-3xl' : 'rounded-t-[28px]'
             }`}
           >
@@ -3602,7 +3634,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
 
             {sheet.type === 'createMenu' && (
               <div
-                className="-m-4 p-4 space-y-3"
+                className={`-m-4 p-4 space-y-3 ${
+                  isStandaloneMobile
+                    ? 'pb-[max(1rem,calc(1rem+env(safe-area-inset-bottom)))]'
+                    : ''
+                }`}
                 style={{
                   backgroundColor: 'var(--meei-card)',
                   color: 'var(--meei-text)',
@@ -4019,6 +4055,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                             required
                             value={newPostTitle}
                             onChange={(e) => setNewPostTitle(e.target.value)}
+                            onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                             placeholder={
                               isVideoTab
                                 ? 'e.g., Sunset Yacht Tour in Positano'
@@ -4043,6 +4080,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           required
                           value={newPostCaption}
                           onChange={(e) => setNewPostCaption(e.target.value)}
+                          onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                           placeholder="Write an engaging caption for your followers..."
                           style={{
                             backgroundColor: 'var(--meei-elev)',
@@ -4059,6 +4097,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
                           type="text"
                           value={newPostTags}
                           onChange={(e) => setNewPostTags(e.target.value)}
+                          onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                           placeholder="#Travel #Luxury #Santorini #Vlog"
                           style={{
                             backgroundColor: 'var(--meei-elev)',
@@ -6750,11 +6789,18 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             )}
           </div>
         </>
-      )}
+        );
+      })()}
 
       {/* Single-Tap Opening Ad Publisher Profile Viewer */}
       {viewedOpeningAdPublisher && (
-        <div className="absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+        <div
+          className={`absolute inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3 ${
+            isStandaloneMobile
+              ? 'pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+              : ''
+          }`}
+        >
           <div className="w-full max-w-[350px] rounded-2xl bg-[#18120e] border border-amber-400/50 p-4 space-y-3 text-white shadow-2xl">
             <div className="flex items-start justify-between gap-2">
               <div className="flex items-center gap-2.5">
@@ -7035,7 +7081,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
 
   if (isStandaloneMobile) {
     return (
-      <div className="w-full h-full flex flex-col">{activeInnerContent}</div>
+      <div className="w-full h-full min-h-0 flex flex-col overflow-hidden">{activeInnerContent}</div>
     );
   }
 

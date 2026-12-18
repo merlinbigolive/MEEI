@@ -471,7 +471,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') advanceAfterSplash();
         }}
-        className="fixed inset-0 z-[100] bg-white text-stone-950 flex flex-col items-center justify-center px-6 select-none cursor-pointer overflow-hidden"
+        className="fixed inset-0 z-[100] bg-white text-stone-950 flex flex-col items-center justify-center px-6 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] select-none cursor-pointer overflow-hidden"
       >
         <div className="relative flex flex-col items-center justify-center">
           {/* Warm champagne aura halo + crisp orbital ring on pure white canvas */}
@@ -520,7 +520,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
     return (
       <div className="fixed inset-0 z-[100] bg-stone-950 flex items-center justify-center overflow-hidden">
         {/* Centered 9:16 Portrait Stage (edge-to-edge on mobile, crisp 9:16 poster/video frame on wider screens) */}
-        <div className="relative w-full h-full sm:h-[min(92vh,820px)] sm:w-auto sm:aspect-[9/16] sm:rounded-[32px] overflow-hidden bg-black shadow-2xl sm:border sm:border-white/15">
+        <div className="relative w-full h-full sm:h-[min(92dvh,820px)] sm:w-auto sm:aspect-[9/16] sm:rounded-[32px] overflow-hidden bg-black shadow-2xl sm:border sm:border-white/15">
           <div
             role="button"
             tabIndex={0}
@@ -558,7 +558,10 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/45 pointer-events-none" />
 
           {/* Top Info & Skip Control */}
-          <div className="absolute top-5 inset-x-4 pt-safe flex items-center justify-between gap-3">
+          <div
+            className="absolute inset-x-4 flex items-center justify-between gap-3"
+            style={{ top: 'max(1.25rem, calc(0.75rem + env(safe-area-inset-top)))' }}
+          >
             <button
               type="button"
               onClick={handleTapActiveOpeningMedia}
@@ -593,7 +596,10 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           </div>
 
           {/* Bottom Action & Sound Bar */}
-          <div className="absolute bottom-7 inset-x-4 pb-safe flex items-center justify-between gap-3">
+          <div
+            className="absolute inset-x-4 flex items-center justify-between gap-3"
+            style={{ bottom: 'max(1.5rem, calc(0.75rem + env(safe-area-inset-bottom)))' }}
+          >
             {!isPhotoOpeningAd ? (
               <button
                 type="button"
@@ -635,7 +641,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
 
           {websitePreviewAd && websitePreviewAd.targetWebsiteUrl && (
             <div
-              className="absolute inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5"
+              className="absolute inset-0 z-30 bg-black/80 backdrop-blur-sm flex items-center justify-center p-5 pt-[calc(1.25rem+env(safe-area-inset-top))] pb-[calc(1.25rem+env(safe-area-inset-bottom))] overflow-y-auto"
               onClick={() => setWebsitePreviewAd(null)}
             >
               <div
@@ -677,9 +683,15 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
 
   // STAGE 3: SINGLE WHITE LOGIN PAGE
   return (
-    <div className="meei-login-enter fixed inset-0 z-50 bg-white text-stone-950 flex flex-col items-center justify-between px-6 py-8 pt-safe pb-safe overflow-y-auto">
+    <div
+      className="meei-login-enter fixed inset-0 z-50 bg-white text-stone-950 flex flex-col items-center justify-between px-5 sm:px-6 overflow-y-auto overscroll-contain"
+      style={{
+        paddingTop: 'max(1rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(1.25rem, calc(0.75rem + env(safe-area-inset-bottom)))',
+      }}
+    >
       {/* Top quiet utility bar */}
-      <div className="w-full max-w-sm flex items-center justify-between min-h-[44px]">
+      <div className="w-full max-w-sm shrink-0 flex items-center justify-between min-h-[44px]">
         {phoneMode ? (
           <button
             type="button"
@@ -714,7 +726,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       </div>
 
       {/* Centered Single Login Identity + CTAs */}
-      <div className="w-full max-w-sm flex flex-col items-center text-center my-auto py-6">
+      <div className="w-full max-w-sm flex flex-col items-center text-center my-auto py-4 sm:py-6">
         <h1 className="font-serif text-6xl sm:text-7xl font-bold tracking-tight text-stone-950 select-none">
           MEEi
         </h1>
@@ -722,7 +734,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
           Social Live Fun
         </p>
 
-        <div className="w-full mt-11 space-y-3">
+        <div className="w-full mt-8 sm:mt-11 space-y-3">
           {!phoneMode ? (
             <>
               <button
@@ -793,6 +805,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                         inputMode="numeric"
                         value={phoneDigits}
                         onChange={(e) => setPhoneDigits(e.target.value)}
+                        onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                         placeholder="9876543210"
                         className="flex-1 min-w-0 min-h-[46px] px-3.5 rounded-2xl bg-white border border-stone-300 text-sm font-medium text-stone-950 placeholder:text-stone-400 focus:outline-none focus:border-stone-900"
                       />
@@ -825,6 +838,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
                       maxLength={6}
                       value={otpCode}
                       onChange={(e) => setOtpCode(e.target.value)}
+                      onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                       placeholder="123456"
                       className="w-full min-h-[48px] px-4 rounded-2xl bg-white border border-stone-300 text-center font-mono text-lg tracking-[0.35em] font-bold text-stone-950 placeholder:text-stone-300 focus:outline-none focus:border-stone-900"
                     />
@@ -923,7 +937,7 @@ export const OpeningSplashLogin: React.FC<OpeningSplashLoginProps> = ({
       </div>
 
       {/* Subtle footer action */}
-      <div className="w-full max-w-sm text-center">
+      <div className="w-full max-w-sm shrink-0 text-center">
         <button
           type="button"
           onClick={onComplete}

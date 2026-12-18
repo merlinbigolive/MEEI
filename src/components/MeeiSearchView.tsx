@@ -102,6 +102,7 @@ interface SearchCommentItem {
 interface MeeiSearchViewProps {
   theme: CreatorTheme;
   isLightMode?: boolean;
+  isStandaloneMobile?: boolean;
   profile: CreatorProfile;
   currentUserUid?: string;
   meeiPublicId: string;
@@ -342,6 +343,7 @@ const matchesQuery = (fields: Array<string | undefined>, term: string): boolean 
 export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
   theme,
   isLightMode = false,
+  isStandaloneMobile = false,
   profile,
   currentUserUid,
   meeiPublicId,
@@ -833,6 +835,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
               placeholder="Search User ID (@aarohi.live / 104829) or name..."
               className="flex-1 bg-transparent text-xs font-bold focus:outline-none min-w-0"
               style={{ color: textPrimary }}
@@ -946,7 +949,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
 
       {/* 2. SCROLLABLE SEARCH RESULTS STREAM */}
       <main
-        className="flex-1 overflow-y-auto no-scrollbar pb-6"
+        className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-8"
         style={{ backgroundColor: surfaceCanvas }}
       >
         {/* Active Query Summary Strip */}
@@ -1549,11 +1552,15 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
       {/* INTERACTIVE 9:16 REEL VIEWER MODAL */}
       {activeViewerReel && (
         <div
-          className="absolute inset-0 z-50 flex flex-col justify-between p-4"
+          className={`absolute inset-0 z-50 flex flex-col justify-between p-4 gap-2.5 overflow-hidden ${
+            isStandaloneMobile
+              ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+              : ''
+          }`}
           style={{ backgroundColor: surfaceCanvas, color: textPrimary }}
         >
           <div
-            className="flex items-center justify-between border-b pb-2.5"
+            className="shrink-0 flex items-center justify-between border-b pb-2.5"
             style={{ borderColor: borderHairline }}
           >
             <div className="min-w-0">
@@ -1575,71 +1582,73 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             </button>
           </div>
 
-          <div
-            className="relative my-auto w-full aspect-[9/16] max-h-[520px] rounded-3xl overflow-hidden border bg-[#060606]"
-            style={{ borderColor: borderHairline }}
-          >
-            {activeViewerReel.isVideoFile ? (
-              <video
-                src={activeViewerReel.thumb}
-                poster={activeViewerReel.posterUrl}
-                muted={activeViewerReel.muted}
-                autoPlay={activeViewerReel.playing}
-                loop
-                playsInline
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <ResilientImage
-                src={activeViewerReel.thumb}
-                alt={activeViewerReel.title}
-                className={`w-full h-full object-cover transition-transform duration-500 ${
-                  activeViewerReel.playing ? 'scale-[1.03]' : 'scale-100 opacity-85'
-                }`}
-              />
-            )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
+          <div className="flex-1 min-h-0 flex items-center justify-center overflow-hidden">
             <div
-              className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
-                isLightMode
-                  ? 'bg-[#FFFFFF]/95 text-[#060606]'
-                  : 'bg-[#1C120C]/90 border border-[#E6B84C]/40 text-[#F6D365]'
-              }`}
+              className="relative h-full max-h-full aspect-[9/16] max-w-full rounded-3xl overflow-hidden border bg-[#060606]"
+              style={{ borderColor: borderHairline }}
             >
-              {formatCompactNumber(activeViewerReel.views)} views
-            </div>
-            <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-white truncate">
-                {activeViewerReel.creator}
-              </span>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => handleToggleReelPlay(activeViewerReel)}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold ${
-                    isLightMode
-                      ? 'bg-[#FFFFFF] text-[#060606]'
-                      : 'golden-shine-btn text-[#1A0E07]'
+              {activeViewerReel.isVideoFile ? (
+                <video
+                  src={activeViewerReel.thumb}
+                  poster={activeViewerReel.posterUrl}
+                  muted={activeViewerReel.muted}
+                  autoPlay={activeViewerReel.playing}
+                  loop
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <ResilientImage
+                  src={activeViewerReel.thumb}
+                  alt={activeViewerReel.title}
+                  className={`w-full h-full object-cover transition-transform duration-500 ${
+                    activeViewerReel.playing ? 'scale-[1.03]' : 'scale-100 opacity-85'
                   }`}
-                >
-                  {activeViewerReel.playing ? 'Pause' : 'Play'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleToggleReelMute(activeViewerReel)}
-                  className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border border-[#D4AF37]/60 ${
-                    isLightMode
-                      ? 'bg-[#060606] text-[#F6E27A]'
-                      : 'bg-[#1C120C]/95 text-[#F6D365]'
-                  }`}
-                >
-                  {activeViewerReel.muted ? 'Muted' : 'Audio On'}
-                </button>
+                />
+              )}
+              <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/25 pointer-events-none" />
+              <div
+                className={`absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-extrabold ${
+                  isLightMode
+                    ? 'bg-[#FFFFFF]/95 text-[#060606]'
+                    : 'bg-[#1C120C]/90 border border-[#E6B84C]/40 text-[#F6D365]'
+                }`}
+              >
+                {formatCompactNumber(activeViewerReel.views)} views
+              </div>
+              <div className="absolute bottom-3 inset-x-3 flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-white truncate">
+                  {activeViewerReel.creator}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => handleToggleReelPlay(activeViewerReel)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold ${
+                      isLightMode
+                        ? 'bg-[#FFFFFF] text-[#060606]'
+                        : 'golden-shine-btn text-[#1A0E07]'
+                    }`}
+                  >
+                    {activeViewerReel.playing ? 'Pause' : 'Play'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleReelMute(activeViewerReel)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold border border-[#D4AF37]/60 ${
+                      isLightMode
+                        ? 'bg-[#060606] text-[#F6E27A]'
+                        : 'bg-[#1C120C]/95 text-[#F6D365]'
+                    }`}
+                  >
+                    {activeViewerReel.muted ? 'Muted' : 'Audio On'}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className="shrink-0 grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => stepReelViewer(-1)}
@@ -1671,7 +1680,11 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             className="absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
           />
           <div
-            className="absolute inset-x-0 bottom-0 z-50 rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[70%] flex flex-col"
+            className={`absolute inset-x-0 bottom-0 z-50 rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[82dvh] flex flex-col overscroll-contain ${
+              isStandaloneMobile
+                ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : ''
+            }`}
             style={{ backgroundColor: surfaceElevated, borderColor: borderHairline, color: textPrimary }}
           >
             <div className="w-10 h-1 rounded-full mx-auto" style={{ backgroundColor: borderHairline }} />
@@ -1729,6 +1742,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                 type="text"
                 value={commentInput}
                 onChange={(e) => setCommentInput(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
                 placeholder="Write a comment..."
                 className="flex-1 rounded-full border px-3.5 py-2 text-xs font-semibold focus:outline-none min-w-0"
                 style={{
@@ -1760,7 +1774,11 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             className="absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
           />
           <div
-            className="absolute inset-x-0 bottom-0 z-50 rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[68%] flex flex-col"
+            className={`absolute inset-x-0 bottom-0 z-50 rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[82dvh] flex flex-col overscroll-contain ${
+              isStandaloneMobile
+                ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : ''
+            }`}
             style={{ backgroundColor: surfaceElevated, borderColor: borderHairline, color: textPrimary }}
           >
             <div className="w-10 h-1 rounded-full mx-auto" style={{ backgroundColor: borderHairline }} />
@@ -1832,7 +1850,11 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             className="absolute inset-0 z-40 bg-black/40 backdrop-blur-[1px]"
           />
           <div
-            className="absolute inset-x-0 bottom-0 z-50 rounded-t-3xl border-t p-4 space-y-3 shadow-2xl"
+            className={`absolute inset-x-0 bottom-0 z-50 rounded-t-3xl border-t p-4 space-y-3 shadow-2xl max-h-[85dvh] overflow-y-auto overscroll-contain ${
+              isStandaloneMobile
+                ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+                : ''
+            }`}
             style={{ backgroundColor: surfaceElevated, borderColor: borderHairline, color: textPrimary }}
           >
             <div className="w-10 h-1 rounded-full mx-auto" style={{ backgroundColor: borderHairline }} />
@@ -2030,11 +2052,15 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
       {/* LONG VIDEO PLAYER MODAL */}
       {activeLongVideo && (
         <div
-          className="absolute inset-0 z-50 flex flex-col justify-between p-4"
+          className={`absolute inset-0 z-50 flex flex-col justify-between p-4 gap-3 overflow-hidden ${
+            isStandaloneMobile
+              ? 'pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+              : ''
+          }`}
           style={{ backgroundColor: surfaceCanvas, color: textPrimary }}
         >
           <div
-            className="flex items-center justify-between border-b pb-2.5"
+            className="shrink-0 flex items-center justify-between border-b pb-2.5"
             style={{ borderColor: borderHairline }}
           >
             <div className="min-w-0">
@@ -2056,9 +2082,9 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             </button>
           </div>
 
-          <div className="my-auto space-y-3">
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col justify-center space-y-3">
             <div
-              className="w-full aspect-video rounded-2xl overflow-hidden border bg-black"
+              className="w-full aspect-video rounded-2xl overflow-hidden border bg-black shrink-0"
               style={{ borderColor: borderHairline }}
             >
               {activeLongVideo.isVideoFile ? (
@@ -2086,7 +2112,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveLongVideoId(null)}
-            className="w-full py-2.5 rounded-2xl text-xs font-extrabold"
+            className="shrink-0 w-full py-2.5 rounded-2xl text-xs font-extrabold"
             style={{
               backgroundColor: isLightMode ? '#060606' : theme.accentColor,
               color: isLightMode ? '#F6E27A' : '#060606',

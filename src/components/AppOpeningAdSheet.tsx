@@ -215,9 +215,9 @@ export const AppOpeningAdSheet: React.FC<AppOpeningAdSheetProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[430px] max-h-[92vh] rounded-t-3xl sm:rounded-3xl bg-[#171311] border border-[#E6B84C]/45 text-[#FBF6EF] flex flex-col overflow-hidden shadow-2xl"
+        className="w-full max-w-[430px] max-h-[calc(92dvh-env(safe-area-inset-top))] rounded-t-3xl sm:rounded-3xl bg-[#171311] border border-[#E6B84C]/45 text-[#FBF6EF] flex flex-col overflow-hidden shadow-2xl"
       >
-        <div className="px-4 py-3.5 bg-[#241E1A] border-b border-[#E6B84C]/25 flex items-center justify-between">
+        <div className="shrink-0 px-4 py-3.5 bg-[#241E1A] border-b border-[#E6B84C]/25 flex items-center justify-between">
           <div>
             <p className="text-[10px] font-extrabold uppercase tracking-wider text-[#FFF0B8]">
               App Opening Screen Ad · 4s Skip Player · Slots 1–4
@@ -230,7 +230,7 @@ export const AppOpeningAdSheet: React.FC<AppOpeningAdSheetProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-8 h-8 rounded-full bg-[#171311] border border-white/15 flex items-center justify-center text-[#D8CFC4]"
+            className="w-8 h-8 rounded-full bg-[#171311] border border-white/15 flex items-center justify-center text-[#D8CFC4] shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -238,7 +238,7 @@ export const AppOpeningAdSheet: React.FC<AppOpeningAdSheetProps> = ({
 
         <form
           onSubmit={handlePayAndSubmit}
-          className="flex-1 overflow-y-auto no-scrollbar p-4 space-y-3.5 text-xs"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain no-scrollbar p-4 pb-[max(1.25rem,calc(0.75rem+env(safe-area-inset-bottom)))] space-y-3.5 text-xs"
         >
           {/* Strict Rules Banner + Live Admin Base Rate */}
           <div className="rounded-xl bg-[#241E1A] border border-[#E6B84C]/35 p-2.5 text-[10.5px] text-[#D8CFC4] space-y-1">
@@ -327,6 +327,7 @@ export const AppOpeningAdSheet: React.FC<AppOpeningAdSheetProps> = ({
                     setWebsiteUrl(e.target.value);
                     setWebsiteError(null);
                   }}
+                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                   placeholder="https://yourwebsite.com"
                   className="w-full rounded-xl bg-[#100C0A] border border-white/15 px-3 py-2 text-xs text-[#FBF6EF]"
                   required={destinationType === 'website'}

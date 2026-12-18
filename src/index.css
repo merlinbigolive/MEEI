@@ -95,9 +95,12 @@
   html {
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
   }
 
   body {
+    min-height: 100dvh;
+    overflow-x: clip;
     overscroll-behavior-y: contain;
     background-color: var(--meei-canvas);
     color: var(--meei-text);

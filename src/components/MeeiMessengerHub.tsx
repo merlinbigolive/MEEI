@@ -133,6 +133,7 @@ export interface LocalSystemAlert {
 interface MeeiMessengerHubProps {
   theme: CreatorTheme;
   isLightMode?: boolean;
+  isStandaloneMobile?: boolean;
   user: User | null;
   profileName: string;
   profileAvatar: string;
@@ -267,6 +268,7 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
 
 export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   isLightMode = false,
+  isStandaloneMobile = false,
   user,
   profileName,
   profileAvatar,
@@ -2339,7 +2341,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       >
         {/* Header Aura (Espresso Gold Dark vs Gala Gold Light) */}
         <div
-          className={`pt-10 pb-5 px-4 rounded-b-[32px] shadow-lg shrink-0 relative z-10 ${
+          className={`${
+            isStandaloneMobile ? 'pt-3 pb-4' : 'pt-10 pb-5'
+          } px-4 rounded-b-[32px] shadow-lg shrink-0 relative z-10 ${
             isDarkAppTheme
               ? 'pastel-mesh-header'
               : 'meei-gala-header-aura border-b border-[#D09818]/30 text-[#1A1308]'
@@ -2546,7 +2550,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
         {/* Conversations List Body (3 Message Boxes: Main Inbox, Request Box, MEEi System) */}
         <div
-          className={`flex-1 px-4 pt-3 pb-6 overflow-y-auto no-scrollbar transition-colors ${
+          className={`flex-1 min-h-0 px-4 pt-3 pb-8 overflow-y-auto overflow-x-hidden no-scrollbar transition-colors ${
             isDarkAppTheme
               ? 'bg-[#120B07] text-[#FBF6EF]'
               : 'bg-white text-[#1A1308]'
@@ -3198,14 +3202,16 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* SCREEN 2: ACTIVE CHAT SCREEN + LUXURY CAPSULE DOCK                */}
       {/* ================================================================= */}
       <div
-        className={`absolute inset-0 bg-[#120B07] text-[#FBF6EF] flex flex-col pt-9 transition-all duration-300 ${
+        className={`absolute inset-0 bg-[#120B07] text-[#FBF6EF] flex flex-col ${
+          isStandaloneMobile ? 'pt-0' : 'pt-9'
+        } transition-all duration-300 ${
           screen === 'chat' && activeConv
             ? 'translate-x-0 opacity-100'
             : 'translate-x-full opacity-0 pointer-events-none'
         }`}
       >
         {/* Top Chat Header */}
-        <div className="flex items-center justify-between px-3 py-2 border-b border-[#E6B84C]/20 bg-[#1C120C]/95 backdrop-blur-md shrink-0 relative z-20">
+        <div className="flex items-center justify-between gap-1.5 px-2.5 sm:px-3 py-2 border-b border-[#E6B84C]/20 bg-[#1C120C]/95 backdrop-blur-md shrink-0 relative z-20">
           <div className="flex items-center gap-2 min-w-0">
             <button
               type="button"
@@ -3308,7 +3314,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               </button>
 
               {showLangPicker && (
-              <div className="absolute right-0 top-9 w-[248px] max-h-[300px] bg-[#1C120C]/98 backdrop-blur-2xl border border-[#E6B84C]/35 rounded-2xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.92)] z-40 flex flex-col">
+              <div className="absolute right-0 top-9 w-[min(248px,calc(100vw-1.5rem))] max-h-[min(300px,55dvh)] bg-[#1C120C]/98 backdrop-blur-2xl border border-[#E6B84C]/35 rounded-2xl p-2 shadow-[0_20px_50px_rgba(0,0,0,0.92)] z-40 flex flex-col">
                 <div className="relative mb-1.5 shrink-0">
                   <Search className="w-3.5 h-3.5 text-[#F4C96B]/85 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
@@ -3390,7 +3396,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
         )}
 
         {/* Messages Feed */}
-        <div className="flex-1 overflow-y-auto no-scrollbar px-3.5 pt-3 pb-36 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar px-3.5 pt-3 pb-3 space-y-2.5">
           {activeUnifiedMessages.length === 0 && (
             <div className="py-10 text-center text-xs text-white/45">
               Say hello to {activeConv?.shortName || 'start chatting'} 👋
@@ -3737,7 +3743,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
         {/* =============================================================== */}
         {/* LUXURY FLOATING CAPSULE DOCK + DRAWERS                          */}
         {/* =============================================================== */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 px-2.5 pt-5 pb-2.5 flex flex-col gap-1.5 z-20 bg-gradient-to-t from-[#120B07] via-[#120B07]/85 to-transparent">
+        <div className="shrink-0 relative px-2.5 pt-1.5 pb-2.5 flex flex-col gap-1.5 z-20 bg-[#120B07]">
           {/* Attachment Drawer */}
           {activeDrawer === 'attachment' && (
             <div className="pointer-events-auto relative overflow-hidden bg-[#1C120C]/95 backdrop-blur-2xl border border-[#E6B84C]/35 rounded-3xl p-3 shadow-[0_20px_50px_rgba(0,0,0,0.88)]">
@@ -4121,6 +4127,11 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                     type="text"
                     value={messageInput}
                     onChange={(e) => setMessageInput(e.target.value)}
+                    onFocus={() => {
+                      setTimeout(() => {
+                        messagesEndRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+                      }, 160);
+                    }}
                     placeholder="Write a message..."
                     className="w-full bg-transparent text-white placeholder-white/45 text-[12px] outline-none"
                   />
@@ -4271,7 +4282,13 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* INCOMING CALL NOTIFICATION OVERLAY (WEBRTC REAL-TIME RINGING)     */}
       {/* ================================================================= */}
       {incomingCall && !activeCallMeta && (
-        <div className="absolute inset-0 z-50 video-live-backdrop text-white flex flex-col items-center justify-between pt-14 pb-10 px-6">
+        <div
+          className={`absolute inset-0 z-50 video-live-backdrop text-white flex flex-col items-center justify-between px-6 ${
+            isStandaloneMobile
+              ? 'pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,calc(1rem+env(safe-area-inset-bottom)))]'
+              : 'pt-14 pb-10'
+          }`}
+        >
           <div className="flex flex-col items-center text-center">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-[10px] font-mono uppercase tracking-wider text-emerald-300 mb-3">
               <PhoneIncoming className="w-3.5 h-3.5 animate-bounce" />
@@ -4328,7 +4345,13 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* SCREEN 3: LIVE VOICE / VIDEO CALL OVERLAY + ANTI-CAPTURE SHIELD   */}
       {/* ================================================================= */}
       {activeCallMeta && (
-        <div className="absolute inset-0 z-50 video-live-backdrop text-white flex flex-col justify-between pt-11 pb-6 px-4 overflow-hidden">
+        <div
+          className={`absolute inset-0 z-50 video-live-backdrop text-white flex flex-col justify-between px-4 overflow-hidden ${
+            isStandaloneMobile
+              ? 'pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+              : 'pt-11 pb-6'
+          }`}
+        >
           {/* Remote Video Stage */}
           <div
             className={`absolute inset-0 transition-all duration-200 ${
@@ -4589,7 +4612,13 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* SCREEN 4: STORY VIEWER MODAL                                      */}
       {/* ================================================================= */}
       {storyIndex !== null && showcaseContacts[storyIndex] && (
-        <div className="absolute inset-0 bg-black z-50 flex flex-col justify-between pt-11 pb-5 px-4 text-white">
+        <div
+          className={`absolute inset-0 bg-black z-50 flex flex-col justify-between px-4 text-white ${
+            isStandaloneMobile
+              ? 'pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+              : 'pt-11 pb-5'
+          }`}
+        >
           <div className="flex items-center gap-1.5 mb-2">
             {showcaseContacts.map((c, idx) => (
               <div
@@ -4689,8 +4718,9 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
               type="text"
               value={storyReplyText}
               onChange={(e) => setStoryReplyText(e.target.value)}
+              onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
               placeholder="Reply to story..."
-              className="flex-1 bg-white/15 border border-white/15 rounded-full px-4 py-2 text-xs text-white placeholder-white/60 outline-none"
+              className="flex-1 min-w-0 bg-white/15 border border-white/15 rounded-full px-4 py-2 text-xs text-white placeholder-white/60 outline-none"
             />
             <button
               type="submit"
@@ -4706,7 +4736,13 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* SCREEN 5: 1x ONE VIEW RECIPIENT MODAL                             */}
       {/* ================================================================= */}
       {oneViewModalMsg && (
-        <div className="absolute inset-0 bg-[#120B07]/95 backdrop-blur-xl z-50 flex flex-col justify-between pt-12 pb-6 px-4 text-[#FBF6EF]">
+        <div
+          className={`absolute inset-0 bg-[#120B07]/95 backdrop-blur-xl z-50 flex flex-col justify-between px-4 text-[#FBF6EF] ${
+            isStandaloneMobile
+              ? 'pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,calc(0.75rem+env(safe-area-inset-bottom)))]'
+              : 'pt-12 pb-6'
+          }`}
+        >
           <div className="space-y-2">
             <div className="w-full h-1.5 bg-white/15 rounded-full overflow-hidden">
               <div
@@ -4827,8 +4863,14 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       {/* ADD NEW CHAT / LIVE DIRECTORY MODAL                               */}
       {/* ================================================================= */}
       {showAddModal && (
-        <div className="absolute inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4">
-          <div className="w-full bg-[#1C120C] border border-[#E6B84C]/35 rounded-3xl p-4 text-[#FBF6EF] shadow-2xl max-h-[85%] overflow-y-auto no-scrollbar">
+        <div
+          className={`absolute inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4 ${
+            isStandaloneMobile
+              ? 'pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]'
+              : ''
+          }`}
+        >
+          <div className="w-full bg-[#1C120C] border border-[#E6B84C]/35 rounded-3xl p-4 text-[#FBF6EF] shadow-2xl max-h-[85dvh] overflow-y-auto overscroll-contain no-scrollbar">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-bold">New Chat on MEEi</h3>
               <button
@@ -4910,6 +4952,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   required
                   value={customPeerName}
                   onChange={(e) => setCustomPeerName(e.target.value)}
+                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                   placeholder="Contact Name (e.g. Aarav Sharma)"
                   className="w-full bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#F4C96B]"
                 />
@@ -4918,6 +4961,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
                   required
                   value={customPeerMsg}
                   onChange={(e) => setCustomPeerMsg(e.target.value)}
+                  onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
                   placeholder="First Message (e.g. Hey! How is your week going?)"
                   className="w-full bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-[#F4C96B]"
                 />
@@ -4935,8 +4979,14 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
       {/* VIP Creator Video Call Quota / Schedule / Top-Up Modal (30m/month free + ₹100 / 30 mins) */}
       {showVideoQuotaModal !== 'none' && (
-        <div className="absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-[330px] rounded-3xl bg-[#1C120C] border border-amber-400/45 p-4 text-white space-y-3 shadow-2xl">
+        <div
+          className={`absolute inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 ${
+            isStandaloneMobile
+              ? 'pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]'
+              : ''
+          }`}
+        >
+          <div className="w-full max-w-[330px] max-h-[85dvh] overflow-y-auto overscroll-contain rounded-3xl bg-[#1C120C] border border-amber-400/45 p-4 text-white space-y-3 shadow-2xl">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-full golden-shine-btn flex items-center justify-center shrink-0">

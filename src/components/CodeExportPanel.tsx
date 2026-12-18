@@ -42,7 +42,7 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
   };
 
   return (
-    <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:pb-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
       {/* Left Column: Tokens & Mobile Install / Export */}
       <div className="lg:col-span-4 space-y-5">
         <div className="rounded-2xl border border-stone-200 dark:border-[#E6B84C]/25 bg-white dark:bg-[#1C120C] p-5">
@@ -191,7 +191,7 @@ export const CodeExportPanel: React.FC<CodeExportPanelProps> = ({
           {CODE_TABS.find((t) => t.id === activeTab)?.subtitle}
         </div>
 
-        <pre className="p-4 text-xs font-mono text-stone-800 dark:text-[#F3E5D0] bg-stone-50/50 dark:bg-[#120B07] overflow-x-auto leading-relaxed max-h-[540px]">
+        <pre className="p-4 text-xs font-mono text-stone-800 dark:text-[#F3E5D0] bg-stone-50/50 dark:bg-[#120B07] overflow-x-auto leading-relaxed max-h-[55dvh]">
           <code>{codeOutput}</code>
         </pre>
       </div>
