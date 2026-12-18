@@ -1086,7 +1086,7 @@ service cloud.firestore {
 
     function isValidLiveRoomSeat(data, seatIndexStr) {
       return data.keys().hasAll(['seatIndex', 'isHost', 'locked', 'micOn', 'occupantUid', 'updatedAtMs', 'updatedAt'])
-        && data.keys().hasOnly(['seatIndex', 'isHost', 'locked', 'micOn', 'occupantUid', 'occupantName', 'occupantPublicId', 'occupantAvatar', 'updatedAtMs', 'updatedAt'])
+        && data.keys().hasOnly(['seatIndex', 'isHost', 'locked', 'micOn', 'cameraOn', 'cameraFacing', 'occupantUid', 'occupantName', 'occupantPublicId', 'occupantAvatar', 'updatedAtMs', 'updatedAt'])
         && data.seatIndex is int
         && data.seatIndex >= 0
         && data.seatIndex <= 11
@@ -1094,6 +1094,8 @@ service cloud.firestore {
         && data.isHost is bool
         && data.locked is bool
         && data.micOn is bool
+        && (!('cameraOn' in data) || data.cameraOn is bool)
+        && (!('cameraFacing' in data) || data.cameraFacing in ['user', 'environment'])
         && data.occupantUid is string
         && data.occupantUid.size() <= 128
         && (!('occupantName' in data) || (data.occupantName is string && data.occupantName.size() <= 80))
@@ -1101,6 +1103,25 @@ service cloud.firestore {
         && (!('occupantAvatar' in data) || (data.occupantAvatar is string && data.occupantAvatar.size() <= 500))
         && data.updatedAtMs is int
         && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveRoomRtcSignal(data, signalId) {
+      return data.keys().hasAll(['signalId', 'fromUid', 'toUid', 'streamRole', 'kind', 'createdAtMs', 'createdAt'])
+        && data.keys().hasOnly(['signalId', 'fromUid', 'toUid', 'streamRole', 'kind', 'sdpType', 'sdp', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAtMs', 'createdAt'])
+        && isValidId(data.signalId)
+        && data.signalId == signalId
+        && isValidId(data.fromUid)
+        && data.fromUid == request.auth.uid
+        && isValidId(data.toUid)
+        && data.streamRole in ['host', 'guest']
+        && data.kind in ['offer', 'answer', 'ice', 'hangup']
+        && (!('sdpType' in data) || (data.sdpType is string && data.sdpType.size() <= 16))
+        && (!('sdp' in data) || (data.sdp is string && data.sdp.size() <= 24000))
+        && (!('candidate' in data) || (data.candidate is string && data.candidate.size() <= 2000))
+        && (!('sdpMid' in data) || (data.sdpMid is string && data.sdpMid.size() <= 64))
+        && (!('sdpMLineIndex' in data) || (data.sdpMLineIndex is int && data.sdpMLineIndex >= -1 && data.sdpMLineIndex <= 32))
+        && data.createdAtMs is int
+        && data.createdAt is timestamp;
     }
 
     function isValidLiveRoomAccessGrant(data, grantUid) {
@@ -1329,6 +1350,41 @@ service cloud.firestore {
           );
 
         allow delete: if false;
+      }
+
+      match /rtcSignals/{signalId} {
+        allow get: if isValidId(roomId)
+          && isValidId(signalId)
+          && isSignedIn()
+          && isAdult18Plus()
+          && hasLiveRoomAccess(roomId)
+          && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+
+        allow list: if isValidId(roomId)
+          && isSignedIn()
+          && isAdult18Plus()
+          && hasLiveRoomAccess(roomId)
+          && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+
+        allow create: if isValidId(roomId)
+          && isValidId(signalId)
+          && isVerified()
+          && isAdult18Plus()
+          && isValidLiveRoomRtcSignal(incoming(), signalId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/liveRooms/$(roomId)).data.status == 'live'
+          && hasLiveRoomAccess(roomId);
+
+        allow update: if false;
+
+        allow delete: if isValidId(roomId)
+          && isValidId(signalId)
+          && isVerified()
+          && (
+            existing().fromUid == request.auth.uid
+            || existing().toUid == request.auth.uid
+            || get(/databases/$(database)/documents/liveRooms/$(roomId)).data.hostUid == request.auth.uid
+          );
       }
 
       match /accessGrants/{grantUid} {

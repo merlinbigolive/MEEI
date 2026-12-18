@@ -1028,14 +1028,15 @@ export const StudioMusicPlaylistSheet: React.FC<MusicPlaylistSheetProps> = ({
 interface GuestLiveSheetProps {
   open: boolean;
   onClose: () => void;
-  activeGuest: StudioPersonProfile | null;
+  activeGuests: (StudioPersonProfile | null)[];
+  targetSlotIndex?: number | null;
   pendingJoinRequests: LiveRoomJoinRequestRecord[];
   accessGrants: LiveRoomAccessGrantRecord[];
   currentRoomId: string;
   allViewers: StudioPersonProfile[];
   hostUid?: string;
-  onInviteGuest: (person: StudioPersonProfile) => void;
-  onEndGuestLive: () => void;
+  onInviteGuest: (person: StudioPersonProfile, slotIndex?: number) => void;
+  onEndGuestAtSlot: (slotIndex: number) => void;
   onRespondJoinRequest: (req: LiveRoomJoinRequestRecord, decision: 'approved' | 'rejected') => void;
   onShowToast: (msg: string) => void;
 }
@@ -1043,22 +1044,27 @@ interface GuestLiveSheetProps {
 export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
   open,
   onClose,
-  activeGuest,
+  activeGuests,
+  targetSlotIndex = null,
   pendingJoinRequests,
   accessGrants,
   currentRoomId,
   allViewers,
   hostUid,
   onInviteGuest,
-  onEndGuestLive,
+  onEndGuestAtSlot,
   onRespondJoinRequest,
   onShowToast,
 }) => {
   if (!open) return null;
 
-  const candidateViewers = allViewers.filter(
-    (v) => !v.blocked && v.uid !== hostUid && v.uid !== activeGuest?.uid
+  const occupiedGuestUids = new Set(
+    activeGuests.filter((g): g is StudioPersonProfile => Boolean(g)).map((g) => g.uid)
   );
+  const candidateViewers = allViewers.filter(
+    (v) => !v.blocked && v.uid !== hostUid && !occupiedGuestUids.has(v.uid)
+  );
+  const activeCount = occupiedGuestUids.size;
 
   return (
     <div
@@ -1072,10 +1078,12 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
         <div className="flex items-center justify-between pb-2.5 border-b border-[#E6B84C]/20 shrink-0">
           <div>
             <h3 className="text-xs font-extrabold uppercase tracking-widest text-[#D6C2AA]">
-              Guest Live
+              Guest Live ({activeCount}/2)
             </h3>
             <p className="text-[10px] font-bold text-[#D6C2AA]">
-              Invite guests onto live screen · {pendingJoinRequests.length} pending
+              {targetSlotIndex !== null
+                ? `Select guest for ${targetSlotIndex === 1 ? 'Lower' : 'Upper'} Window · ${pendingJoinRequests.length} pending`
+                : `Invite up to 2 guests (fills Lower Window first) · ${pendingJoinRequests.length} pending`}
             </p>
           </div>
           <button
@@ -1089,31 +1097,35 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-2.5">
-          {activeGuest && (
-            <div className="p-2.5 rounded-2xl option-card-active flex items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <StudioAvatar
-                  src={activeGuest.avatar}
-                  alt={activeGuest.name}
-                  fallbackLabel={activeGuest.name}
-                  className="w-9 h-9 rounded-full object-cover ring-2 ring-white shrink-0"
-                />
-                <div className="min-w-0">
-                  <p className="text-[11px] font-extrabold truncate">{activeGuest.name}</p>
-                  <p className="text-[9.5px] font-bold opacity-85">Active Guest Live</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  onEndGuestLive();
-                  onClose();
-                }}
-                className="px-3.5 py-1.5 rounded-full bg-[#1A0E07] text-[#F6D365] text-[10px] font-extrabold shrink-0 cursor-pointer"
+          {activeGuests.map((guest, idx) =>
+            guest ? (
+              <div
+                key={`slot_${idx}_${guest.uid}`}
+                className="p-2.5 rounded-2xl option-card-active flex items-center justify-between gap-2.5"
               >
-                Leave
-              </button>
-            </div>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <StudioAvatar
+                    src={guest.avatar}
+                    alt={guest.name}
+                    fallbackLabel={guest.name}
+                    className="w-9 h-9 rounded-full object-cover ring-2 ring-white shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-extrabold truncate">{guest.name}</p>
+                    <p className="text-[9.5px] font-bold opacity-85">
+                      {idx === 1 ? 'Lower Guest Window' : 'Upper Guest Window'} · Active
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onEndGuestAtSlot(idx)}
+                  className="px-3.5 py-1.5 rounded-full bg-[#1A0E07] text-[#F6D365] text-[10px] font-extrabold shrink-0 cursor-pointer"
+                >
+                  Remove
+                </button>
+              </div>
+            ) : null
           )}
 
           {pendingJoinRequests.map((req) => (
@@ -1148,7 +1160,7 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
             </div>
           ))}
 
-          {candidateViewers.length === 0 && !activeGuest && pendingJoinRequests.length === 0 ? (
+          {candidateViewers.length === 0 && activeCount === 0 && pendingJoinRequests.length === 0 ? (
             <div className="rounded-2xl option-card p-5 text-center space-y-1">
               <UserPlus className="w-5 h-5 text-[#D6C2AA] mx-auto" />
               <p className="text-xs font-extrabold text-[#FBF6EF]">No Active Viewers Yet</p>
@@ -1179,7 +1191,7 @@ export const StudioGuestLiveSheet: React.FC<GuestLiveSheetProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    onInviteGuest(v);
+                    onInviteGuest(v, targetSlotIndex ?? undefined);
                     onClose();
                   }}
                   className="px-3.5 py-1.5 rounded-full pill-gradient-active text-[10px] font-extrabold shrink-0 cursor-pointer"

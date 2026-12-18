@@ -53,15 +53,18 @@ import {
   updateLiveRoomSession,
 } from '../firebase';
 import {
+  claimRoomSeatRemote,
   computePkScoresFromGiftEvents,
   computeTopSupportersFromEvents,
   CreatorStudioRoomGiftEventRecord,
   determinePkWinner,
   ensureStarterWalletOnce,
+  initializeHostRoomSeats,
   joinOrPulseRoomPresence,
   leaveRoomPresence,
   LiveRoomAccessGrantRecord,
   LiveRoomPresenceRecord,
+  LiveRoomSeatRecord,
   sendCreatorStudioGiftTransaction,
   STARTER_DIAMOND_ALLOCATION,
   subscribeToCreatorStudioPkGiftEvents,
@@ -69,7 +72,10 @@ import {
   subscribeToMyPrivateRoomAccess,
   subscribeToRoomAccessGrants,
   subscribeToRoomPresence,
+  subscribeToRoomSeats,
   toRoomGiftOverlayEvent,
+  updateRoomSeatMediaRemote,
+  vacateRoomSeatRemote,
 } from '../services/creatorStudioService';
 import {
   CreatorTheme,
@@ -101,7 +107,9 @@ import {
   ViewerSheetKind,
 } from './studio/CreatorStudioModals';
 import { PkBattleStage, PkResultState } from './studio/PkBattleStage';
+import { SoloGuestWindow } from './studio/SoloGuestWindow';
 import { StudioAvatar } from './studio/StudioAvatar';
+import { useLiveRoomWebRtc } from './studio/useLiveRoomWebRtc';
 import {
   createStudioBackdropDataUrl,
   FaceFilterPreset,
@@ -212,11 +220,18 @@ const DEFAULT_MUSIC_TRACKS: StudioMusicTrack[] = [
   { id: 'trk3', title: 'Violet Sunset.mp3', tag: 'Default MP3', url: '', freq: 392.0 },
 ];
 
-const BUBBLE_ICONS = ['❤️', '👍', '💖', '🩷', '💜', '👍🏻'];
+const BUBBLE_ICONS = ['❤️', '💖', '🩷', '💜', '🧡', '💛'];
+const HEART_BUBBLE_ICONS = ['❤️', '💖', '🩷', '💜', '🧡', '💛', '❤️‍🔥'];
 const BUBBLE_GRADIENTS = [
   'linear-gradient(135deg, rgba(246,211,101,0.94), rgba(212,175,55,0.92))',
   'linear-gradient(135deg, rgba(212,175,55,0.92), rgba(185,119,41,0.92))',
   'linear-gradient(135deg, rgba(251,246,239,0.96), rgba(243,229,208,0.96))',
+];
+const HEART_BUBBLE_GRADIENTS = [
+  'linear-gradient(135deg, rgba(255,107,139,0.92), rgba(225,29,72,0.88))',
+  'linear-gradient(135deg, rgba(246,211,101,0.92), rgba(212,175,55,0.90))',
+  'linear-gradient(135deg, rgba(251,113,133,0.92), rgba(190,24,93,0.88))',
+  'linear-gradient(135deg, rgba(244,114,182,0.92), rgba(168,85,247,0.88))',
 ];
 
 function mapInitialMode(
@@ -241,6 +256,96 @@ function mapModeToFirebase(mode: StudioModeLabel): CreatorStudioMode {
   if (mode === 'Audio Room') return 'audio_room';
   if (mode === 'Private Room') return 'private_room';
   return 'live';
+}
+
+function detectTrackFacingMode(
+  track: MediaStreamTrack | undefined,
+  fallback: 'user' | 'environment'
+): 'user' | 'environment' {
+  if (!track) return fallback;
+  try {
+    const settings = track.getSettings?.();
+    if (settings?.facingMode === 'environment') return 'environment';
+    if (settings?.facingMode === 'user') return 'user';
+  } catch {
+    // ignore getSettings errors
+  }
+  const label = (track.label || '').toLowerCase();
+  if (/back|rear|environment|world/.test(label)) return 'environment';
+  if (/front|user|face|facetime|integrated/.test(label)) return 'user';
+  return fallback;
+}
+
+async function applyProfessionalCameraCapabilities(
+  track: MediaStreamTrack | undefined
+): Promise<void> {
+  if (!track || typeof track.getCapabilities !== 'function') return;
+  try {
+    const caps = track.getCapabilities() as MediaTrackCapabilities & {
+      focusMode?: string[];
+      exposureMode?: string[];
+      whiteBalanceMode?: string[];
+      exposureCompensation?: { min?: number; max?: number };
+    };
+    const adv: Record<string, unknown> = {};
+    if (Array.isArray(caps.focusMode) && caps.focusMode.includes('continuous')) {
+      adv.focusMode = 'continuous';
+    }
+    if (Array.isArray(caps.exposureMode) && caps.exposureMode.includes('continuous')) {
+      adv.exposureMode = 'continuous';
+    }
+    if (Array.isArray(caps.whiteBalanceMode) && caps.whiteBalanceMode.includes('continuous')) {
+      adv.whiteBalanceMode = 'continuous';
+    }
+    if (
+      caps.exposureCompensation &&
+      typeof caps.exposureCompensation.min === 'number' &&
+      typeof caps.exposureCompensation.max === 'number' &&
+      caps.exposureCompensation.max > 0
+    ) {
+      adv.exposureCompensation = Math.min(
+        caps.exposureCompensation.max,
+        Math.max(caps.exposureCompensation.min, 0.2)
+      );
+    }
+    if (Object.keys(adv).length > 0 && typeof track.applyConstraints === 'function') {
+      await track.applyConstraints({
+        advanced: [adv],
+      } as MediaTrackConstraints);
+    }
+  } catch {
+    // Unsupported capability constraints on some webcams/browsers — non-fatal
+  }
+}
+
+async function findPrimaryCameraDeviceId(
+  facing: 'user' | 'environment'
+): Promise<string | undefined> {
+  if (typeof navigator === 'undefined' || !navigator.mediaDevices?.enumerateDevices) {
+    return undefined;
+  }
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoDevices = devices.filter((d) => d.kind === 'videoinput' && Boolean(d.deviceId));
+    if (videoDevices.length <= 1) return undefined;
+    if (facing === 'environment') {
+      const primaryRear = videoDevices.find(
+        (d) =>
+          /back|rear|environment|world/i.test(d.label) &&
+          !/ultra|wide|macro|depth|tele|0\.5x/i.test(d.label)
+      );
+      const anyRear = videoDevices.find((d) =>
+        /back|rear|environment|world/i.test(d.label)
+      );
+      return primaryRear?.deviceId || anyRear?.deviceId || videoDevices[1]?.deviceId;
+    }
+    const primaryFront = videoDevices.find((d) =>
+      /front|user|face|facetime|integrated/i.test(d.label)
+    );
+    return primaryFront?.deviceId || videoDevices[0]?.deviceId;
+  } catch {
+    return undefined;
+  }
 }
 
 export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
@@ -345,6 +450,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
   const sharedVideoRef = useRef<HTMLVideoElement | null>(null);
   const activeStreamRef = useRef<MediaStream | null>(null);
+  const [hostStreamState, setHostStreamState] = useState<MediaStream | null>(null);
   const cameraSeqRef = useRef<number>(0);
   const stageContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -362,6 +468,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       });
       activeStreamRef.current = null;
     }
+    setHostStreamState(null);
     setRealCamReady(false);
     if (sharedVideoRef.current) {
       sharedVideoRef.current.srcObject = null;
@@ -394,37 +501,25 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
       stopHardwareCamera();
       const isBack = facing === 'environment';
-
-      // Inspect enumerated cameras for crisp Front vs Back switching on multi-lens phones/laptops
-      let preferredDeviceId: string | undefined;
-      try {
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoDevices = devices.filter((d) => d.kind === 'videoinput');
-        if (videoDevices.length > 1) {
-          const backMatch = videoDevices.find((d) =>
-            /back|rear|environment|world/i.test(d.label)
-          );
-          const frontMatch = videoDevices.find((d) =>
-            /front|user|face|facetime|integrated/i.test(d.label)
-          );
-          if (isBack) {
-            preferredDeviceId = backMatch?.deviceId || videoDevices[videoDevices.length - 1]?.deviceId;
-          } else {
-            preferredDeviceId = frontMatch?.deviceId || videoDevices[0]?.deviceId;
-          }
-        }
-      } catch {
-        // enumerateDevices label access optional before permission
-      }
+      const preferredDeviceId = await findPrimaryCameraDeviceId(facing);
 
       const attempts: MediaStreamConstraints[] = [
+        {
+          video: {
+            facingMode: { exact: facing },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30, min: 24 },
+          },
+          audio: false,
+        },
         ...(preferredDeviceId
           ? [
               {
                 video: {
                   deviceId: { exact: preferredDeviceId },
-                  width: { ideal: 1920 },
-                  height: { ideal: 1080 },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
                   frameRate: { ideal: 30 },
                 },
                 audio: false,
@@ -434,17 +529,9 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         {
           video: {
             facingMode: isBack ? { ideal: 'environment' } : { ideal: 'user' },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 },
-            frameRate: { ideal: 30 },
-          },
-          audio: false,
-        },
-        {
-          video: {
-            facingMode: isBack ? { ideal: 'environment' } : { ideal: 'user' },
             width: { ideal: 1280 },
             height: { ideal: 720 },
+            frameRate: { ideal: 30 },
           },
           audio: false,
         },
@@ -466,13 +553,18 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             });
             return false;
           }
-          if (stream && stream.getVideoTracks().length > 0) {
+          const track = stream.getVideoTracks()[0];
+          if (stream && track) {
+            await applyProfessionalCameraCapabilities(track);
+            const actualFacing = detectTrackFacingMode(track, facing);
             activeStreamRef.current = stream;
+            setHostStreamState(stream);
+            setCameraFacing(actualFacing);
             setRealCamReady(true);
             setCameraBlockedHint(false);
             await attachStreamToSharedVideo(stream);
             if (userInitiated) {
-              onShowToast(isBack ? 'Back HD camera ON' : 'Front HD camera ON');
+              onShowToast(actualFacing === 'environment' ? 'Back HD camera ON' : 'Front HD camera ON');
             }
             return true;
           }
@@ -513,7 +605,6 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
   const handleFlipCamera = () => {
     const next: 'user' | 'environment' = cameraFacing === 'user' ? 'environment' : 'user';
-    setCameraFacing(next);
     void requestHardwareCamera(next, true);
   };
 
@@ -599,6 +690,12 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
           filterId: selectedFaceFilterId,
         });
         setActiveRoom(room);
+        void initializeHostRoomSeats({
+          roomId: room.roomId,
+          hostUid: user.uid,
+          hostName: effectiveName,
+          hostAvatar: effectiveAvatar,
+        }).catch(() => {});
         onLiveStarted?.(room);
       } catch {
         // Fallback smoothly to studio screen even if Firestore quota or rules delay
@@ -612,16 +709,18 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   };
 
   /* =========================================================================
-     FIREBASE REAL-TIME SUBSCRIPTIONS (ROOM, MESSAGES, GIFTS, PRESENCE, PK)
+     FIREBASE REAL-TIME SUBSCRIPTIONS (ROOM, MESSAGES, GIFTS, PRESENCE, SEATS, PK)
      ========================================================================= */
   const [roomMessages, setRoomMessages] = useState<LiveRoomMessageRecord[]>([]);
   const [roomPresence, setRoomPresence] = useState<LiveRoomPresenceRecord[]>([]);
+  const [roomSeats, setRoomSeats] = useState<LiveRoomSeatRecord[]>([]);
   const [joinRequests, setJoinRequests] = useState<LiveRoomJoinRequestRecord[]>([]);
   const [accessGrants, setAccessGrants] = useState<LiveRoomAccessGrantRecord[]>([]);
   const [pkInvites, setPkInvites] = useState<PkInviteRecord[]>([]);
   const [roomGiftEvents, setRoomGiftEvents] = useState<CreatorStudioRoomGiftEventRecord[]>([]);
   const [pkGiftEvents, setPkGiftEvents] = useState<CreatorStudioRoomGiftEventRecord[]>([]);
   const [localBeansEarned, setLocalBeansEarned] = useState(0);
+  const hostInitializedSeatsRoomRef = useRef<string>('');
 
   // Starter Diamond 2,500 one-time ensure
   useEffect(() => {
@@ -630,12 +729,16 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   }, [user?.uid]);
 
   useEffect(() => {
-    if (!currentRoomId) return;
+    if (!currentRoomId) {
+      setRoomSeats([]);
+      return;
+    }
     const unsubRoom = subscribeToLiveRoom(currentRoomId, (r) => {
       if (r) setActiveRoom(r);
     });
     const unsubMsgs = subscribeToLiveRoomMessages(currentRoomId, setRoomMessages);
     const unsubPresence = subscribeToRoomPresence(currentRoomId, setRoomPresence);
+    const unsubSeats = subscribeToRoomSeats(currentRoomId, setRoomSeats);
     const isPrivateRoom = Boolean(
       activeRoom?.isPrivate || watchingRoom?.isPrivate || currentMode === 'Private Room'
     );
@@ -666,6 +769,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       unsubRoom();
       unsubMsgs();
       unsubPresence();
+      unsubSeats();
       unsubGifts();
       unsubReqs();
       unsubGrants();
@@ -679,6 +783,43 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     currentMode,
     activeUid,
     user?.uid,
+  ]);
+
+  // Safeguard: ensure Firestore seats exist if host enters Creator Live with an active room
+  useEffect(() => {
+    if (
+      flowScreen !== 'creator' ||
+      !currentRoomId ||
+      !user?.uid ||
+      activeRoom?.hostUid !== user.uid ||
+      hostInitializedSeatsRoomRef.current === currentRoomId
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (hostInitializedSeatsRoomRef.current === currentRoomId) return;
+      const hasInitializedHost = roomSeats.some(
+        (s) => s.seatIndex === 0 && s.isHost && s.occupantUid === user.uid
+      );
+      if (!hasInitializedHost) {
+        hostInitializedSeatsRoomRef.current = currentRoomId;
+        void initializeHostRoomSeats({
+          roomId: currentRoomId,
+          hostUid: user.uid,
+          hostName: effectiveName,
+          hostAvatar: effectiveAvatar,
+        }).catch(() => {});
+      }
+    }, 900);
+    return () => window.clearTimeout(timer);
+  }, [
+    flowScreen,
+    currentRoomId,
+    user?.uid,
+    activeRoom?.hostUid,
+    roomSeats,
+    effectiveName,
+    effectiveAvatar,
   ]);
 
   // Room Presence heartbeat
@@ -1086,16 +1227,250 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   };
 
   /* =========================================================================
-     GUEST LIVE STATE (CREATOR + VIEWER AUTO-CAMERA ON JOIN)
+     GUEST LIVE STATE (FIXED 2 STACKED WINDOWS + LOWER-SLOT FIRST + SYNC + RTC)
      ========================================================================= */
-  const [creatorActiveGuest, setCreatorActiveGuest] = useState<StudioPersonProfile | null>(null);
+
+  // Local fallback slots ([0] = Upper Window, [1] = Lower Primary Window)
+  const [creatorGuestSlots, setCreatorGuestSlots] = useState<
+    [StudioPersonProfile | null, StudioPersonProfile | null]
+  >([null, null]);
+  const [guestSheetTargetSlot, setGuestSheetTargetSlot] = useState<number | null>(null);
   const [viewerJoinedLive, setViewerJoinedLive] = useState(false);
-  const [viewerGuestCamOn, setViewerGuestCamOn] = useState(true);
+  const [viewerGuestCamOn, setViewerGuestCamOn] = useState(false);
+  const [guestCamFacing, setGuestCamFacing] = useState<'user' | 'environment'>('user');
   const [guestCamReady, setGuestCamReady] = useState(false);
-  const viewerGuestVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [guestVideoStream, setGuestVideoStream] = useState<MediaStream | null>(null);
   const viewerGuestStreamRef = useRef<MediaStream | null>(null);
+  const guestCamSeqRef = useRef<number>(0);
+
+  const [guestMicReady, setGuestMicReady] = useState(false);
+  const [guestMicMuted, setGuestMicMuted] = useState(false);
+  const [guestAudioLevel, setGuestAudioLevel] = useState(0);
+  const [guestAudioBands, setGuestAudioBands] = useState<
+    [number, number, number, number, number]
+  >([0, 0, 0, 0, 0]);
+  const guestMicStreamRef = useRef<MediaStream | null>(null);
+  const [guestMicStreamState, setGuestMicStreamState] = useState<MediaStream | null>(null);
+
+  // Firestore Seat 1 -> Upper Slot (0), Firestore Seat 2 -> Lower Slot (1)
+  const upperSeatRecord = useMemo(
+    () => roomSeats.find((s) => s.seatIndex === 1) || null,
+    [roomSeats]
+  );
+  const lowerSeatRecord = useMemo(
+    () => roomSeats.find((s) => s.seatIndex === 2) || null,
+    [roomSeats]
+  );
+  const hasRemoteSeats = Boolean(currentRoomId && user?.uid && roomSeats.length > 0);
+
+  const resolvedGuestSlots = useMemo(() => {
+    const toPerson = (seat: LiveRoomSeatRecord | null): StudioPersonProfile | null => {
+      if (!seat || !seat.occupantUid) return null;
+      return {
+        id: seat.occupantUid,
+        uid: seat.occupantUid,
+        name: seat.occupantName || 'Guest',
+        userId: seat.occupantPublicId || getMeeiPublicId(seat.occupantUid),
+        idLevel: 'GUEST',
+        avatar: seat.occupantAvatar || '',
+      };
+    };
+
+    const selfPerson: StudioPersonProfile = {
+      id: activeUid,
+      uid: activeUid,
+      name: effectiveName,
+      userId: effectivePublicId,
+      idLevel: 'GUEST',
+      avatar: effectiveAvatar,
+    };
+
+    const upperPerson = hasRemoteSeats ? toPerson(upperSeatRecord) : creatorGuestSlots[0];
+    const lowerPerson = hasRemoteSeats ? toPerson(lowerSeatRecord) : creatorGuestSlots[1];
+
+    let slot0: {
+      person: StudioPersonProfile;
+      seat: LiveRoomSeatRecord | null;
+      cameraOn: boolean;
+      cameraFacing: 'user' | 'environment';
+      micOn: boolean;
+    } | null = upperPerson
+      ? {
+          person: upperPerson,
+          seat: upperSeatRecord,
+          cameraOn: Boolean(upperSeatRecord?.cameraOn),
+          cameraFacing: upperSeatRecord?.cameraFacing === 'environment' ? 'environment' : 'user',
+          micOn: upperSeatRecord ? upperSeatRecord.micOn : true,
+        }
+      : null;
+
+    let slot1: {
+      person: StudioPersonProfile;
+      seat: LiveRoomSeatRecord | null;
+      cameraOn: boolean;
+      cameraFacing: 'user' | 'environment';
+      micOn: boolean;
+    } | null = lowerPerson
+      ? {
+          person: lowerPerson,
+          seat: lowerSeatRecord,
+          cameraOn: Boolean(lowerSeatRecord?.cameraOn),
+          cameraFacing: lowerSeatRecord?.cameraFacing === 'environment' ? 'environment' : 'user',
+          micOn: lowerSeatRecord ? lowerSeatRecord.micOn : true,
+        }
+      : null;
+
+    // If locally joined in Viewer fallback mode before Firestore sync, place ONLY in Lower slot (1) first
+    if (!hasRemoteSeats && viewerJoinedLive) {
+      const alreadyPlaced =
+        slot0?.person.uid === activeUid || slot1?.person.uid === activeUid;
+      if (!alreadyPlaced) {
+        if (!slot1) {
+          slot1 = {
+            person: selfPerson,
+            seat: null,
+            cameraOn: viewerGuestCamOn,
+            cameraFacing: guestCamFacing,
+            micOn: !guestMicMuted,
+          };
+        } else if (!slot0) {
+          slot0 = {
+            person: selfPerson,
+            seat: null,
+            cameraOn: viewerGuestCamOn,
+            cameraFacing: guestCamFacing,
+            micOn: !guestMicMuted,
+          };
+        }
+      }
+    }
+
+    // Strict deduplication: a single guest can NEVER occupy both upper and lower windows (prefer Lower slot 1)
+    if (slot0 && slot1 && slot0.person.uid === slot1.person.uid) {
+      slot0 = null;
+    }
+
+    return [slot0, slot1] as const;
+  }, [
+    activeUid,
+    effectiveName,
+    effectivePublicId,
+    effectiveAvatar,
+    hasRemoteSeats,
+    upperSeatRecord,
+    lowerSeatRecord,
+    creatorGuestSlots,
+    viewerJoinedLive,
+    viewerGuestCamOn,
+    guestCamFacing,
+    guestMicMuted,
+  ]);
+
+  const resolvedGuestPersons: [StudioPersonProfile | null, StudioPersonProfile | null] = useMemo(
+    () => [resolvedGuestSlots[0]?.person || null, resolvedGuestSlots[1]?.person || null],
+    [resolvedGuestSlots]
+  );
+
+  const myOccupiedSeat = useMemo(() => {
+    if (lowerSeatRecord?.occupantUid === activeUid) return lowerSeatRecord;
+    if (upperSeatRecord?.occupantUid === activeUid) return upperSeatRecord;
+    return null;
+  }, [lowerSeatRecord, upperSeatRecord, activeUid]);
+
+  const isSelfSeatedAsGuest = useMemo(
+    () =>
+      Boolean(
+        myOccupiedSeat ||
+          viewerJoinedLive ||
+          resolvedGuestSlots.some((entry) => entry?.person.uid === activeUid)
+      ),
+    [myOccupiedSeat, viewerJoinedLive, resolvedGuestSlots, activeUid]
+  );
+
+  const assignGuestToCreatorSlot = useCallback(
+    (person: StudioPersonProfile, preferredSlot?: number) => {
+      // Determine target slot: always prefer Lower slot (1) unless Upper (0) explicitly requested while vacant
+      const current0 = resolvedGuestSlots[0]?.person;
+      const current1 = resolvedGuestSlots[1]?.person;
+      if (current0?.uid === person.uid || current1?.uid === person.uid) {
+        return;
+      }
+
+      const targetSlotIndex =
+        preferredSlot === 0 && !current0
+          ? 0
+          : preferredSlot === 1 && !current1
+          ? 1
+          : !current1
+          ? 1
+          : !current0
+          ? 0
+          : 1;
+
+      if (hasRemoteSeats && currentRoomId && user?.uid) {
+        const targetSeatIdx = targetSlotIndex === 0 ? 1 : 2;
+        const targetSeat = roomSeats.find((s) => s.seatIndex === targetSeatIdx) || {
+          seatIndex: targetSeatIdx,
+          isHost: false,
+          locked: false,
+          micOn: true,
+          cameraOn: false,
+          cameraFacing: 'user' as const,
+          occupantUid: '',
+          updatedAtMs: Date.now(),
+        };
+        void claimRoomSeatRemote({
+          roomId: currentRoomId,
+          seat: targetSeat,
+          uid: person.uid,
+          displayName: person.name,
+          avatar: person.avatar,
+          cameraOn: false,
+          cameraFacing: 'user',
+          micOn: true,
+        }).catch(() => {});
+      }
+
+      setCreatorGuestSlots((prev) => {
+        if (prev.some((g) => g?.uid === person.uid)) return prev;
+        const next: [StudioPersonProfile | null, StudioPersonProfile | null] = [...prev];
+        if (preferredSlot === 0 && !next[0]) {
+          next[0] = person;
+        } else if (!next[1]) {
+          next[1] = person;
+        } else if (!next[0]) {
+          next[0] = person;
+        } else {
+          next[1] = person;
+        }
+        return next;
+      });
+    },
+    [resolvedGuestSlots, hasRemoteSeats, currentRoomId, user?.uid, roomSeats]
+  );
+
+  const removeCreatorGuestAtSlot = useCallback(
+    (slotIndex: number) => {
+      if (hasRemoteSeats && currentRoomId && user?.uid) {
+        const seatToVacate = slotIndex === 0 ? upperSeatRecord : lowerSeatRecord;
+        if (seatToVacate?.occupantUid) {
+          void vacateRoomSeatRemote({
+            roomId: currentRoomId,
+            seat: seatToVacate,
+          }).catch(() => {});
+        }
+      }
+      setCreatorGuestSlots((prev) => {
+        const next: [StudioPersonProfile | null, StudioPersonProfile | null] = [...prev];
+        next[slotIndex] = null;
+        return next;
+      });
+    },
+    [hasRemoteSeats, currentRoomId, user?.uid, upperSeatRecord, lowerSeatRecord]
+  );
 
   const stopViewerGuestCamera = useCallback(() => {
+    guestCamSeqRef.current += 1;
     if (viewerGuestStreamRef.current) {
       viewerGuestStreamRef.current.getTracks().forEach((t) => {
         try {
@@ -1106,44 +1481,383 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       });
       viewerGuestStreamRef.current = null;
     }
+    setGuestVideoStream(null);
     setGuestCamReady(false);
-    if (viewerGuestVideoRef.current) {
-      viewerGuestVideoRef.current.srcObject = null;
-    }
   }, []);
 
-  const startGuestLiveCameraStream = useCallback(async () => {
-    stopViewerGuestCamera();
-    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) return false;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 854 } },
-        audio: false,
-      });
-      if (stream && stream.getVideoTracks().length > 0) {
-        viewerGuestStreamRef.current = stream;
-        setGuestCamReady(true);
-        if (viewerGuestVideoRef.current) {
-          viewerGuestVideoRef.current.srcObject = stream;
-          await viewerGuestVideoRef.current.play().catch(() => {});
+  const stopGuestMicStream = useCallback(() => {
+    if (guestMicStreamRef.current) {
+      guestMicStreamRef.current.getTracks().forEach((t) => {
+        try {
+          t.stop();
+        } catch {
+          // ignore
         }
+      });
+      guestMicStreamRef.current = null;
+    }
+    setGuestMicStreamState(null);
+    setGuestMicReady(false);
+    setGuestAudioLevel(0);
+    setGuestAudioBands([0, 0, 0, 0, 0]);
+  }, []);
+
+  const startGuestMicStream = useCallback(async () => {
+    if (guestMicStreamRef.current) {
+      const liveTrack = guestMicStreamRef.current
+        .getAudioTracks()
+        .find((t) => t.readyState === 'live');
+      if (liveTrack) {
+        liveTrack.enabled = !guestMicMuted;
+        setGuestMicStreamState(guestMicStreamRef.current);
+        setGuestMicReady(true);
+        return true;
+      }
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      setGuestMicReady(false);
+      return false;
+    }
+    try {
+      const micStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+      if (micStream && micStream.getAudioTracks().length > 0) {
+        micStream.getAudioTracks().forEach((t) => {
+          t.enabled = !guestMicMuted;
+        });
+        guestMicStreamRef.current = micStream;
+        setGuestMicStreamState(micStream);
+        setGuestMicReady(true);
         return true;
       }
     } catch {
-      // Permission denied or camera unavailable; PIP falls back cleanly to avatar
+      setGuestMicReady(false);
     }
     return false;
-  }, [stopViewerGuestCamera]);
+  }, [guestMicMuted]);
+
+  const startGuestLiveCameraStream = useCallback(
+    async (facing: 'user' | 'environment'): Promise<{ ok: boolean; actualFacing: 'user' | 'environment' }> => {
+      const seq = ++guestCamSeqRef.current;
+
+      if (viewerGuestStreamRef.current) {
+        viewerGuestStreamRef.current.getTracks().forEach((t) => {
+          try {
+            t.stop();
+          } catch {
+            // ignore
+          }
+        });
+        viewerGuestStreamRef.current = null;
+      }
+
+      if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+        setGuestVideoStream(null);
+        setGuestCamReady(false);
+        return { ok: false, actualFacing: facing };
+      }
+
+      const isBack = facing === 'environment';
+      const preferredDeviceId = await findPrimaryCameraDeviceId(facing);
+
+      // Prefer exact facingMode at natural sensor HD 16:9 so portrait 3:4 crop frames face naturally without sudden zoom
+      const attempts: MediaStreamConstraints[] = [
+        {
+          video: {
+            facingMode: { exact: facing },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30, min: 24 },
+          },
+          audio: false,
+        },
+        ...(preferredDeviceId
+          ? [
+              {
+                video: {
+                  deviceId: { exact: preferredDeviceId },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                  frameRate: { ideal: 30 },
+                },
+                audio: false,
+              },
+            ]
+          : []),
+        {
+          video: {
+            facingMode: isBack ? { ideal: 'environment' } : { ideal: 'user' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+            frameRate: { ideal: 30 },
+          },
+          audio: false,
+        },
+        { video: { facingMode: isBack ? 'environment' : 'user' }, audio: false },
+        { video: true, audio: false },
+      ];
+
+      for (const constraints of attempts) {
+        if (seq !== guestCamSeqRef.current) {
+          return { ok: false, actualFacing: facing };
+        }
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (seq !== guestCamSeqRef.current) {
+            stream.getTracks().forEach((t) => {
+              try {
+                t.stop();
+              } catch {
+                // ignore
+              }
+            });
+            return { ok: false, actualFacing: facing };
+          }
+          const track = stream.getVideoTracks()[0];
+          if (stream && track) {
+            await applyProfessionalCameraCapabilities(track);
+            const actualFacing = detectTrackFacingMode(track, facing);
+            viewerGuestStreamRef.current = stream;
+            setGuestCamFacing(actualFacing);
+            setGuestVideoStream(stream);
+            setGuestCamReady(true);
+            return { ok: true, actualFacing };
+          }
+        } catch {
+          // try next fallback constraint
+        }
+      }
+
+      setGuestVideoStream(null);
+      setGuestCamReady(false);
+      return { ok: false, actualFacing: facing };
+    },
+    []
+  );
+
+  // Sync own microphone automatically if seated by host remotely
+  useEffect(() => {
+    if (isSelfSeatedAsGuest && !guestMicStreamRef.current && !guestMicMuted) {
+      void startGuestMicStream();
+    }
+  }, [isSelfSeatedAsGuest, guestMicMuted, startGuestMicStream]);
+
+  // Clean up camera/mic if host removes us from the seat remotely
+  useEffect(() => {
+    if (!hasRemoteSeats) return;
+    if (!myOccupiedSeat && (viewerJoinedLive || viewerGuestCamOn)) {
+      setViewerJoinedLive(false);
+      setViewerGuestCamOn(false);
+      stopViewerGuestCamera();
+      stopGuestMicStream();
+    }
+  }, [hasRemoteSeats, myOccupiedSeat, viewerJoinedLive, viewerGuestCamOn, stopViewerGuestCamera, stopGuestMicStream]);
+
+  // Real Web Audio API AnalyserNode monitor for guest microphone audio-reactive animation
+  useEffect(() => {
+    const stream = guestMicStreamState;
+    if (!isSelfSeatedAsGuest || !guestMicReady || guestMicMuted || !stream) {
+      setGuestAudioLevel(0);
+      setGuestAudioBands([0, 0, 0, 0, 0]);
+      return;
+    }
+
+    const audioTracks = stream.getAudioTracks();
+    if (audioTracks.length === 0) {
+      setGuestAudioLevel(0);
+      setGuestAudioBands([0, 0, 0, 0, 0]);
+      return;
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+
+    let closed = false;
+    let rafId: number | null = null;
+    let ctx: AudioContext | null = null;
+    let source: MediaStreamAudioSourceNode | null = null;
+    let analyser: AnalyserNode | null = null;
+
+    try {
+      ctx = new AudioCtx();
+      source = ctx.createMediaStreamSource(stream);
+      analyser = ctx.createAnalyser();
+      analyser.fftSize = 128;
+      analyser.smoothingTimeConstant = 0.72;
+      source.connect(analyser);
+
+      const timeData = new Uint8Array(analyser.fftSize);
+      const freqData = new Uint8Array(analyser.frequencyBinCount);
+      let lastPush = 0;
+
+      const tick = (now: number) => {
+        if (closed || !analyser) return;
+        const track = stream.getAudioTracks()[0];
+        if (!track || track.readyState !== 'live' || !track.enabled) {
+          setGuestAudioLevel(0);
+          setGuestAudioBands([0, 0, 0, 0, 0]);
+        } else if (now - lastPush >= 34) {
+          lastPush = now;
+          analyser.getByteTimeDomainData(timeData);
+          let sumSq = 0;
+          for (let i = 0; i < timeData.length; i += 1) {
+            const norm = (timeData[i] - 128) / 128;
+            sumSq += norm * norm;
+          }
+          const rms = Math.sqrt(sumSq / timeData.length);
+          const level = rms > 0.008 ? Math.min(1, Math.max(0, (rms - 0.006) * 14)) : 0;
+
+          analyser.getByteFrequencyData(freqData);
+          const bands: [number, number, number, number, number] = [0, 0, 0, 0, 0];
+          if (level > 0.015) {
+            const binStarts = [1, 3, 6, 10, 16];
+            for (let b = 0; b < 5; b += 1) {
+              const sIdx = binStarts[b];
+              const eIdx = Math.min(freqData.length - 1, sIdx + 2);
+              let total = 0;
+              let count = 0;
+              for (let j = sIdx; j <= eIdx; j += 1) {
+                total += freqData[j];
+                count += 1;
+              }
+              bands[b] = Math.min(1, (total / Math.max(1, count) / 255) * 1.45);
+            }
+          }
+          setGuestAudioLevel(level);
+          setGuestAudioBands(bands);
+        }
+        rafId = window.requestAnimationFrame(tick);
+      };
+
+      if (ctx.state === 'suspended') {
+        void ctx.resume().catch(() => {});
+      }
+      rafId = window.requestAnimationFrame(tick);
+    } catch {
+      setGuestAudioLevel(0);
+      setGuestAudioBands([0, 0, 0, 0, 0]);
+    }
+
+    return () => {
+      closed = true;
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+      try {
+        source?.disconnect();
+      } catch {
+        // ignore
+      }
+      try {
+        analyser?.disconnect();
+      } catch {
+        // ignore
+      }
+      if (ctx && ctx.state !== 'closed') {
+        ctx.close().catch(() => {});
+      }
+      setGuestAudioLevel(0);
+      setGuestAudioBands([0, 0, 0, 0, 0]);
+    };
+  }, [isSelfSeatedAsGuest, guestMicReady, guestMicMuted, guestMicStreamState]);
 
   useEffect(() => {
-    return () => stopViewerGuestCamera();
-  }, [stopViewerGuestCamera]);
+    return () => {
+      stopViewerGuestCamera();
+      stopGuestMicStream();
+    };
+  }, [stopViewerGuestCamera, stopGuestMicStream]);
+
+  const syncMySeatMedia = useCallback(
+    (patch: {
+      cameraOn?: boolean;
+      cameraFacing?: 'user' | 'environment';
+      micOn?: boolean;
+    }) => {
+      if (!currentRoomId || !user?.uid || !myOccupiedSeat) return;
+      void updateRoomSeatMediaRemote({
+        roomId: currentRoomId,
+        seat: myOccupiedSeat,
+        ...patch,
+      }).catch(() => {});
+    },
+    [currentRoomId, user?.uid, myOccupiedSeat]
+  );
+
+  const handleTapGuestWindowToggleCam = async () => {
+    if (!isSelfSeatedAsGuest) return;
+    if (viewerGuestCamOn) {
+      setViewerGuestCamOn(false);
+      stopViewerGuestCamera();
+      syncMySeatMedia({ cameraOn: false, cameraFacing: guestCamFacing, micOn: !guestMicMuted });
+      if (!guestMicStreamRef.current && !guestMicMuted) {
+        void startGuestMicStream();
+      }
+      onShowToast('Guest Camera OFF');
+    } else {
+      setViewerGuestCamOn(true);
+      const res = await startGuestLiveCameraStream(guestCamFacing);
+      if (res.ok) {
+        syncMySeatMedia({ cameraOn: true, cameraFacing: res.actualFacing, micOn: !guestMicMuted });
+      } else {
+        setViewerGuestCamOn(false);
+        syncMySeatMedia({ cameraOn: false, cameraFacing: guestCamFacing, micOn: !guestMicMuted });
+      }
+      if (!guestMicStreamRef.current && !guestMicMuted) {
+        void startGuestMicStream();
+      }
+      onShowToast(res.ok ? 'Guest Camera ON' : 'Allow camera permission in browser settings');
+    }
+  };
 
   const handleToggleViewerJoinGuest = async () => {
-    if (!viewerJoinedLive) {
+    if (!isSelfSeatedAsGuest) {
       setViewerJoinedLive(true);
-      setViewerGuestCamOn(true);
+      setViewerGuestCamOn(false);
+
       if (currentRoomId && user?.uid) {
+        // Place joining guest ONLY in Lower slot (Firestore seat 2) first; Upper (seat 1) only if Lower is occupied by another user
+        const seat2 = lowerSeatRecord || {
+          seatIndex: 2,
+          isHost: false,
+          locked: false,
+          micOn: true,
+          cameraOn: false,
+          cameraFacing: 'user' as const,
+          occupantUid: '',
+          updatedAtMs: Date.now(),
+        };
+        const seat1 = upperSeatRecord || {
+          seatIndex: 1,
+          isHost: false,
+          locked: false,
+          micOn: true,
+          cameraOn: false,
+          cameraFacing: 'user' as const,
+          occupantUid: '',
+          updatedAtMs: Date.now(),
+        };
+        const targetSeat = !seat2.occupantUid || seat2.occupantUid === user.uid ? seat2 : seat1;
+
+        if (!targetSeat.occupantUid || targetSeat.occupantUid === user.uid) {
+          void claimRoomSeatRemote({
+            roomId: currentRoomId,
+            seat: targetSeat,
+            uid: user.uid,
+            displayName: effectiveName,
+            avatar: effectiveAvatar,
+            cameraOn: false,
+            cameraFacing: guestCamFacing,
+            micOn: !guestMicMuted,
+          }).catch(() => {});
+        }
+
         void sendLiveRoomJoinRequest({
           roomId: currentRoomId,
           requesterUid: user.uid,
@@ -1151,29 +1865,73 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
           requestKind: 'guest_live',
         }).catch(() => {});
       }
-      await startGuestLiveCameraStream();
-      pushChatEntry('Join Live', `${effectiveName} joined the guest seat (Camera ON)!`, true);
-      onShowToast('Joined Guest Live · Camera ON');
+
+      const micOk = await startGuestMicStream();
+      pushChatEntry(
+        'Join Live',
+        `${effectiveName} joined the guest seat${micOk ? ' (Mic ON · Tap window for Camera)' : ''}!`,
+        true
+      );
+      onShowToast('Joined Guest Live · Tap your window to turn Camera ON');
     } else {
-      setViewerGuestCamOn(true);
-      if (!viewerGuestStreamRef.current) {
-        await startGuestLiveCameraStream();
-      }
-      onShowToast('Guest Camera ON');
+      await handleTapGuestWindowToggleCam();
     }
   };
 
-  const handleTapGuestPipToggleCam = async (e: React.MouseEvent) => {
+  const handleFlipGuestCamera = async (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (!viewerJoinedLive) return;
+    const targetFacing: 'user' | 'environment' =
+      guestCamFacing === 'user' ? 'environment' : 'user';
     if (viewerGuestCamOn) {
-      setViewerGuestCamOn(false);
-      stopViewerGuestCamera();
-      onShowToast('Guest Camera OFF');
+      const res = await startGuestLiveCameraStream(targetFacing);
+      if (res.ok) {
+        syncMySeatMedia({
+          cameraOn: true,
+          cameraFacing: res.actualFacing,
+          micOn: !guestMicMuted,
+        });
+        onShowToast(
+          res.actualFacing === 'environment' ? 'Guest Rear Camera' : 'Guest Front Camera'
+        );
+      } else {
+        onShowToast('Camera switch unavailable');
+      }
     } else {
-      setViewerGuestCamOn(true);
-      await startGuestLiveCameraStream();
-      onShowToast('Guest Camera ON');
+      setGuestCamFacing(targetFacing);
+      syncMySeatMedia({ cameraOn: false, cameraFacing: targetFacing, micOn: !guestMicMuted });
+    }
+  };
+
+  const handleToggleGuestMic = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!guestMicMuted && !guestMicReady) {
+      const ok = await startGuestMicStream();
+      syncMySeatMedia({ micOn: ok });
+      onShowToast(ok ? 'Guest Mic ON' : 'Allow microphone permission in browser settings');
+      return;
+    }
+    const nextMuted = !guestMicMuted;
+    setGuestMicMuted(nextMuted);
+    syncMySeatMedia({ micOn: !nextMuted });
+    if (!nextMuted) {
+      if (guestMicStreamRef.current) {
+        guestMicStreamRef.current.getAudioTracks().forEach((t) => {
+          t.enabled = true;
+        });
+        setGuestMicReady(true);
+      } else {
+        await startGuestMicStream();
+      }
+      onShowToast('Guest Mic ON');
+    } else {
+      if (guestMicStreamRef.current) {
+        guestMicStreamRef.current.getAudioTracks().forEach((t) => {
+          t.enabled = false;
+        });
+      }
+      setGuestAudioLevel(0);
+      setGuestAudioBands([0, 0, 0, 0, 0]);
+      onShowToast('Guest Mic Muted');
     }
   };
 
@@ -1182,6 +1940,17 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     setViewerJoinedLive(false);
     setViewerGuestCamOn(false);
     stopViewerGuestCamera();
+    stopGuestMicStream();
+    if (currentRoomId && user?.uid && myOccupiedSeat) {
+      void vacateRoomSeatRemote({
+        roomId: currentRoomId,
+        seat: myOccupiedSeat,
+      }).catch(() => {});
+    }
+    setCreatorGuestSlots((prev) => [
+      prev[0]?.uid === activeUid ? null : prev[0],
+      prev[1]?.uid === activeUid ? null : prev[1],
+    ]);
     onShowToast('Guest call ended');
   };
 
@@ -1851,20 +2620,22 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   const viewerStageRef = useRef<HTMLDivElement | null>(null);
   const rootFrameRef = useRef<HTMLDivElement | null>(null);
 
-  const spawnBubble = useCallback((x: number, y: number, fast: boolean) => {
+  const spawnBubble = useCallback((x: number, y: number, fast: boolean, heartBurst = false) => {
     const id = `bub_${Date.now()}_${Math.random()}`;
-    const icon = BUBBLE_ICONS[Math.floor(Math.random() * BUBBLE_ICONS.length)];
-    const bg = BUBBLE_GRADIENTS[Math.floor(Math.random() * BUBBLE_GRADIENTS.length)];
+    const pool = heartBurst ? HEART_BUBBLE_ICONS : BUBBLE_ICONS;
+    const gradPool = heartBurst ? HEART_BUBBLE_GRADIENTS : BUBBLE_GRADIENTS;
+    const icon = pool[Math.floor(Math.random() * pool.length)];
+    const bg = gradPool[Math.floor(Math.random() * gradPool.length)];
     const driftX = fast
-      ? `${(Math.random() * 64 - 32).toFixed(1)}px`
+      ? `${(Math.random() * 72 - 36).toFixed(1)}px`
       : `${(Math.random() * 28 - 22).toFixed(1)}px`;
     const durMs = fast
-      ? Math.round((0.95 + Math.random() * 0.55) * 1000)
+      ? Math.round((1.3 + Math.random() * 0.55) * 1000)
       : Math.round((3.4 + Math.random() * 1.4) * 1000);
-    const size = fast ? Math.round(30 + Math.random() * 10) : Math.round(28 + Math.random() * 6);
+    const size = fast ? Math.round(28 + Math.random() * 12) : Math.round(28 + Math.random() * 6);
 
     setBubbles((prev) => [
-      ...prev.slice(-36),
+      ...prev.slice(-42),
       { id, icon, bg, x, y, driftX, dur: `${(durMs / 1000).toFixed(2)}s`, size, fast },
     ]);
     window.setTimeout(() => {
@@ -1880,13 +2651,50 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     }, 620);
   }, []);
 
+  const spawnHeartBurstAt = useCallback(
+    (tapX: number, tapY: number, count = 7) => {
+      spawnRipple(tapX, tapY);
+      for (let i = 0; i < count; i += 1) {
+        window.setTimeout(() => {
+          spawnBubble(
+            tapX + (Math.random() * 44 - 22),
+            tapY + (Math.random() * 26 - 13),
+            true,
+            true
+          );
+        }, i * 45);
+      }
+      setHeartsLikesTotal((c) => c + 1);
+    },
+    [spawnBubble, spawnRipple]
+  );
+
+  const handleViewerScreenTap = useCallback(
+    (e: React.MouseEvent<HTMLDivElement>) => {
+      const target = e.target as HTMLElement;
+      if (
+        target.closest(
+          'button, input, textarea, select, form, a, [role="button"], .guest-pip-interactive, .minimized-live-card'
+        ) ||
+        !viewerStageRef.current
+      ) {
+        return;
+      }
+      const rect = viewerStageRef.current.getBoundingClientRect();
+      const tapX = e.clientX - rect.left;
+      const tapY = e.clientY - rect.top;
+      spawnHeartBurstAt(tapX, tapY, 7);
+    },
+    [spawnHeartBurstAt]
+  );
+
   const triggerFastBurst = useCallback(
     (count = 14) => {
       const w = viewerStageRef.current?.clientWidth || 390;
       const h = viewerStageRef.current?.clientHeight || 760;
       for (let i = 0; i < count; i += 1) {
         window.setTimeout(() => {
-          spawnBubble(w * 0.45 + Math.random() * (w * 0.48), h - 84 - Math.random() * 45, true);
+          spawnBubble(w * 0.45 + Math.random() * (w * 0.48), h - 84 - Math.random() * 45, true, true);
         }, i * 55);
       }
       setHeartsLikesTotal((c) => c + count);
@@ -1900,7 +2708,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     const id = window.setInterval(() => {
       const w = viewerStageRef.current?.clientWidth || 390;
       const h = viewerStageRef.current?.clientHeight || 760;
-      spawnBubble(w - 30 - Math.random() * 34, h - 84 - Math.random() * 24, false);
+      spawnBubble(w - 30 - Math.random() * 34, h - 84 - Math.random() * 24, false, true);
     }, 950);
     return () => window.clearInterval(id);
   }, [flowScreen, spawnBubble]);
@@ -2047,6 +2855,106 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   };
 
   /* =========================================================================
+     SOLO LIVE GUEST SIZING + WEBRTC STREAM HOOKS (MUST RUN BEFORE EARLY RETURNS)
+     ========================================================================= */
+  const activeTrack = musicTracks[currentTrackIdx] || musicTracks[0];
+  const isFullScreen1v1Pk =
+    pkActive &&
+    currentMode === '1V1 PK' &&
+    (flowScreen === 'creator' || flowScreen === 'viewer');
+
+  const soloStageViewportRef = useRef<HTMLDivElement | null>(null);
+  const [soloViewportSize, setSoloViewportSize] = useState<{ width: number; height: number }>({
+    width: 390,
+    height: 740,
+  });
+
+  useEffect(() => {
+    const el = soloStageViewportRef.current;
+    if (!el) return;
+
+    const updateDims = () => {
+      const rect = el.getBoundingClientRect();
+      const nextW = Math.round(rect.width);
+      const nextH = Math.round(rect.height);
+      if (nextW > 0 && nextH > 0) {
+        setSoloViewportSize((prev) =>
+          prev.width === nextW && prev.height === nextH
+            ? prev
+            : { width: nextW, height: nextH }
+        );
+      }
+    };
+
+    updateDims();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateDims);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [flowScreen, pkActive]);
+
+  const soloGuestLayout = useMemo(() => {
+    const stageW = soloViewportSize.width;
+    const stageH = soloViewportSize.height;
+    const showMusicChip = flowScreen === 'creator' && musicPlaying && Boolean(activeTrack);
+    const topOffsetPx = showMusicChip ? 126 : 102;
+    const gapPx = stageW >= 520 ? 10 : 8;
+    const bottomChatReservePx = Math.min(252, Math.max(176, Math.round(stageH * 0.30)));
+    const availStackH = Math.max(200, stageH - topOffsetPx - bottomChatReservePx);
+    const maxWinH = Math.floor((availStackH - gapPx) / 2);
+    const widthPx = Math.max(
+      76,
+      Math.min(132, Math.floor(stageW * 0.25), Math.floor((maxWinH * 3) / 4))
+    );
+    const heightPx = Math.round((widthPx * 4) / 3);
+    return { widthPx, heightPx, gapPx, topOffsetPx };
+  }, [soloViewportSize.width, soloViewportSize.height, flowScreen, musicPlaying, activeTrack]);
+
+  const rtcPeerUids = useMemo(
+    () => roomPresence.map((p) => p.uid).filter((uid) => uid !== activeUid),
+    [roomPresence, activeUid]
+  );
+
+  const { remoteHostStream, remoteGuestStreams, remoteGuestAudioMetrics } = useLiveRoomWebRtc({
+    enabled: Boolean(currentRoomId && user?.uid && user.uid !== 'guest_local' && !isFullScreen1v1Pk),
+    roomId: currentRoomId,
+    myUid: activeUid,
+    peerUids: rtcPeerUids,
+    isHostPublisher: flowScreen === 'creator' && !isFullScreen1v1Pk,
+    hostStream: cameraEnabled ? hostStreamState : null,
+    isGuestPublisher: isSelfSeatedAsGuest && !isFullScreen1v1Pk,
+    guestVideoStream: viewerGuestCamOn ? guestVideoStream : null,
+    guestMicStream: guestMicStreamState,
+  });
+
+  const viewerHostVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [viewerHostVideoReady, setViewerHostVideoReady] = useState(false);
+  const viewerEffectiveHostStream =
+    remoteHostStream || (!watchingRoom && cameraEnabled ? hostStreamState : null);
+
+  useEffect(() => {
+    const el = viewerHostVideoRef.current;
+    if (!el) return;
+    if (flowScreen !== 'viewer' || isFullScreen1v1Pk || !viewerEffectiveHostStream) {
+      if (el.srcObject) el.srcObject = null;
+      setViewerHostVideoReady(false);
+      return;
+    }
+    const liveTrack = viewerEffectiveHostStream
+      .getVideoTracks()
+      .find((t) => t.readyState === 'live');
+    if (!liveTrack) {
+      if (el.srcObject) el.srcObject = null;
+      setViewerHostVideoReady(false);
+      return;
+    }
+    if (el.srcObject !== viewerEffectiveHostStream) {
+      el.srcObject = viewerEffectiveHostStream;
+    }
+    void el.play().catch(() => {});
+  }, [flowScreen, isFullScreen1v1Pk, viewerEffectiveHostStream]);
+
+  /* =========================================================================
      EARLY SAFETY GATES: MODERATION / 18+ / PRIVATE ROOM LOCK
      ========================================================================= */
   if (activeModeration) {
@@ -2178,7 +3086,6 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
      RENDER UNIFIED LIVE STUDIO (PRE-LIVE | CREATOR LIVE | VIEWER LIVE)
      ========================================================================= */
   const displayRoomTitle = roomTitle.trim() || `${effectiveName} Live Studio`;
-  const activeTrack = musicTracks[currentTrackIdx] || musicTracks[0];
   const activeQuality =
     VIEWER_QUALITY_PRESETS.find((q) => q.id === selectedQualityId) || VIEWER_QUALITY_PRESETS[0];
   const viewerStageImgSrc =
@@ -2189,11 +3096,6 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       : cameraFacing === 'environment'
       ? backBackdropUrl
       : frontBackdropUrl;
-
-  const isFullScreen1v1Pk =
-    pkActive &&
-    currentMode === '1V1 PK' &&
-    (flowScreen === 'creator' || flowScreen === 'viewer');
 
   return (
     <div
@@ -2258,7 +3160,10 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       )}
 
       {/* Main Viewport Area Below Top Flow Switcher */}
-      <div className="relative flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div
+        ref={soloStageViewportRef}
+        className="relative flex-1 min-h-0 flex flex-col overflow-hidden"
+      >
         {/* ===================================================================
             PREMIUM BIGO-STYLE 1V1 PK FULL-SCREEN STAGE (CREATOR + VIEWER)
             =================================================================== */}
@@ -2378,7 +3283,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                 : void handleToggleViewerJoinGuest()
             }
             guestPendingCount={joinRequests.length}
-            viewerJoinedLive={viewerJoinedLive}
+            viewerJoinedLive={isSelfSeatedAsGuest}
             onOpenPkSheet={() => setCreatorSheet((s) => (s === 'pk' ? null : 'pk'))}
             onOpenGiftSheet={() =>
               flowScreen === 'creator'
@@ -3119,38 +4024,67 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               </div>
             )}
 
-            {/* Creator Active Guest PIP Card */}
-            {creatorActiveGuest && (
-              <div className="absolute right-3.5 top-24 z-20 w-24 h-32 rounded-2xl overflow-hidden border-2 border-[#E6B84C]/45 shadow-xl bg-[#281910]">
-                <StudioAvatar
-                  src={creatorActiveGuest.avatar}
-                  alt={creatorActiveGuest.name}
-                  fallbackLabel={creatorActiveGuest.name}
-                  className="w-full h-full object-cover"
-                />
-                <div className="absolute inset-x-0 bottom-0 bg-[#281910]/95 border-t border-[#E6B84C]/40 p-1.5 flex items-center justify-between">
-                  <span className="text-[9px] font-extrabold text-[#FBF6EF] truncate">
-                    {creatorActiveGuest.name.split(' ')[0]}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCreatorActiveGuest(null);
-                      onShowToast('Guest removed');
+            {/* Two Fixed Vertically Stacked Guest Video Windows on Host Solo Live Screen (z-20, always below comments z-30) */}
+            <div
+              aria-label="Host Solo Live Guest Windows"
+              style={{
+                top: `${soloGuestLayout.topOffsetPx}px`,
+                gap: `${soloGuestLayout.gapPx}px`,
+              }}
+              className="pointer-events-none absolute right-3 z-20 flex flex-col items-end"
+            >
+              {[0, 1].map((slotIdx) => {
+                const entry = resolvedGuestSlots[slotIdx];
+                const slotGuest = entry?.person || null;
+                const isOwn = Boolean(slotGuest && slotGuest.uid === activeUid);
+                const remoteStream =
+                  !isOwn && slotGuest ? remoteGuestStreams[slotGuest.uid] || null : null;
+                const remoteMetrics =
+                  !isOwn && slotGuest ? remoteGuestAudioMetrics[slotGuest.uid] : undefined;
+                const hasRemoteVideo = Boolean(
+                  remoteStream?.getVideoTracks().some((t) => t.readyState === 'live')
+                );
+                return (
+                  <SoloGuestWindow
+                    key={`host_guest_slot_${slotIdx}`}
+                    slotIndex={slotIdx}
+                    widthPx={soloGuestLayout.widthPx}
+                    heightPx={soloGuestLayout.heightPx}
+                    guest={slotGuest}
+                    isOwnWindow={isOwn}
+                    canRemove={isOwn}
+                    canInvite={!slotGuest || !isOwn}
+                    cameraOn={isOwn ? viewerGuestCamOn : Boolean(entry?.cameraOn)}
+                    cameraReady={isOwn ? guestCamReady : hasRemoteVideo}
+                    cameraFacing={isOwn ? guestCamFacing : entry?.cameraFacing || 'user'}
+                    videoStream={isOwn ? guestVideoStream : remoteStream}
+                    micActive={isOwn ? guestMicReady : Boolean(entry?.micOn ?? true)}
+                    micMuted={isOwn ? guestMicMuted : !(entry?.micOn ?? true)}
+                    audioLevel={isOwn ? guestAudioLevel : remoteMetrics?.level || 0}
+                    audioBands={isOwn ? guestAudioBands : remoteMetrics?.bands || [0, 0, 0, 0, 0]}
+                    onTapWindow={() => {
+                      if (!slotGuest) {
+                        setGuestSheetTargetSlot(slotIdx);
+                        setCreatorSheet('guest');
+                      } else if (isOwn) {
+                        void handleTapGuestWindowToggleCam();
+                      } else {
+                        setGuestSheetTargetSlot(slotIdx);
+                        setCreatorSheet('guest');
+                      }
                     }}
-                    aria-label="Remove Guest"
-                    className="w-4 h-4 rounded-full pill-gradient-active flex items-center justify-center cursor-pointer"
-                  >
-                    <X className="w-2.5 h-2.5" />
-                  </button>
-                </div>
-              </div>
-            )}
+                    onFlipCamera={isOwn ? (e) => void handleFlipGuestCamera(e) : undefined}
+                    onToggleMic={isOwn ? (e) => void handleToggleGuestMic(e) : undefined}
+                    onRemove={isOwn ? handleLeaveViewerGuest : undefined}
+                  />
+                );
+              })}
+            </div>
 
-            {/* Permanent Scrollable Live Chat + Creator Bottom Bar */}
-            <div className="mt-auto px-3.5 pb-3 pt-2 space-y-2 relative">
+            {/* Permanent Scrollable Live Chat + Creator Bottom Bar (z-30: ALWAYS above guest windows) */}
+            <div className="relative z-30 mt-auto px-3.5 pb-3 pt-1.5 space-y-1.5">
               {creatorShowJumpBtn && (
-                <div className="flex items-center justify-end pr-8">
+                <div className="flex items-center justify-end pr-24 sm:pr-28">
                   <button
                     type="button"
                     onClick={() => jumpChatToBottom('creator')}
@@ -3164,16 +4098,19 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               <div
                 ref={creatorChatRef}
                 onScroll={() => handleChatScroll('creator')}
-                className="chat-permanent-scroll w-full h-52 max-h-52 overflow-y-auto space-y-1.5 pr-8 flex flex-col"
+                className="chat-permanent-scroll w-full h-40 sm:h-52 max-h-44 sm:max-h-52 overflow-y-auto space-y-1.5 pr-2 flex flex-col"
               >
                 <div className="mt-auto shrink-0" />
                 {combinedMessages.map((m) => (
                   <div
                     key={m.id}
+                    style={{
+                      maxWidth: `calc(100% - ${soloGuestLayout.widthPx + 14}px)`,
+                    }}
                     className={
                       m.highlight
-                        ? 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100'
-                        : 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100'
+                        ? 'self-start px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100 shadow-md'
+                        : 'self-start px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100 shadow-md'
                     }
                   >
                     {m.highlight ? (
@@ -3302,45 +4239,48 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             SCREEN 3: VIEWER LIVE SCREEN (Outside active 1V1 PK)
             =================================================================== */}
         {flowScreen === 'viewer' && !isFullScreen1v1Pk && (
-          <div className="relative z-20 flex-1 flex flex-col justify-between h-full">
-            {/* Viewer Stage Photo Layer (Tap for Ripple + Fast Heart/Like Bursts) */}
-            <div
-              ref={viewerStageRef}
-              onClick={(e) => {
-                const target = e.target as HTMLElement;
-                if (target.closest('button') || target.closest('input') || !viewerStageRef.current)
-                  return;
-                const rect = viewerStageRef.current.getBoundingClientRect();
-                const tapX = e.clientX - rect.left;
-                const tapY = e.clientY - rect.top;
-                spawnRipple(tapX, tapY);
-                for (let i = 0; i < 5; i += 1) {
-                  window.setTimeout(
-                    () =>
-                      spawnBubble(
-                        tapX + (Math.random() * 36 - 18),
-                        tapY + (Math.random() * 24 - 12),
-                        true
-                      ),
-                    i * 55
-                  );
-                }
-                setHeartsLikesTotal((c) => c + 1);
-              }}
-              className="absolute inset-0 z-0 overflow-hidden bg-[#120B07]"
-            >
+          <div
+            ref={viewerStageRef}
+            onClick={handleViewerScreenTap}
+            className="relative z-20 flex-1 flex flex-col justify-between h-full cursor-pointer"
+          >
+            {/* Viewer Full-Screen Host Video & Backdrop Layer */}
+            <div className="pointer-events-none absolute inset-0 z-0 overflow-hidden bg-[#120B07]">
               <img
                 src={viewerStageImgSrc}
                 alt={`${hostNameForScreen} Live`}
                 className="camera-stage-feed"
                 style={{ filter: activeQuality.filterCss }}
               />
+              <video
+                ref={viewerHostVideoRef}
+                autoPlay
+                playsInline
+                muted
+                onLoadedMetadata={(e) => {
+                  if (e.currentTarget.videoWidth > 0) setViewerHostVideoReady(true);
+                  void e.currentTarget.play().catch(() => {});
+                }}
+                onCanPlay={(e) => {
+                  if (e.currentTarget.videoWidth > 0) setViewerHostVideoReady(true);
+                }}
+                className={`camera-stage-feed ${
+                  viewerHostVideoReady && viewerEffectiveHostStream
+                    ? 'opacity-100'
+                    : 'opacity-0 pointer-events-none'
+                }`}
+                style={{
+                  filter: activeQuality.filterCss,
+                  transform:
+                    !watchingRoom && cameraFacing === 'user' ? 'scaleX(-1)' : 'none',
+                }}
+              />
               <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#1C120C]/40 to-transparent" />
               <div className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-gradient-to-t from-[#1C120C]/60 via-[#1C120C]/22 to-transparent" />
             </div>
 
-            {/* Bubbles + Tap Ripples Overlay */}
-            <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+            {/* Live Hearts + Tap Ripples Overlay (z-[25] above stage & guest windows, below z-30 comments so text stays unobstructed) */}
+            <div className="pointer-events-none absolute inset-0 z-[25] overflow-hidden">
               {ripples.map((r) => (
                 <div
                   key={r.id}
@@ -3348,32 +4288,38 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   style={{ left: `${r.x}px`, top: `${r.y}px` }}
                 />
               ))}
-              {bubbles.map((b) => (
-                <div
-                  key={b.id}
-                  className={b.fast ? 'bubble-item-fast' : 'bubble-item-slow'}
-                  style={
-                    {
-                      left: `${Math.max(12, Math.min(346, b.x))}px`,
-                      top: `${Math.max(60, Math.min(690, b.y))}px`,
-                      width: `${b.size}px`,
-                      height: `${b.size}px`,
-                      borderRadius: '9999px',
-                      background: b.bg,
-                      border: '1.5px solid rgba(250, 247, 242, 0.85)',
-                      boxShadow: '0 6px 16px rgba(12, 7, 19, 0.28)',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: b.fast ? '16px' : '14px',
-                      '--drift-x': b.driftX,
-                      '--dur': b.dur,
-                    } as React.CSSProperties
-                  }
-                >
-                  {b.icon}
-                </div>
-              ))}
+              {bubbles.map((b) => {
+                const maxW = viewerStageRef.current?.clientWidth || 390;
+                const maxH = viewerStageRef.current?.clientHeight || 760;
+                const clampedX = Math.max(b.size / 2 + 8, Math.min(maxW - b.size / 2 - 8, b.x));
+                const clampedY = Math.max(b.size / 2 + 24, Math.min(maxH - b.size / 2 - 12, b.y));
+                return (
+                  <div
+                    key={b.id}
+                    className={b.fast ? 'bubble-item-fast' : 'bubble-item-slow'}
+                    style={
+                      {
+                        left: `${clampedX - b.size / 2}px`,
+                        top: `${clampedY - b.size / 2}px`,
+                        width: `${b.size}px`,
+                        height: `${b.size}px`,
+                        borderRadius: '9999px',
+                        background: b.bg,
+                        border: '1.5px solid rgba(250, 247, 242, 0.85)',
+                        boxShadow: '0 6px 16px rgba(12, 7, 19, 0.28)',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: b.fast ? `${Math.round(b.size * 0.54)}px` : '14px',
+                        '--drift-x': b.driftX,
+                        '--dur': b.dur,
+                      } as React.CSSProperties
+                    }
+                  >
+                    {b.icon}
+                  </div>
+                );
+              })}
             </div>
 
             {/* Top Bar */}
@@ -3472,87 +4418,67 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               </div>
             </div>
 
-            {/* Single Guest Live PIP Window (Auto Hardware Camera ON on Join) */}
-            {viewerJoinedLive && (
-              <div className="pointer-events-none absolute right-3.5 top-28 z-[32] flex flex-col items-end">
-                <div className="pointer-events-auto guest-pip-window w-32 h-40 rounded-2xl overflow-hidden flex flex-col justify-between">
-                  <div
-                    onClick={(e) => void handleTapGuestPipToggleCam(e)}
-                    className="relative flex-1 w-full h-full overflow-hidden cursor-pointer bg-[#1C120C]"
-                    title="Tap to toggle Guest Camera ON/OFF"
-                  >
-                    {viewerGuestCamOn ? (
-                      <>
-                        <video
-                          ref={(el) => {
-                            viewerGuestVideoRef.current = el;
-                            if (el && viewerGuestStreamRef.current && el.srcObject !== viewerGuestStreamRef.current) {
-                              el.srcObject = viewerGuestStreamRef.current;
-                              void el.play().catch(() => {});
-                            }
-                          }}
-                          autoPlay
-                          playsInline
-                          muted
-                          className={`absolute inset-0 w-full h-full object-cover ${
-                            guestCamReady ? '' : 'hidden'
-                          }`}
-                          style={{ transform: 'scale(-1, 1)' }}
-                        />
-                        {!guestCamReady && (
-                          <StudioAvatar
-                            src={effectiveAvatar}
-                            alt={effectiveName}
-                            fallbackLabel={effectiveName}
-                            className="absolute inset-0 w-full h-full object-cover"
-                          />
-                        )}
-                      </>
-                    ) : (
-                      <>
-                        <StudioAvatar
-                          src={effectiveAvatar}
-                          alt={effectiveName}
-                          fallbackLabel={effectiveName}
-                          className="absolute inset-0 w-full h-full object-cover"
-                        />
-                        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-[#1C120C]/25">
-                          <span className="voice-ring-wave" />
-                          <span className="voice-eq-pill relative z-10">
-                            <span className="voice-eq-bar" />
-                            <span className="voice-eq-bar" />
-                            <span className="voice-eq-bar" />
-                            <span className="voice-eq-bar" />
-                            <span className="voice-eq-bar" />
-                          </span>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <div className="relative z-10 bg-[#281910]/95 border-t border-[#E6B84C]/45 px-2 py-1 flex items-center justify-between gap-1 shrink-0">
-                    <span className="text-[9px] font-extrabold text-[#FBF6EF] truncate">
-                      You (Guest)
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleLeaveViewerGuest}
-                      aria-label="Leave Guest Seat"
-                      className="w-5 h-5 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
-                    >
-                      <X className="w-2.5 h-2.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-            )}
+            {/* Two Fixed Vertically Stacked Guest Video Windows on Viewer Solo Live Screen (identical to Host, z-20 below comments z-30) */}
+            <div
+              aria-label="Viewer Solo Live Guest Windows"
+              style={{
+                top: `${soloGuestLayout.topOffsetPx}px`,
+                gap: `${soloGuestLayout.gapPx}px`,
+              }}
+              className="pointer-events-none absolute right-3 z-20 flex flex-col items-end"
+            >
+              {[0, 1].map((slotIdx) => {
+                const entry = resolvedGuestSlots[slotIdx];
+                const slotGuest = entry?.person || null;
+                const isOwn = Boolean(slotGuest && slotGuest.uid === activeUid);
+                const remoteStream =
+                  !isOwn && slotGuest ? remoteGuestStreams[slotGuest.uid] || null : null;
+                const remoteMetrics =
+                  !isOwn && slotGuest ? remoteGuestAudioMetrics[slotGuest.uid] : undefined;
+                const hasRemoteVideo = Boolean(
+                  remoteStream?.getVideoTracks().some((t) => t.readyState === 'live')
+                );
+                return (
+                  <SoloGuestWindow
+                    key={`viewer_guest_slot_${slotIdx}`}
+                    slotIndex={slotIdx}
+                    widthPx={soloGuestLayout.widthPx}
+                    heightPx={soloGuestLayout.heightPx}
+                    guest={slotGuest}
+                    isOwnWindow={isOwn}
+                    canRemove={isOwn}
+                    canInvite={false}
+                    cameraOn={isOwn ? viewerGuestCamOn : Boolean(entry?.cameraOn)}
+                    cameraReady={isOwn ? guestCamReady : hasRemoteVideo}
+                    cameraFacing={isOwn ? guestCamFacing : entry?.cameraFacing || 'user'}
+                    videoStream={isOwn ? guestVideoStream : remoteStream}
+                    micActive={isOwn ? guestMicReady : Boolean(entry?.micOn ?? true)}
+                    micMuted={isOwn ? guestMicMuted : !(entry?.micOn ?? true)}
+                    audioLevel={isOwn ? guestAudioLevel : remoteMetrics?.level || 0}
+                    audioBands={isOwn ? guestAudioBands : remoteMetrics?.bands || [0, 0, 0, 0, 0]}
+                    onTapWindow={
+                      isOwn
+                        ? () => {
+                            void handleTapGuestWindowToggleCam();
+                          }
+                        : undefined
+                    }
+                    onFlipCamera={isOwn ? (e) => void handleFlipGuestCamera(e) : undefined}
+                    onToggleMic={isOwn ? (e) => void handleToggleGuestMic(e) : undefined}
+                    onRemove={isOwn ? handleLeaveViewerGuest : undefined}
+                  />
+                );
+              })}
+            </div>
 
             {/* Minimized Live Mini-Player */}
             {minimizedOpen && (
               <div
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (rootFrameRef.current) {
-                    const rect = rootFrameRef.current.getBoundingClientRect();
+                  const coordTarget = viewerStageRef.current || rootFrameRef.current;
+                  if (coordTarget) {
+                    const rect = coordTarget.getBoundingClientRect();
                     spawnRipple(e.clientX - rect.left, e.clientY - rect.top);
                   }
                   triggerFastBurst(6);
@@ -3640,8 +4566,8 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               </div>
             )}
 
-            {/* Permanent Scrollable Live Comments + Viewer Bottom Bar */}
-            <div className="relative z-20 mt-auto px-3.5 pb-3 pt-2 space-y-2">
+            {/* Permanent Scrollable Live Comments + Viewer Bottom Bar (z-30: ALWAYS above guest windows) */}
+            <div className="relative z-30 mt-auto px-3.5 pb-3 pt-1.5 space-y-1.5">
               {viewerShowJumpBtn && (
                 <div className="flex items-center justify-end pr-8">
                   <button
@@ -3657,16 +4583,19 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               <div
                 ref={viewerChatRef}
                 onScroll={() => handleChatScroll('viewer')}
-                className="chat-permanent-scroll w-full h-52 max-h-52 overflow-y-auto space-y-1.5 pr-8 flex flex-col"
+                className="chat-permanent-scroll w-full h-40 sm:h-52 max-h-44 sm:max-h-52 overflow-y-auto space-y-1.5 pr-2 flex flex-col"
               >
                 <div className="mt-auto shrink-0" />
                 {combinedMessages.map((m) => (
                   <div
                     key={m.id}
+                    style={{
+                      maxWidth: `calc(100% - ${soloGuestLayout.widthPx + 14}px)`,
+                    }}
                     className={
                       m.highlight
-                        ? 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100'
-                        : 'self-start max-w-[95%] px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100'
+                        ? 'self-start px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100 shadow-md'
+                        : 'self-start px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100 shadow-md'
                     }
                   >
                     {m.highlight ? (
@@ -3749,7 +4678,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                   onClick={() => void handleToggleViewerJoinGuest()}
                   aria-label="Join Live"
                   className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 cursor-pointer ${
-                    viewerJoinedLive
+                    isSelfSeatedAsGuest
                       ? 'pill-gradient-active'
                       : 'btn-crisp-white text-[#D6C2AA]'
                   }`}
@@ -3899,21 +4828,27 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
         <StudioGuestLiveSheet
           open={flowScreen === 'creator' && creatorSheet === 'guest'}
-          onClose={() => setCreatorSheet(null)}
-          activeGuest={creatorActiveGuest}
+          onClose={() => {
+            setCreatorSheet(null);
+            setGuestSheetTargetSlot(null);
+          }}
+          activeGuests={resolvedGuestPersons}
+          targetSlotIndex={guestSheetTargetSlot}
           pendingJoinRequests={joinRequests.filter((r) => r.status === 'pending')}
           accessGrants={accessGrants}
           currentRoomId={currentRoomId}
           allViewers={allViewers}
           hostUid={user?.uid}
-          onInviteGuest={(person) => {
-            setCreatorActiveGuest(person);
+          onInviteGuest={(person, slotIdx) => {
+            assignGuestToCreatorSlot(person, slotIdx);
+            setGuestSheetTargetSlot(null);
             pushChatEntry('Guest Live', `${person.name} joined the live screen`, true);
             onShowToast(`${person.name} joined Guest Live`);
           }}
-          onEndGuestLive={() => {
-            setCreatorActiveGuest(null);
-            onShowToast('Guest removed');
+          onEndGuestAtSlot={(slotIdx) => {
+            const removed = resolvedGuestPersons[slotIdx];
+            removeCreatorGuestAtSlot(slotIdx);
+            onShowToast(removed ? `${removed.name} removed` : 'Guest removed');
           }}
           onRespondJoinRequest={(req, decision) => {
             if (!currentRoomId) return;
@@ -3925,14 +4860,18 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
               .then(() => {
                 if (decision === 'approved') {
                   const matchedViewer = allViewers.find((v) => v.uid === req.requesterUid);
-                  setCreatorActiveGuest({
-                    id: req.requesterUid,
-                    uid: req.requesterUid,
-                    name: req.requesterName,
-                    userId: req.requesterPublicId,
-                    idLevel: 'GUEST',
-                    avatar: matchedViewer?.avatar || '',
-                  });
+                  assignGuestToCreatorSlot(
+                    {
+                      id: req.requesterUid,
+                      uid: req.requesterUid,
+                      name: req.requesterName,
+                      userId: req.requesterPublicId,
+                      idLevel: 'GUEST',
+                      avatar: matchedViewer?.avatar || '',
+                    },
+                    guestSheetTargetSlot ?? undefined
+                  );
+                  setGuestSheetTargetSlot(null);
                 }
                 onShowToast(
                   decision === 'approved'

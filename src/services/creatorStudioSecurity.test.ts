@@ -132,12 +132,14 @@ test('PK invites rule locks fromScore/toScore against client tampering on both c
   assert.match(pkBlock, /'status',\s*'expiresAtMs',\s*'updatedAt'/);
 });
 
-test('LiveRooms enforces private room accessGrants, presence ownership, and 0..11 seat governance', () => {
+test('LiveRooms enforces private room accessGrants, presence ownership, 0..11 seat governance, and RTC signaling', () => {
   const liveRoomsBlock = extractRuleBlock(firestoreRules, 'match /liveRooms/{roomId}');
   assert.match(liveRoomsBlock, /accessGrants\/\$\(request\.auth\.uid\)/);
   assert.match(liveRoomsBlock, /match \/presence\/\{participantUid\}/);
   assert.match(liveRoomsBlock, /match \/seats\/\{seatIndex\}/);
   assert.match(liveRoomsBlock, /seatIndex\.matches\('\^\(\[0-9\]\|1\[01\]\)\$'\)/);
+  assert.match(liveRoomsBlock, /match \/rtcSignals\/\{signalId\}/);
+  assert.match(liveRoomsBlock, /isValidLiveRoomRtcSignal\(incoming\(\), signalId\)/);
   assert.match(liveRoomsBlock, /match \/accessGrants\/\{grantUid\}/);
   assert.match(liveRoomsBlock, /allow delete: if false;/);
 });
@@ -154,20 +156,24 @@ test('Storage rules have default deny and scope user_posts, creator_studio_media
   assert.match(storageRules, /match \/live_event_banners\/\{allSubpaths=\*\*\}/);
 });
 
-test('firebase-blueprint.json includes Phase 2 Creator Studio entities and collections', () => {
+test('firebase-blueprint.json includes Phase 2 Creator Studio and Solo Live RTC/seat entities', () => {
   const bp = JSON.parse(blueprintRaw) as {
-    entities?: Record<string, unknown>;
+    entities?: Record<string, { properties?: Record<string, unknown> }>;
     firestore?: Record<string, unknown>;
   };
   assert.ok(bp.entities?.CreatorStudioGiftTransaction);
   assert.ok(bp.entities?.CreatorStudioRoomGiftEvent);
   assert.ok(bp.entities?.LiveRoomPresence);
   assert.ok(bp.entities?.LiveRoomSeat);
+  assert.ok(bp.entities?.LiveRoomSeat?.properties?.cameraOn);
+  assert.ok(bp.entities?.LiveRoomSeat?.properties?.cameraFacing);
+  assert.ok(bp.entities?.LiveRoomRtcSignal);
   assert.ok(bp.entities?.LiveRoomAccessGrant);
   assert.ok(bp.firestore?.['/creatorStudioGiftTransactions/{txId}']);
   assert.ok(bp.firestore?.['/creatorStudioRoomGiftEvents/{eventId}']);
   assert.ok(bp.firestore?.['/liveRooms/{roomId}/presence/{participantUid}']);
   assert.ok(bp.firestore?.['/liveRooms/{roomId}/seats/{seatIndex}']);
+  assert.ok(bp.firestore?.['/liveRooms/{roomId}/rtcSignals/{signalId}']);
   assert.ok(bp.firestore?.['/liveRooms/{roomId}/accessGrants/{grantUid}']);
 });
 

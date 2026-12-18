@@ -94,6 +94,8 @@ export interface LiveRoomSeatRecord {
   isHost: boolean;
   locked: boolean;
   micOn: boolean;
+  cameraOn?: boolean;
+  cameraFacing?: 'user' | 'environment';
   occupantUid: string;
   occupantName?: string;
   occupantPublicId?: string;
@@ -805,6 +807,8 @@ export function subscribeToRoomSeats(
           isHost: Boolean(data.isHost),
           locked: Boolean(data.locked),
           micOn: data.micOn !== false,
+          cameraOn: data.cameraOn === true,
+          cameraFacing: data.cameraFacing === 'environment' ? 'environment' : 'user',
           occupantUid: String(data.occupantUid || ''),
           occupantName:
             typeof data.occupantName === 'string' && data.occupantName ? data.occupantName : undefined,
@@ -851,6 +855,8 @@ function buildSeatUpdatePayload(seat: LiveRoomSeatRecord): Record<string, unknow
     isHost: seat.isHost,
     locked: seat.locked,
     micOn: seat.micOn,
+    cameraOn: Boolean(seat.cameraOn),
+    cameraFacing: seat.cameraFacing === 'environment' ? 'environment' : 'user',
     occupantUid: seat.occupantUid,
     updatedAtMs: Math.trunc(Date.now()),
     updatedAt: serverTimestamp(),
@@ -869,6 +875,9 @@ export async function claimRoomSeatRemote(params: {
   uid: string;
   displayName: string;
   avatar?: string;
+  cameraOn?: boolean;
+  cameraFacing?: 'user' | 'environment';
+  micOn?: boolean;
 }): Promise<void> {
   const cleanRoomId = sanitizeStudioId(params.roomId);
   const path = `liveRooms/${cleanRoomId}/seats/${params.seat.seatIndex}`;
@@ -879,7 +888,9 @@ export async function claimRoomSeatRemote(params: {
       buildSeatUpdatePayload({
         ...params.seat,
         locked: false,
-        micOn: true,
+        micOn: params.micOn ?? true,
+        cameraOn: params.cameraOn ?? false,
+        cameraFacing: params.cameraFacing ?? 'user',
         occupantUid: params.uid,
         occupantName: (params.displayName.trim() || 'Guest').slice(0, 80),
         occupantPublicId: getMeeiPublicId(params.uid),
@@ -905,6 +916,8 @@ export async function vacateRoomSeatRemote(params: {
         isHost: params.seat.isHost,
         locked: params.seat.locked,
         micOn: true,
+        cameraOn: false,
+        cameraFacing: 'user',
         occupantUid: '',
         occupantName: '',
         occupantPublicId: '',
@@ -956,6 +969,152 @@ export async function toggleRoomSeatMicRemote(params: {
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateRoomSeatMediaRemote(params: {
+  roomId: string;
+  seat: LiveRoomSeatRecord;
+  cameraOn?: boolean;
+  cameraFacing?: 'user' | 'environment';
+  micOn?: boolean;
+}): Promise<void> {
+  const cleanRoomId = sanitizeStudioId(params.roomId);
+  const path = `liveRooms/${cleanRoomId}/seats/${params.seat.seatIndex}`;
+  try {
+    await updateDoc(
+      doc(db, 'liveRooms', cleanRoomId, 'seats', String(params.seat.seatIndex)),
+      buildSeatUpdatePayload({
+        ...params.seat,
+        cameraOn: params.cameraOn ?? Boolean(params.seat.cameraOn),
+        cameraFacing: params.cameraFacing ?? params.seat.cameraFacing ?? 'user',
+        micOn: params.micOn ?? params.seat.micOn,
+      })
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export interface LiveRoomRtcSignalRecord {
+  signalId: string;
+  fromUid: string;
+  toUid: string;
+  streamRole: 'host' | 'guest';
+  kind: 'offer' | 'answer' | 'ice' | 'hangup';
+  sdpType?: string;
+  sdp?: string;
+  candidate?: string;
+  sdpMid?: string;
+  sdpMLineIndex?: number;
+  createdAtMs: number;
+}
+
+export async function sendLiveRoomRtcSignal(params: {
+  roomId: string;
+  fromUid: string;
+  toUid: string;
+  streamRole: 'host' | 'guest';
+  kind: 'offer' | 'answer' | 'ice' | 'hangup';
+  sdpType?: string;
+  sdp?: string;
+  candidate?: string;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+}): Promise<void> {
+  const cleanRoomId = sanitizeStudioId(params.roomId);
+  const cleanFrom = sanitizeStudioId(params.fromUid);
+  const cleanTo = sanitizeStudioId(params.toUid);
+  const signalId = `sig_${cleanFrom.slice(0, 8)}_${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
+  const path = `liveRooms/${cleanRoomId}/rtcSignals/${signalId}`;
+  const payload: Record<string, unknown> = {
+    signalId,
+    fromUid: cleanFrom,
+    toUid: cleanTo,
+    streamRole: params.streamRole,
+    kind: params.kind,
+    createdAtMs: Math.trunc(Date.now()),
+    createdAt: serverTimestamp(),
+  };
+  if (params.sdpType) payload.sdpType = params.sdpType.slice(0, 16);
+  if (params.sdp) payload.sdp = params.sdp.slice(0, 24000);
+  if (params.candidate) payload.candidate = params.candidate.slice(0, 2000);
+  if (params.sdpMid) payload.sdpMid = params.sdpMid.slice(0, 64);
+  if (typeof params.sdpMLineIndex === 'number' && Number.isFinite(params.sdpMLineIndex)) {
+    payload.sdpMLineIndex = Math.max(-1, Math.min(32, Math.trunc(params.sdpMLineIndex)));
+  }
+  try {
+    await setDoc(doc(db, 'liveRooms', cleanRoomId, 'rtcSignals', signalId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeToIncomingLiveRoomRtcSignals(
+  roomId: string,
+  myUid: string,
+  onSignals: (signals: LiveRoomRtcSignalRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const cleanRoomId = sanitizeStudioId(roomId);
+  const path = `liveRooms/${cleanRoomId}/rtcSignals`;
+  const q = query(
+    collection(db, 'liveRooms', cleanRoomId, 'rtcSignals'),
+    where('toUid', '==', myUid),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: LiveRoomRtcSignalRecord[] = snap.docs
+        .map((d): LiveRoomRtcSignalRecord => {
+          const data = d.data() as Record<string, unknown>;
+          const streamRole: LiveRoomRtcSignalRecord['streamRole'] =
+            data.streamRole === 'host' ? 'host' : 'guest';
+          const kind: LiveRoomRtcSignalRecord['kind'] =
+            data.kind === 'offer' || data.kind === 'answer' || data.kind === 'hangup'
+              ? data.kind
+              : 'ice';
+          return {
+            signalId: String(data.signalId || d.id),
+            fromUid: String(data.fromUid || ''),
+            toUid: String(data.toUid || ''),
+            streamRole,
+            kind,
+            sdpType: typeof data.sdpType === 'string' ? data.sdpType : undefined,
+            sdp: typeof data.sdp === 'string' ? data.sdp : undefined,
+            candidate: typeof data.candidate === 'string' ? data.candidate : undefined,
+            sdpMid: typeof data.sdpMid === 'string' ? data.sdpMid : undefined,
+            sdpMLineIndex:
+              typeof data.sdpMLineIndex === 'number' ? data.sdpMLineIndex : undefined,
+            createdAtMs: Math.trunc(Number(data.createdAtMs || Date.now())),
+          };
+        })
+        .sort((a, b) => a.createdAtMs - b.createdAtMs);
+      onSignals(list);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, path);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    }
+  );
+}
+
+export async function deleteLiveRoomRtcSignal(
+  roomId: string,
+  signalId: string
+): Promise<void> {
+  const cleanRoomId = sanitizeStudioId(roomId);
+  const cleanSignalId = sanitizeStudioId(signalId);
+  try {
+    await deleteDoc(doc(db, 'liveRooms', cleanRoomId, 'rtcSignals', cleanSignalId));
+  } catch {
+    // non-blocking cleanup
   }
 }
 
