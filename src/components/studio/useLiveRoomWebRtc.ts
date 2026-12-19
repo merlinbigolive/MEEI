@@ -120,6 +120,32 @@ export function useLiveRoomWebRtc({
     setRemoteGuestAudioMetrics({});
   }, [enabled, roomId, myUid]);
 
+  // Close any active PeerConnections on unmount so media sessions never leak
+  useEffect(() => {
+    const outbound = outboundRef.current;
+    const inbound = inboundRef.current;
+    const processed = processedSignalIdsRef.current;
+    return () => {
+      outbound.forEach((entry) => {
+        try {
+          entry.pc.close();
+        } catch {
+          // ignore
+        }
+      });
+      outbound.clear();
+      inbound.forEach((entry) => {
+        try {
+          entry.pc.close();
+        } catch {
+          // ignore
+        }
+      });
+      inbound.clear();
+      processed.clear();
+    };
+  }, []);
+
   // Manage Outbound PeerConnections ('host' and/or 'guest' publisher)
   useEffect(() => {
     if (!enabled || !roomId || !myUid || typeof RTCPeerConnection === 'undefined') {
@@ -178,8 +204,6 @@ export function useLiveRoomWebRtc({
 
       const initialTracks =
         streamRole === 'host' ? hostTracksRef.current : guestTracksRef.current;
-      void videoTransceiver.sender.replaceTrack(initialTracks.video || null).catch(() => {});
-      void audioTransceiver.sender.replaceTrack(initialTracks.audio || null).catch(() => {});
 
       pc.onicecandidate = (ev) => {
         if (!ev.candidate) return;
@@ -197,6 +221,11 @@ export function useLiveRoomWebRtc({
 
       void (async () => {
         try {
+          await Promise.all([
+            videoTransceiver.sender.replaceTrack(initialTracks.video || null).catch(() => {}),
+            audioTransceiver.sender.replaceTrack(initialTracks.audio || null).catch(() => {}),
+          ]);
+          if (outboundRef.current.get(key) !== entry) return;
           const offer = await pc.createOffer();
           if (outboundRef.current.get(key) !== entry) return;
           await pc.setLocalDescription(offer);
@@ -303,22 +332,26 @@ export function useLiveRoomWebRtc({
 
           pc.ontrack = (ev) => {
             const incomingTrack = ev.track;
-            const existingSameKind = mediaStream
-              .getTracks()
-              .filter((t) => t.kind === incomingTrack.kind && t.id !== incomingTrack.id);
-            existingSameKind.forEach((oldTrack) => mediaStream.removeTrack(oldTrack));
-            if (!mediaStream.getTracks().some((t) => t.id === incomingTrack.id)) {
-              mediaStream.addTrack(incomingTrack);
-            }
-            const clonedStream = new MediaStream(mediaStream.getTracks());
-            if (sig.streamRole === 'host') {
-              setRemoteHostStream(clonedStream);
-            } else {
-              setRemoteGuestStreams((prev) => ({
-                ...prev,
-                [sig.fromUid]: clonedStream,
-              }));
-            }
+            const publishStream = () => {
+              const existingSameKind = mediaStream
+                .getTracks()
+                .filter((t) => t.kind === incomingTrack.kind && t.id !== incomingTrack.id);
+              existingSameKind.forEach((oldTrack) => mediaStream.removeTrack(oldTrack));
+              if (!mediaStream.getTracks().some((t) => t.id === incomingTrack.id)) {
+                mediaStream.addTrack(incomingTrack);
+              }
+              const clonedStream = new MediaStream(mediaStream.getTracks());
+              if (sig.streamRole === 'host') {
+                setRemoteHostStream(clonedStream);
+              } else {
+                setRemoteGuestStreams((prev) => ({
+                  ...prev,
+                  [sig.fromUid]: clonedStream,
+                }));
+              }
+            };
+            publishStream();
+            incomingTrack.onunmute = publishStream;
           };
 
           pc.onicecandidate = (ev) => {
@@ -497,9 +530,9 @@ export function useLiveRoomWebRtc({
               sumSq += norm * norm;
             }
             const rms = Math.sqrt(sumSq / m.timeData.length);
-            const level = rms > 0.008 ? Math.min(1, Math.max(0, (rms - 0.006) * 14)) : 0;
+            const level = rms > 0.004 ? Math.min(1, Math.max(0, (rms - 0.003) * 18)) : 0;
             const bands: [number, number, number, number, number] = [0, 0, 0, 0, 0];
-            if (level > 0.015) {
+            if (level > 0.01) {
               m.analyser.getByteFrequencyData(m.freqData);
               const binStarts = [1, 3, 6, 10, 16];
               for (let b = 0; b < 5; b += 1) {
