@@ -593,7 +593,7 @@ service cloud.firestore {
         && data.uid == request.auth.uid
         && data.isOnline is bool
         && data.gameMode is string
-        && data.gameMode in ['hub', 'ludo', 'chess']
+        && data.gameMode in ['hub', 'ludo', 'greedy', 'chess']
         && data.updatedAt is timestamp;
     }
 

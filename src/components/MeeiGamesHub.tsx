@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { signInWithPopup, User } from 'firebase/auth';
 import {
   ArrowLeft,
@@ -6,7 +7,9 @@ import {
   Clock,
   Copy,
   Crown,
+  Flag,
   Globe,
+  Handshake,
   Hash,
   MessageSquare,
   Mic,
@@ -21,10 +24,12 @@ import {
   VolumeX,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import { CreatorTheme, UserPrivacySettings } from '../types/creator';
 import {
   auth,
+  cancelWaitingMatch,
   ChatDirectoryUserRecord,
   createPrivateFriendMatch,
   findOrCreateOnlineMatch,
@@ -45,8 +50,8 @@ import {
 } from '../firebase';
 import { useLudoAudioChat } from './useLudoAudioChat';
 
-type GameType = 'ludo' | 'chess';
-type HubView = 'home' | 'ludo-setup' | 'matchmaking' | 'game';
+type GameType = 'ludo' | 'greedy' | 'chess';
+type HubView = 'home' | 'ludo-setup' | 'chess-setup' | 'matchmaking' | 'game';
 type LudoMode = '2p' | '4p' | 'friends';
 
 const EMOJI_MSG_PREFIX = '__EMOJI__';
@@ -169,20 +174,28 @@ function onlineMatchToLudoState(match: OnlineGameMatchRecord): LudoState {
     match.ludoTokens && match.ludoTokens.length === 16
       ? match.ludoTokens
       : Array(16).fill(-1);
-  const players: LudoPlayer[] = [0, 1, 2, 3].map((idx) => {
-    const colorCfg = LUDO_COLORS[idx];
-    const rawName = match.playerNames[idx] || `Seat ${idx + 1}`;
+  const isTwoPlayer = match.maxPlayers === 2;
+  const seatCount = isTwoPlayer ? 2 : 4;
+  // In 2-player Ludo, seat players diagonally opposite (Red Bottom-Left vs Yellow Top-Right)
+  const twoPlayerColors = [3, 1];
+  const players: LudoPlayer[] = Array.from({ length: seatCount }, (_, idx) => {
+    const colorIdx = isTwoPlayer ? twoPlayerColors[idx] : idx;
+    const colorCfg = LUDO_COLORS[colorIdx];
+    const rawName = match.playerNames[idx] || `Player ${idx + 1}`;
     const isBot =
       idx < match.playerIsBot.length ? Boolean(match.playerIsBot[idx]) : true;
     return {
-      colorIdx: idx,
+      colorIdx,
       username: `${rawName} (${colorCfg.name})`,
       isHuman: !isBot,
       tokens: flat.slice(idx * 4, idx * 4 + 4),
     };
   });
 
-  const turnIdx = typeof match.turnIdx === 'number' ? match.turnIdx : 0;
+  const turnIdx =
+    typeof match.turnIdx === 'number'
+      ? Math.max(0, Math.min(seatCount - 1, match.turnIdx))
+      : 0;
   const diceVal =
     typeof match.diceValue === 'number' && match.diceValue > 0
       ? match.diceValue
@@ -200,6 +213,62 @@ function onlineMatchToLudoState(match: OnlineGameMatchRecord): LudoState {
     gameOver: match.status === 'finished',
     winnerName: match.winnerName || null,
   };
+}
+
+function playLudoSound(kind: 'roll' | 'move' | 'capture' | 'mic') {
+  try {
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+
+    if (kind === 'roll') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.08);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (kind === 'capture') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(480, now);
+      osc.frequency.exponentialRampToValueAtTime(190, now + 0.16);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+      osc.start(now);
+      osc.stop(now + 0.19);
+    } else if (kind === 'mic') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(580, now);
+      osc.frequency.exponentialRampToValueAtTime(720, now + 0.06);
+      gain.gain.setValueAtTime(0.045, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.09);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(420, now);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 0.07);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    }
+
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 260);
+  } catch {
+    // Non-fatal if audio context blocked
+  }
 }
 
 function getLudoTokenCoords(
@@ -278,17 +347,77 @@ interface ChessState {
 }
 
 const CHESS_TIME_CONTROLS = [
-  { sec: 180, label: '3 Min' },
-  { sec: 300, label: '5 Min' },
-  { sec: 600, label: '10 Min' },
-  { sec: 900, label: '15 Min' },
+  { sec: 180, label: '3 Minute', sub: 'Blitz' },
+  { sec: 300, label: '5 Minute', sub: 'Blitz' },
+  { sec: 600, label: '10 Minute', sub: 'Rapid' },
 ] as const;
+
+const CHESS_DRAW_OFFER_PREFIX = 'DRAW_OFFER:';
 
 function formatChessClock(ms: number): string {
   const totalSec = Math.max(0, Math.ceil(ms / 1000));
   const m = Math.floor(totalSec / 60);
   const s = totalSec % 60;
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function parseChessLastMove(
+  notation?: string
+): { fromR: number; fromC: number; toR: number; toC: number } | null {
+  if (!notation) return null;
+  const match = /^([a-h])([1-8])→([a-h])([1-8])/.exec(notation.trim());
+  if (!match) return null;
+  const fromC = match[1].charCodeAt(0) - 97;
+  const fromR = 8 - Number(match[2]);
+  const toC = match[3].charCodeAt(0) - 97;
+  const toR = 8 - Number(match[4]);
+  return { fromR, fromC, toR, toC };
+}
+
+function playChessSound(kind: 'move' | 'capture' | 'check') {
+  try {
+    if (typeof window === 'undefined') return;
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (kind === 'capture') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(340, now);
+      osc.frequency.exponentialRampToValueAtTime(160, now + 0.09);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      osc.start(now);
+      osc.stop(now + 0.12);
+    } else if (kind === 'check') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(560, now);
+      osc.frequency.exponentialRampToValueAtTime(760, now + 0.11);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    } else {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(260, now);
+      osc.frequency.exponentialRampToValueAtTime(190, now + 0.06);
+      gain.gain.setValueAtTime(0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    }
+    window.setTimeout(() => {
+      void ctx.close().catch(() => {});
+    }, 220);
+  } catch {
+    // Non-fatal if audio context blocked
+  }
 }
 
 const ChessPieceSvg: React.FC<{
@@ -460,32 +589,31 @@ const LudoDiceFace: React.FC<{ value: number | null; active: boolean }> = ({ val
 };
 
 interface LudoHudPodProps {
-  player: LudoPlayer;
+  player: LudoPlayer | null;
+  cornerColorIdx: number;
   seatIdx: number;
   isTurn: boolean;
   isMine: boolean;
   align: 'left' | 'right';
-  position: 'top' | 'bottom';
   diceValue: number | null;
   rollingAnim: boolean;
   canRoll: boolean;
   onRollDice: () => void;
   avatarUrl?: string | null;
-  onShowChat?: () => void;
   peerUid?: string | null;
   isInactive?: boolean;
   isAudioJoined?: boolean;
   isMicMuted?: boolean;
   isPeerMuted?: boolean;
+  isRemoteMicOn?: boolean;
   isSpeaking?: boolean;
-  activeEmoji?: string | null;
-  activeEmojiKey?: string | null;
   onToggleSelfMic?: () => void;
-  onTogglePeerMute?: (peerUid: string, peerName: string) => void;
+  onTogglePeerMute?: (peerKey: string, peerName: string) => void;
 }
 
 const LudoHudPod: React.FC<LudoHudPodProps> = ({
   player,
+  cornerColorIdx,
   seatIdx,
   isTurn,
   isMine,
@@ -500,17 +628,21 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
   isAudioJoined = false,
   isMicMuted = false,
   isPeerMuted = false,
+  isRemoteMicOn,
   isSpeaking = false,
   onToggleSelfMic,
   onTogglePeerMute,
 }) => {
-  const cfg = LUDO_COLORS[player.colorIdx];
-  const displayName = isInactive
-    ? 'Open'
-    : player.username.replace(/\s*\([^)]+\)$/, '');
+  const cfg = LUDO_COLORS[player ? player.colorIdx : cornerColorIdx];
+  const displayName =
+    isInactive || !player
+      ? 'Open'
+      : player.username.replace(/\s*\([^)]+\)$/, '');
+  const peerKey = peerUid || `seat_${seatIdx}`;
   const canToggleOwnMic = Boolean(isMine && !isInactive && onToggleSelfMic);
-  const canMuteOpponent = Boolean(!isMine && !isInactive && peerUid && onTogglePeerMute);
+  const canMuteOpponent = Boolean(!isMine && !isInactive && onTogglePeerMute);
   const micActiveNow = isMine && isAudioJoined && !isMicMuted;
+  const peerAudioOn = !isMine && !isInactive && !isPeerMuted;
   const isAvatarInteractive = canToggleOwnMic || canMuteOpponent;
   const showMutedVisual =
     !isInactive && ((!isMine && isPeerMuted) || (isMine && !micActiveNow));
@@ -520,24 +652,29 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
       onToggleSelfMic?.();
       return;
     }
-    if (canMuteOpponent && peerUid) {
-      onTogglePeerMute?.(peerUid, displayName);
+    if (canMuteOpponent) {
+      onTogglePeerMute?.(peerKey, displayName);
     }
   };
 
   const avatarInner = (
     <>
-      {isInactive ? (
+      {isInactive || !player ? (
         <div
-          className="w-full h-full flex items-center justify-center text-white/65 font-black text-xs"
+          className="w-full h-full flex items-center justify-center text-white/55 font-black text-xs"
           style={{
-            background: `linear-gradient(145deg, ${cfg.hex}55 0%, #140C07 100%)`,
+            background: `linear-gradient(145deg, ${cfg.hex}44 0%, #140C07 100%)`,
           }}
         >
-          P{seatIdx + 1}
+          {cfg.name.slice(0, 1)}
         </div>
       ) : avatarUrl ? (
-        <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
+        <img
+          src={avatarUrl}
+          alt={displayName}
+          referrerPolicy="no-referrer"
+          className="w-full h-full object-cover"
+        />
       ) : (
         <div
           className="w-full h-full flex items-center justify-center text-white font-black text-sm"
@@ -558,7 +695,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
       )}
       {!isInactive && isMine && !micActiveNow && (
         <span
-          className="absolute inset-0 bg-[#120B07]/45 flex items-center justify-center"
+          className="absolute inset-0 bg-[#120B07]/40 flex items-center justify-center"
           aria-hidden="true"
         >
           <MicOff className="w-4 h-4 text-rose-300 drop-shadow" />
@@ -576,35 +713,36 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
           title={
             isMine
               ? micActiveNow
-                ? 'Tap to mute your mic'
+                ? 'Tap to turn your mic off'
                 : 'Tap to turn your mic on'
               : isPeerMuted
-              ? `Tap to unmute ${displayName}`
-              : `Tap to mute ${displayName}`
+              ? `Tap to turn ${displayName}'s mic on`
+              : `Tap to turn ${displayName}'s mic off`
           }
           aria-label={
             isMine
               ? micActiveNow
-                ? 'Mute your microphone'
+                ? 'Turn off your microphone'
                 : 'Turn on your microphone'
               : isPeerMuted
-              ? `Unmute ${displayName}`
-              : `Mute ${displayName}`
+              ? `Turn on ${displayName}'s microphone`
+              : `Turn off ${displayName}'s microphone`
           }
-          className={`relative w-12 h-12 rounded-xl overflow-hidden bg-[#1B120C] border-2 block cursor-pointer active:scale-95 transition-all ${
+          aria-pressed={isMine ? micActiveNow : peerAudioOn}
+          className={`relative w-12 h-12 rounded-xl overflow-hidden bg-[#1B120C] border-2 block cursor-pointer active:scale-95 transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5D680] ${
             ((isMine && micActiveNow) || (!isMine && !isPeerMuted)) && isSpeaking
-              ? 'ring-2 ring-[#F5D680] shadow-[0_0_14px_rgba(245,214,128,0.85)]'
+              ? 'ring-2 ring-[#F5D680] shadow-[0_0_16px_rgba(245,214,128,0.9)]'
               : showMutedVisual
-              ? 'ring-1 ring-rose-400/70'
+              ? 'ring-1 ring-rose-400/75'
               : ''
           }`}
           style={{
             borderColor: showMutedVisual
               ? '#FB7185'
-              : isSpeaking
-              ? '#F5D680'
+              : isSpeaking || (isMine && micActiveNow)
+              ? '#34D399'
               : isTurn
-              ? '#22C55E'
+              ? '#F5D680'
               : cfg.hex,
           }}
         >
@@ -617,7 +755,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
             borderColor: isInactive
               ? 'rgba(229,185,107,0.22)'
               : isTurn
-              ? '#22C55E'
+              ? '#F5D680'
               : cfg.hex,
           }}
         >
@@ -625,7 +763,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
         </div>
       )}
 
-      {!isInactive && (isMine || Boolean(peerUid)) && (
+      {!isInactive && (
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute -bottom-1.5 ${
@@ -633,10 +771,12 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
           } z-20 w-5 h-5 rounded-full border flex items-center justify-center shadow-md ${
             isMine
               ? micActiveNow
-                ? 'bg-[#E5B96B] border-[#FFF2BE] text-[#140B04]'
+                ? 'bg-emerald-500 border-emerald-200 text-[#052E16]'
                 : 'bg-[#1F150E] border-rose-400/85 text-rose-300'
               : isPeerMuted
               ? 'bg-[#1F150E] border-rose-400/85 text-rose-300'
+              : isRemoteMicOn
+              ? 'bg-emerald-500 border-emerald-200 text-[#052E16]'
               : 'bg-[#14532D] border-emerald-300/80 text-emerald-200'
           }`}
         >
@@ -664,7 +804,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
       aria-label={`Dice for ${displayName}`}
       className={`w-11 h-11 rounded-[9px] p-0.5 shrink-0 transition-transform ${
         canRoll
-          ? 'ring-2 ring-[#F5D680] shadow-[0_0_14px_rgba(245,214,128,0.65)] cursor-pointer active:scale-95'
+          ? 'ring-2 ring-[#F5D680] shadow-[0_0_14px_rgba(245,214,128,0.75)] cursor-pointer active:scale-95'
           : 'cursor-default opacity-90'
       } ${isTurn && rollingAnim ? 'dice-rolling' : ''}`}
     >
@@ -677,11 +817,11 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
       className={`flex flex-col ${align === 'right' ? 'items-end' : 'items-start'} min-w-0`}
     >
       <div
-        className={`rounded-2xl p-1.5 bg-[#1B120C]/92 border shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-all max-w-[140px] w-full ${
+        className={`rounded-2xl p-1.5 bg-[#1B120C]/95 border shadow-[0_6px_18px_rgba(0,0,0,0.5)] transition-all max-w-[144px] w-full ${
           isInactive ? 'opacity-45 border-[#E5B96B]/20' : 'border-[#E5B96B]/45'
         } ${
           isTurn && !isInactive
-            ? 'ring-2 ring-[#F5D680] shadow-[0_0_18px_rgba(245,214,128,0.5)]'
+            ? 'ring-2 ring-[#F5D680] shadow-[0_0_18px_rgba(245,214,128,0.55)]'
             : ''
         }`}
       >
@@ -693,7 +833,7 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
           {avatarBlock}
           {diceBlock}
         </div>
-        <div className="mt-1.5 flex items-center justify-center gap-1 px-0.5">
+        <div className="mt-1.5 flex items-center justify-center gap-1 px-0.5 min-w-0">
           <span
             className="w-2 h-2 rounded-full shrink-0 border border-white/60"
             style={{ backgroundColor: cfg.hex }}
@@ -701,6 +841,11 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
           <p className="text-[10.5px] font-bold text-[#FAF3E8] truncate leading-none">
             {isInactive ? 'Open' : displayName}
           </p>
+          {isMine && !isInactive && (
+            <span className="text-[9px] font-extrabold text-[#F5D680] shrink-0 leading-none">
+              · You
+            </span>
+          )}
         </div>
       </div>
     </div>
@@ -1176,7 +1321,7 @@ export const MeeiGamesHub: React.FC<{
   const [copiedCode, setCopiedCode] = useState(false);
   const [simDisconnected, setSimDisconnected] = useState(false);
   const [livePlayerCount, setLivePlayerCount] = useState<number>(0);
-  const [posterErrors, setPosterErrors] = useState<{ ludo?: boolean; chess?: boolean }>({});
+  const [posterErrors, setPosterErrors] = useState<{ ludo?: boolean; greedy?: boolean; chess?: boolean }>({});
 
   // Matchmaking wait timer
   const [mmElapsed, setMmElapsed] = useState(0);
@@ -1205,6 +1350,7 @@ export const MeeiGamesHub: React.FC<{
 
   // Modals
   const [showExitModal, setShowExitModal] = useState(false);
+  const [showResignModal, setShowResignModal] = useState(false);
   const [resultModal, setResultModal] = useState<{
     title: string;
     summary: string;
@@ -1271,23 +1417,32 @@ export const MeeiGamesHub: React.FC<{
     }
   }, [view, selectedGame, ludoAudio.errorMsg, onShowToast]);
 
-  const handleToggleSelfMic = () => {
-    if (!isOnlineMode || selectedGame !== 'ludo') return;
+  const handleToggleSelfMic = async () => {
+    if (selectedGame !== 'ludo') return;
+    if (!isOnlineMode) {
+      onShowToast('Voice chat is live in online multiplayer Ludo matches');
+      return;
+    }
     if (!ludoAudio.isJoined) {
-      void ludoAudio.joinAudio();
-      onShowToast('Mic On');
+      const ok = await ludoAudio.joinAudio();
+      if (ok) {
+        playLudoSound('mic');
+        onShowToast('Your Mic is On');
+      }
       return;
     }
     const willMute = !ludoAudio.isMicMuted;
     ludoAudio.toggleMic();
-    onShowToast(willMute ? 'Mic Off' : 'Mic On');
+    playLudoSound('mic');
+    onShowToast(willMute ? 'Your Mic is Off' : 'Your Mic is On');
   };
 
-  const handleTogglePeerMute = (peerUid: string, peerName: string) => {
-    if (!peerUid) return;
-    const willMute = !ludoAudio.mutedPeerUids[peerUid];
-    ludoAudio.togglePeerMute(peerUid);
-    onShowToast(willMute ? `Muted ${peerName}` : `Unmuted ${peerName}`);
+  const handleTogglePeerMute = (peerKey: string, peerName: string) => {
+    if (!peerKey) return;
+    const willMute = !ludoAudio.mutedPeerUids[peerKey];
+    ludoAudio.togglePeerMute(peerKey);
+    playLudoSound('mic');
+    onShowToast(willMute ? `${peerName}'s Mic Off` : `${peerName}'s Mic On`);
   };
 
   const appendSystemChat = (id: string, text: string) => {
@@ -1328,7 +1483,7 @@ export const MeeiGamesHub: React.FC<{
   }, [view]);
 
   useEffect(() => {
-    if (view !== 'matchmaking' || !activeUid) {
+    if ((view !== 'matchmaking' && view !== 'game') || !activeUid) {
       setMmDirectoryPlayers([]);
       return;
     }
@@ -1410,12 +1565,16 @@ export const MeeiGamesHub: React.FC<{
           return;
         }
 
-        // Active or finished game
+        // Active or finished game — immediately open full-screen board when matched
+        const wasWaiting = viewRef.current !== 'game';
         setView('game');
         if (match.gameType === 'ludo') {
           const nextLudo = onlineMatchToLudoState(match);
           setLudo(nextLudo);
           setChess(null);
+          if (wasWaiting && match.status === 'playing') {
+            onShowToast('Opponent matched! Ludo started');
+          }
           if (
             nextLudo.gameOver &&
             resultShownForMatchRef.current !== match.matchId
@@ -1540,6 +1699,11 @@ export const MeeiGamesHub: React.FC<{
     setFriendRoomCode(null);
     friendRoomAutoTriedRef.current = false;
     setView('ludo-setup');
+  };
+
+  const openChessSetup = () => {
+    setSelectedGame('chess');
+    setView('chess-setup');
   };
 
   const startOnlineMatchmaking = async (
@@ -1739,6 +1903,8 @@ export const MeeiGamesHub: React.FC<{
     if (!initialGame) return;
     if (initialGame === 'ludo') {
       openLudoSetup();
+    } else if (initialGame === 'chess') {
+      openChessSetup();
     } else {
       void startOnlineMatchmaking(initialGame, 2);
     }
@@ -1888,18 +2054,19 @@ export const MeeiGamesHub: React.FC<{
     };
     setLudo(updatedState);
 
-    if (isOnlineMode && activeMatchId) {
-      updateGameMatchState(activeMatchId, {
-        turnIdx: nextTurnIdx,
-        diceRolled: false,
-        diceValue: 0,
-        ludoTokens: ludoPlayersToFlatTokens(nextPlayers),
-        instruction: nextInstruction,
-      }).catch(() => {
-        onShowToast('Failed to sync move');
-      });
-    }
-  };
+      playLudoSound(captureNote ? 'capture' : 'move');
+      if (isOnlineMode && activeMatchId) {
+        updateGameMatchState(activeMatchId, {
+          turnIdx: nextTurnIdx,
+          diceRolled: false,
+          diceValue: 0,
+          ludoTokens: ludoPlayersToFlatTokens(nextPlayers),
+          instruction: nextInstruction,
+        }).catch(() => {
+          onShowToast('Failed to sync move');
+        });
+      }
+    };
 
   const rollLudoDice = () => {
     if (!ludo || ludo.gameOver || ludo.rollingAnim || ludo.diceRolled) return;
@@ -1913,6 +2080,7 @@ export const MeeiGamesHub: React.FC<{
     }
 
     const snapshotTurn = ludo.turnIdx;
+    playLudoSound('roll');
     setLudo((prev) => (prev ? { ...prev, rollingAnim: true } : prev));
 
     window.setTimeout(() => {
@@ -2141,6 +2309,7 @@ export const MeeiGamesHub: React.FC<{
     }
 
     setChess(finalState);
+    playChessSound(nextInCheck ? 'check' : capturedTarget ? 'capture' : 'move');
 
     if (isOnlineMode && activeMatchId) {
       updateGameMatchState(activeMatchId, {
@@ -2155,6 +2324,7 @@ export const MeeiGamesHub: React.FC<{
         whiteTimeMs: finalState.whiteTimeMs,
         blackTimeMs: finalState.blackTimeMs,
         lastMoveAtMs: finalState.lastMoveAtMs,
+        instruction: '',
         ...(finalState.resultText ? { resultText: finalState.resultText } : {}),
       }).catch(() => {
         onShowToast('Failed to sync Chess move');
@@ -2408,6 +2578,7 @@ export const MeeiGamesHub: React.FC<{
 
   const LUDO_POSTER_SRC =
     '/assets/aistudio/file_00000000ef688211bbdc12e392e7d1f2_556881ea.png';
+  const GREEDY_POSTER_SRC = '/greedy-poster.png';
   const CHESS_POSTER_SRC =
     '/assets/aistudio/file_00000000099882119950fb85d17676db_33d2458e.png';
   const liveDisplayCount = activeUid ? Math.max(1, livePlayerCount) : 0;
@@ -2422,8 +2593,8 @@ export const MeeiGamesHub: React.FC<{
             : undefined,
       }}
     >
-      {/* Top Sticky Header (hidden during full-screen Ludo gameplay) */}
-      {!(view === 'game' && selectedGame === 'ludo') && (
+      {/* Top Sticky Header (hidden during full-screen Ludo, Chess, or Greedy gameplay) */}
+      {!(view === 'game' && (selectedGame === 'ludo' || selectedGame === 'greedy' || selectedGame === 'chess')) && (
       <header
         className={`sticky top-0 z-20 px-4 ${
           isStandaloneMobile ? 'pt-3.5' : 'pt-10'
@@ -2464,7 +2635,7 @@ export const MeeiGamesHub: React.FC<{
               </span>
             </button>
 
-            {view === 'ludo-setup' && (
+            {(view === 'ludo-setup' || view === 'chess-setup') && (
               <button
                 type="button"
                 onClick={() => setView('home')}
@@ -2494,9 +2665,9 @@ export const MeeiGamesHub: React.FC<{
       {/* VIEW 1: GAMES HOME HUB                                            */}
       {/* ================================================================= */}
       {view === 'home' && (
-        <div className="@container w-full max-w-4xl mx-auto px-4 mt-5 space-y-5">
-          {/* Primary Game Cards: Ludo First, Chess Second */}
-          <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-5">
+        <div className="@container w-full max-w-5xl mx-auto px-4 mt-5 space-y-5">
+          {/* Primary Game Cards: Ludo First, Greedy Second, Chess Third */}
+          <div className="grid grid-cols-1 @xl:grid-cols-3 gap-5">
             {/* CARD 1: LUDO */}
             <article className="flex flex-col h-full rounded-[20px] bg-gradient-to-b from-[#231811] to-[#170F0A] border border-[#E5B96B]/32 overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
               <div className="relative w-full aspect-[1808/870] overflow-hidden bg-[#1A1009] border-b border-[#E5B96B]/22 shrink-0">
@@ -2536,7 +2707,47 @@ export const MeeiGamesHub: React.FC<{
               </div>
             </article>
 
-            {/* CARD 2: CHESS */}
+            {/* CARD 2: GREEDY */}
+            <article className="flex flex-col h-full rounded-[20px] bg-gradient-to-b from-[#231811] to-[#170F0A] border border-[#E5B96B]/32 overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
+              <div className="relative w-full aspect-[1808/870] overflow-hidden bg-[#1A1009] border-b border-[#E5B96B]/22 shrink-0">
+                {!posterErrors.greedy ? (
+                  <img
+                    src={GREEDY_POSTER_SRC}
+                    alt="Greedy game poster"
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
+                    onError={() => setPosterErrors((prev) => ({ ...prev, greedy: true }))}
+                    className="w-full h-full object-cover object-center block select-none"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#2E1D12] via-[#1C120B] to-[#120B07] flex items-center justify-center">
+                    <span className="font-serif text-3xl font-bold tracking-wide text-[#F5D680]">
+                      GREEDY
+                    </span>
+                  </div>
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#170F0A]/75 to-transparent"
+                />
+              </div>
+
+              <div className="p-3.5 sm:p-4 bg-[#170F0A] mt-auto">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedGame('greedy');
+                    setView('game');
+                  }}
+                  className="golden-shine-btn w-full h-[50px] px-6 rounded-[12px] border border-[#FFF2BE]/80 text-[#140B04] text-[15px] font-extrabold tracking-[0.02em] shadow-[0_8px_22px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[1.06] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5D680] transition-all duration-150 flex items-center justify-center whitespace-nowrap cursor-pointer"
+                >
+                  Play Greedy
+                </button>
+              </div>
+            </article>
+
+            {/* CARD 3: CHESS */}
             <article className="flex flex-col h-full rounded-[20px] bg-gradient-to-b from-[#231811] to-[#170F0A] border border-[#E5B96B]/32 overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
               <div className="relative w-full aspect-[1808/870] overflow-hidden bg-[#1A1009] border-b border-[#E5B96B]/22 shrink-0">
                 {!posterErrors.chess ? (
@@ -2567,7 +2778,7 @@ export const MeeiGamesHub: React.FC<{
                   type="button"
                   disabled={isConnecting}
                   aria-busy={isConnecting && selectedGame === 'chess'}
-                  onClick={() => startOnlineMatchmaking('chess', 2)}
+                  onClick={openChessSetup}
                   className="golden-shine-btn w-full h-[50px] px-6 rounded-[12px] border border-[#FFF2BE]/80 text-[#140B04] text-[15px] font-extrabold tracking-[0.02em] shadow-[0_8px_22px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[1.06] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5D680] transition-all duration-150 flex items-center justify-center whitespace-nowrap cursor-pointer disabled:opacity-70"
                 >
                   Play Chess
@@ -2575,6 +2786,46 @@ export const MeeiGamesHub: React.FC<{
               </div>
             </article>
           </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
+      {/* GREEDY GAME FULL-SCREEN VIEW                                      */}
+      {/* ================================================================= */}
+      {view === 'game' && selectedGame === 'greedy' && (
+        <div className="fixed inset-0 h-[100dvh] z-[80] bg-[#0B1736] flex flex-col overflow-hidden pt-[max(0.125rem,env(safe-area-inset-top))] pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
+          <div className="flex items-center justify-between px-3 py-1.5 bg-[#0B1736] border-b border-white/10 shrink-0">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setView('home');
+                  setSelectedGame(null);
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white/10 border border-white/15 text-[#FAF3E8] hover:bg-white/15 text-xs font-semibold cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#F5D680]" />
+                <span>MEEi Games</span>
+              </button>
+              <span className="text-xs font-bold text-[#F5D680]">GREEDY</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setView('home');
+                setSelectedGame(null);
+              }}
+              className="px-2.5 py-1 rounded-lg bg-white/10 text-xs font-bold text-[#FAF3E8] hover:bg-white/15 cursor-pointer"
+            >
+              Exit
+            </button>
+          </div>
+          <iframe
+            src="/greedy.html"
+            title="Greedy Game"
+            className="w-full flex-1 min-h-0 border-0 bg-[#0B1736]"
+            allow="autoplay; fullscreen; encrypted-media"
+          />
         </div>
       )}
 
@@ -2775,6 +3026,88 @@ export const MeeiGamesHub: React.FC<{
       )}
 
       {/* ================================================================= */}
+      {/* VIEW 1C: CHESS TIME SELECTION SETUP (3 MIN, 5 MIN, 10 MIN)        */}
+      {/* ================================================================= */}
+      {view === 'chess-setup' && (
+        <div className="w-full max-w-md mx-auto px-4 mt-5 space-y-4">
+          <div className="rounded-[22px] bg-gradient-to-b from-[#231811] to-[#170F0A] border border-[#E5B96B]/34 p-4 sm:p-5 space-y-5 shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-[20px] font-bold text-[#FAF3E8] leading-tight">
+                  Play Chess
+                </h2>
+                <p className="text-[12px] text-[#C8B299] mt-0.5">
+                  Select time control and tap Match
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-[#2A1C12] border border-[#E5B96B]/35 flex items-center justify-center shrink-0">
+                <Clock className="w-5 h-5 text-[#F5D680]" aria-hidden="true" />
+              </div>
+            </div>
+
+            {/* 3 Time Options: 3 Minute, 5 Minute, 10 Minute */}
+            <div
+              className="grid grid-cols-3 gap-2.5"
+              role="radiogroup"
+              aria-label="Chess match time control"
+            >
+              {CHESS_TIME_CONTROLS.map((tc) => {
+                const active = selectedChessTimeSec === tc.sec;
+                return (
+                  <button
+                    key={tc.sec}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setSelectedChessTimeSec(tc.sec)}
+                    className={`rounded-2xl border p-3 flex flex-col items-center justify-center gap-1.5 min-h-[90px] transition-all cursor-pointer active:scale-[0.97] ${
+                      active
+                        ? 'bg-gradient-to-b from-[#E5B96B]/26 to-[#B8860B]/16 border-[#F5D680] shadow-[0_0_16px_rgba(229,185,107,0.28)]'
+                        : 'bg-[#120B07]/75 border-[#E5B96B]/22 hover:border-[#E5B96B]/48'
+                    }`}
+                  >
+                    <Clock
+                      className={`w-5 h-5 ${active ? 'text-[#F5D680]' : 'text-[#C8B299]'}`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[13px] font-extrabold leading-tight text-center tabular-nums ${
+                        active ? 'text-[#FFF4CF]' : 'text-[#FAF3E8]'
+                      }`}
+                    >
+                      {tc.label}
+                    </span>
+                    <span className="text-[10px] font-semibold text-[#C8B299]">
+                      {tc.sub}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="space-y-3 pt-1">
+              <div className="rounded-xl bg-[#120B07] border border-[#E5B96B]/20 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                <span className="text-[#C8B299] font-semibold">Selected Time</span>
+                <span className="text-[#F5D680] font-extrabold tabular-nums">
+                  {CHESS_TIME_CONTROLS.find((t) => t.sec === selectedChessTimeSec)?.label ||
+                    '5 Minute'}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={isConnecting}
+                onClick={() => void startOnlineMatchmaking('chess', 2)}
+                className="golden-shine-btn w-full h-[52px] px-6 rounded-[13px] border border-[#FFF2BE]/85 text-[#140B04] text-[15px] font-extrabold tracking-[0.02em] shadow-[0_8px_22px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[1.06] active:scale-[0.985] transition-all flex items-center justify-center whitespace-nowrap cursor-pointer disabled:opacity-70"
+              >
+                {isConnecting ? 'Matching…' : 'Match'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================= */}
       {/* VIEW 2: FULL-PAGE CENTERED VS MATCHMAKING ARENA                   */}
       {/* ================================================================= */}
       {view === 'matchmaking' && selectedGame && (() => {
@@ -2827,11 +3160,15 @@ export const MeeiGamesHub: React.FC<{
           >
             {/* Top Mode & Timer Label */}
             <div className="flex flex-col items-center gap-1.5 text-center">
-              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#23170F] border border-[#E5B96B]/38 text-[11px] font-extrabold tracking-wider uppercase text-[#F5D680]">
+              <div className="flex items-center gap-2 text-[12px] font-bold text-[#F5D680]">
                 <span>{selectedGame === 'ludo' ? 'Ludo' : 'Chess'}</span>
-                <span className="w-1 h-1 rounded-full bg-[#E5B96B]/70" />
-                <span>{requiredCount} Players</span>
-                <span className="w-1 h-1 rounded-full bg-[#E5B96B]/70" />
+                <span aria-hidden="true" className="text-[#E5B96B]/60">·</span>
+                <span>
+                  {selectedGame === 'chess'
+                    ? `${Math.round((onlineMatch?.timeControlSec || selectedChessTimeSec) / 60)} Minute`
+                    : `${requiredCount} Players`}
+                </span>
+                <span aria-hidden="true" className="text-[#E5B96B]/60">·</span>
                 <span className="tabular-nums text-[#FAF3E8]">{mmElapsed}s</span>
               </div>
               <h2 className="font-serif text-[22px] font-bold text-[#FAF3E8] mt-1">
@@ -3018,6 +3355,25 @@ export const MeeiGamesHub: React.FC<{
                 </button>
               </div>
             )}
+
+            {/* Cancel Matchmaking Button */}
+            <button
+              type="button"
+              onClick={() => {
+                const matchToCancel = activeMatchId;
+                const amHost = isHost && onlineMatch?.status === 'waiting';
+                setOnlineMatch(null);
+                setActiveMatchId(null);
+                setIsOnlineMode(false);
+                setView(selectedGame === 'chess' ? 'chess-setup' : selectedGame === 'ludo' ? 'ludo-setup' : 'home');
+                if (amHost && matchToCancel) {
+                  void cancelWaitingMatch(matchToCancel).catch(() => {});
+                }
+              }}
+              className="px-5 py-2.5 rounded-xl bg-[#1F150E] border border-[#E5B96B]/30 text-[#FAF3E8] hover:border-[#E5B96B]/60 text-xs font-bold cursor-pointer active:scale-95 transition-all"
+            >
+              Cancel Matching
+            </button>
           </div>
         );
       })()}
@@ -3028,18 +3384,27 @@ export const MeeiGamesHub: React.FC<{
       {view === 'game' && selectedGame === 'ludo' && ludo && (() => {
         const isWaitingForPlayers = Boolean(isOnlineMode && onlineMatch?.status === 'waiting');
         const myTurnSeat = isOnlineMode ? mySeatIdx : 0;
+        const activeTurnPlayer = ludo.players[ludo.turnIdx];
+        const activeTurnLabel = activeTurnPlayer
+          ? ludo.turnIdx === myTurnSeat
+            ? ludo.diceRolled
+              ? 'Your Turn · Move'
+              : 'Your Turn · Roll'
+            : `${activeTurnPlayer.username.replace(/\s*\([^)]+\)$/, '')}'s Turn`
+          : '';
 
-        const renderPod = (
-          seatIdx: number,
-          align: 'left' | 'right',
-          position: 'top' | 'bottom'
+        const renderCornerPod = (
+          cornerColorIdx: number,
+          align: 'left' | 'right'
         ) => {
-          const p = ludo.players[seatIdx];
-          const isInactiveSeat = seatIdx >= activeSeatCount;
+          const seatIdx = ludo.players.findIndex((p) => p.colorIdx === cornerColorIdx);
+          const p = seatIdx >= 0 ? ludo.players[seatIdx] : null;
+          const isInactiveSeat = !p || seatIdx >= activeSeatCount;
           const pUid =
             isOnlineMode && !isInactiveSeat
               ? onlineMatch?.participantUids[seatIdx] || null
               : null;
+          const peerKey = pUid || `seat_${seatIdx >= 0 ? seatIdx : cornerColorIdx}`;
           const isMine = !isInactiveSeat && (isOnlineMode ? seatIdx === mySeatIdx : seatIdx === 0);
           const isTurn =
             !isInactiveSeat &&
@@ -3058,14 +3423,14 @@ export const MeeiGamesHub: React.FC<{
 
           return (
             <LudoHudPod
-              key={seatIdx}
+              key={cornerColorIdx}
               player={p}
-              seatIdx={seatIdx}
+              cornerColorIdx={cornerColorIdx}
+              seatIdx={seatIdx >= 0 ? seatIdx : cornerColorIdx}
               isTurn={isTurn}
               isMine={isMine}
               isInactive={isInactiveSeat}
               align={align}
-              position={position}
               diceValue={ludo.diceValue}
               rollingAnim={ludo.rollingAnim}
               canRoll={canRoll}
@@ -3073,9 +3438,12 @@ export const MeeiGamesHub: React.FC<{
               peerUid={pUid}
               isAudioJoined={ludoAudio.isJoined}
               isMicMuted={ludoAudio.isMicMuted}
-              isPeerMuted={Boolean(pUid && ludoAudio.mutedPeerUids[pUid])}
+              isPeerMuted={Boolean(ludoAudio.mutedPeerUids[peerKey])}
+              isRemoteMicOn={Boolean(pUid && ludoAudio.peerMicEnabled[pUid])}
               isSpeaking={Boolean(pUid && ludoAudio.speakingUids[pUid])}
-              onToggleSelfMic={handleToggleSelfMic}
+              onToggleSelfMic={() => {
+                void handleToggleSelfMic();
+              }}
               onTogglePeerMute={handleTogglePeerMute}
               onRollDice={() => {
                 if (isInactiveSeat || isWaitingForPlayers) return;
@@ -3089,32 +3457,32 @@ export const MeeiGamesHub: React.FC<{
           );
         };
 
-        return (
+        const ludoFullScreenContent = (
           <div
-            className="fixed inset-0 z-[80] bg-[#120B07] flex flex-col items-center justify-center overflow-hidden select-none px-2.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            className="fixed inset-0 z-[90] h-[100dvh] w-screen bg-[#0E0805] flex flex-col items-center justify-center overflow-hidden select-none px-2 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.5rem,env(safe-area-inset-bottom))]"
             style={{
               backgroundImage:
-                'radial-gradient(circle at 50% 50%, #2A1A10 0%, #140C07 68%, #0B0604 100%)',
+                'radial-gradient(circle at 50% 50%, #2C1B10 0%, #140C07 65%, #090503 100%)',
             }}
           >
-            <div className="w-full max-w-[min(100%,560px)] flex flex-col items-center justify-center gap-3 min-h-0">
-              {/* Top 2 Corner Avatars + Dice with minimal center exit icon */}
+            <div className="w-full max-w-[min(calc(100vw-12px),calc(100dvh-176px),660px)] flex flex-col items-center justify-center gap-2 sm:gap-2.5 min-h-0">
+              {/* Top 2 Corner Avatars + Dice (Green Top-Left & Yellow Top-Right) with centered Exit button */}
               <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full shrink-0">
-                {renderPod(0, 'left', 'top')}
+                {renderCornerPod(0, 'left')}
                 <button
                   type="button"
                   onClick={() => setShowExitModal(true)}
                   aria-label="Exit Ludo match"
-                  className="w-8 h-8 rounded-full bg-[#1B120C]/85 border border-[#E5B96B]/30 text-[#E5B96B] hover:border-[#F5D680]/70 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
+                  className="w-9 h-9 rounded-full bg-[#1B120C]/90 border border-[#E5B96B]/35 text-[#E5B96B] hover:border-[#F5D680]/80 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0 shadow-md"
                 >
                   <ArrowLeft className="w-4 h-4" />
                 </button>
-                {renderPod(1, 'right', 'top')}
+                {renderCornerPod(1, 'right')}
               </div>
 
               {/* Full-Screen Centered 15x15 Ludo Board */}
-              <div className="w-full max-w-[min(100%,calc(100dvh-204px))] aspect-square mx-auto shrink-0">
-                <div className="ludo-board-grid rounded-md border-2 border-[#E5B96B]/60 shadow-[0_14px_40px_rgba(0,0,0,0.65)]" role="grid" aria-label="Ludo Board">
+              <div className="w-full aspect-square mx-auto shrink-0">
+                <div className="ludo-board-grid rounded-md border-2 border-[#E5B96B]/70 shadow-[0_14px_40px_rgba(0,0,0,0.72)]" role="grid" aria-label="Ludo Board">
                   {Array.from({ length: 225 }, (_, i) => {
                     const r = Math.floor(i / 15);
                     const c = i % 15;
@@ -3288,568 +3656,678 @@ export const MeeiGamesHub: React.FC<{
                 </div>
               </div>
 
-              {/* Bottom 2 Corner Avatars + Dice */}
-              <div className="grid grid-cols-2 items-center gap-2 w-full shrink-0">
-                {renderPod(3, 'left', 'bottom')}
-                {renderPod(2, 'right', 'bottom')}
+              {/* Bottom 2 Corner Avatars + Dice (Red Bottom-Left & Blue Bottom-Right) + centered Turn Cue */}
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full shrink-0">
+                {renderCornerPod(3, 'left')}
+                <div className="text-center px-1 max-w-[112px]">
+                  <p className="text-[10px] font-extrabold text-[#F5D680] truncate leading-tight">
+                    {activeTurnLabel}
+                  </p>
+                  <p className="text-[9px] text-[#C8B299] truncate leading-tight mt-0.5">
+                    Tap avatar for mic
+                  </p>
+                </div>
+                {renderCornerPod(2, 'right')}
               </div>
             </div>
           </div>
         );
+
+        return typeof document !== 'undefined'
+          ? createPortal(ludoFullScreenContent, document.body)
+          : ludoFullScreenContent;
       })()}
 
       {/* ================================================================= */}
-      {/* VIEW 3B: ACTIVE CHESS STAGE                                       */}
+      {/* VIEW 3B: FULL-SCREEN CHESS ARENA                                  */}
       {/* ================================================================= */}
-      {view === 'game' && selectedGame === 'chess' && (
-        <div className="px-3 mt-3 space-y-3">
-          {/* Status Banner */}
+      {view === 'game' && selectedGame === 'chess' && chess && (() => {
+        const elapsedActiveMs =
+          !chess.gameOver && !simDisconnected
+            ? Math.max(0, clockTickNow - (chess.lastMoveAtMs || clockTickNow))
+            : 0;
+        const liveBlackMs =
+          chess.turn === 'b' ? Math.max(0, chess.blackTimeMs - elapsedActiveMs) : chess.blackTimeMs;
+        const liveWhiteMs =
+          chess.turn === 'w' ? Math.max(0, chess.whiteTimeMs - elapsedActiveMs) : chess.whiteTimeMs;
+
+        const isFlipped = myChessColor === 'b';
+        const oppColor: ChessColor = myChessColor === 'w' ? 'b' : 'w';
+        const oppSeatIdx = mySeatIdx === 0 ? 1 : 0;
+
+        const myDisplayName =
+          (isOnlineMode ? onlineMatch?.playerNames[mySeatIdx] : null) || shortPlayer;
+        const oppDisplayName =
+          (isOnlineMode ? onlineMatch?.playerNames[oppSeatIdx] : null) || 'Opponent';
+
+        const oppUid = isOnlineMode ? onlineMatch?.participantUids[oppSeatIdx] || null : null;
+        const oppPhoto = oppUid
+          ? mmDirectoryPlayers.find((u) => u.uid === oppUid)?.photoURL || null
+          : null;
+        const myPhoto = user?.photoURL || auth.currentUser?.photoURL || null;
+
+        const myTimeMs = myChessColor === 'w' ? liveWhiteMs : liveBlackMs;
+        const oppTimeMs = oppColor === 'w' ? liveWhiteMs : liveBlackMs;
+        const isMyTurn = !chess.gameOver && chess.turn === myChessColor;
+        const isOppTurn = !chess.gameOver && chess.turn === oppColor;
+        const isMyLowTime = myTimeMs <= 20000;
+        const isOppLowTime = oppTimeMs <= 20000;
+
+        const lastMove = parseChessLastMove(chess.history[chess.history.length - 1]);
+        const checkedColor = isInCheck(chess.board, chess.turn) ? chess.turn : null;
+
+        const displayRows = isFlipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+        const displayCols = isFlipped ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+
+        const rawInstruction = onlineMatch?.instruction || '';
+        const drawOfferFromUid = rawInstruction.startsWith(CHESS_DRAW_OFFER_PREFIX)
+          ? rawInstruction.slice(CHESS_DRAW_OFFER_PREFIX.length).trim()
+          : null;
+        const iOfferedDraw = Boolean(drawOfferFromUid && activeUid && drawOfferFromUid === activeUid);
+        const oppOfferedDraw = Boolean(drawOfferFromUid && activeUid && drawOfferFromUid !== activeUid);
+
+        const handleOfferOrAcceptDraw = () => {
+          if (!chess || chess.gameOver) return;
+          if (oppOfferedDraw) {
+            const resultText = 'Draw by Mutual Agreement';
+            setChess({ ...chess, gameOver: true, resultText });
+            if (isOnlineMode && activeMatchId) {
+              updateGameMatchState(activeMatchId, {
+                status: 'finished',
+                resultText,
+                instruction: 'Draw accepted by both players',
+              }).catch(() => {});
+            } else {
+              setResultModal({
+                title: resultText,
+                summary: 'Both players agreed to a draw.',
+              });
+            }
+            return;
+          }
+
+          if (iOfferedDraw) {
+            onShowToast('Draw offer already sent — waiting for opponent');
+            return;
+          }
+
+          if (isOnlineMode && activeMatchId && activeUid) {
+            updateGameMatchState(activeMatchId, {
+              instruction: `${CHESS_DRAW_OFFER_PREFIX}${activeUid}`,
+            })
+              .then(() => {
+                onShowToast('Draw offer sent to opponent');
+              })
+              .catch(() => {
+                onShowToast('Could not send draw offer');
+              });
+          } else {
+            const resultText = 'Draw by Mutual Agreement';
+            setChess({ ...chess, gameOver: true, resultText });
+            setResultModal({
+              title: resultText,
+              summary: 'Both players agreed to a draw.',
+            });
+          }
+        };
+
+        const handleDeclineDraw = () => {
+          if (!isOnlineMode || !activeMatchId) return;
+          updateGameMatchState(activeMatchId, {
+            instruction: 'Draw declined',
+          }).catch(() => {});
+        };
+
+        const chessFullScreenContent = (
           <div
+            className="fixed inset-0 z-[90] h-[100dvh] w-screen bg-[#0E0805] flex flex-col items-center justify-center overflow-hidden select-none px-2.5 sm:px-4 pt-[max(0.5rem,env(safe-area-inset-top))] pb-[max(0.6rem,env(safe-area-inset-bottom))]"
             style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius}px`,
+              backgroundImage:
+                'radial-gradient(circle at 50% 50%, #2B1A10 0%, #140C07 65%, #090503 100%)',
             }}
-            className="border p-2.5 flex items-center justify-between gap-2"
           >
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <span style={{ color: theme.textPrimary }}>CHESS (2P)</span>
-                <span className="font-mono text-[10px]" style={{ color: theme.textMuted }}>
-                  {isOnlineMode ? activeMatchId : 'Offline Practice'}
-                </span>
-              </div>
-              <p className="text-[11px] font-semibold text-emerald-400 truncate">
-                {chess
-                  ? chess.gameOver
-                    ? chess.resultText
-                    : `Turn: ${chess.turn === 'w' ? 'White' : 'Black'}${
-                        isInCheck(chess.board, chess.turn) ? ' (CHECK!)' : ''
-                      }`
-                  : ''}
-              </p>
-            </div>
+            <div className="w-full max-w-[min(calc(100vw-16px),calc(100dvh-166px),640px)] flex flex-col items-center justify-center gap-2 sm:gap-2.5 min-h-0">
+              {/* TOP BAR: TOP-LEFT OPPONENT AVATAR + NAME | TOP-RIGHT LIVE RUNNING CLOCK */}
+              <div className="w-full flex items-center justify-between gap-2 shrink-0">
+                {/* Top-Left Corner: Opponent Avatar + Name */}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`relative w-11 h-11 rounded-xl overflow-hidden bg-[#1B120C] border-2 shrink-0 transition-all ${
+                      isOppTurn
+                        ? 'border-[#F5D680] ring-2 ring-[#F5D680]/60 shadow-[0_0_16px_rgba(245,214,128,0.45)]'
+                        : 'border-[#E5B96B]/35'
+                    }`}
+                  >
+                    {oppPhoto ? (
+                      <img
+                        src={oppPhoto}
+                        alt={oppDisplayName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#3B2618] to-[#140C07] flex items-center justify-center text-[#FFF4CF] font-black text-sm">
+                        {oppDisplayName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute bottom-0.5 right-0.5 w-3 h-3 rounded-full border ${
+                        oppColor === 'w'
+                          ? 'bg-white border-slate-700'
+                          : 'bg-[#1E293B] border-white/80'
+                      }`}
+                    />
+                  </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {!isOnlineMode && (
-                <button
-                  type="button"
-                  onClick={() => startOnlineMatchmaking(selectedGame)}
-                  className="px-2.5 py-1 rounded-full text-[10px] font-extrabold golden-shine-btn text-[#1A0E07]"
-                >
-                  Play Online
-                </button>
-              )}
-              {isOnlineMode && activeMatchId && (
-                <button
-                  type="button"
-                  onClick={handleCopyRoomCode}
-                  className="px-2 py-1 rounded-full text-[10px] font-bold bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35"
-                >
-                  {copiedCode ? 'Copied' : 'Code'}
-                </button>
-              )}
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border shrink-0 ${
-                  simDisconnected
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-400/30'
-                    : 'bg-emerald-500/15 text-emerald-400 border-emerald-400/30'
-                }`}
-              >
-                {simDisconnected ? (
-                  <WifiOff className="w-3 h-3" />
-                ) : (
-                  <Wifi className="w-3 h-3" />
+                  <div className="min-w-0">
+                    <p className="text-[13.5px] sm:text-[14.5px] font-extrabold text-[#FAF3E8] truncate leading-tight">
+                      {oppDisplayName}
+                    </p>
+                    <p className="text-[11px] font-semibold text-[#C8B299] truncate leading-tight mt-0.5">
+                      {oppColor === 'w' ? 'White' : 'Black'}
+                      {checkedColor === oppColor
+                        ? ' · Check!'
+                        : isOppTurn
+                        ? ' · Playing'
+                        : ' · Opponent'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Top-Right Corner: Live Running Time */}
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <div
+                    aria-label={`Opponent time ${formatChessClock(oppTimeMs)}`}
+                    className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 font-mono text-[13px] sm:text-[14px] font-extrabold tabular-nums transition-colors ${
+                      isOppTurn
+                        ? isOppLowTime
+                          ? 'bg-rose-500 text-white border-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.6)]'
+                          : 'bg-[#F5D680] text-[#140B04] border-[#FFF2BE] shadow-[0_0_14px_rgba(245,214,128,0.45)]'
+                        : 'bg-[#1B120C] text-[#C8B299] border-[#E5B96B]/28'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`w-2 h-2 rounded-full shrink-0 border ${
+                        oppColor === 'w'
+                          ? 'bg-white border-slate-600'
+                          : 'bg-[#1E293B] border-white/75'
+                      }`}
+                    />
+                    <span>{formatChessClock(oppTimeMs)}</span>
+                  </div>
+
+                  <div
+                    aria-label={`Your time ${formatChessClock(myTimeMs)}`}
+                    className={`px-2.5 py-1.5 rounded-xl border flex items-center gap-1.5 font-mono text-[13px] sm:text-[14px] font-extrabold tabular-nums transition-colors ${
+                      isMyTurn
+                        ? isMyLowTime
+                          ? 'bg-rose-500 text-white border-rose-300 shadow-[0_0_14px_rgba(244,63,94,0.6)]'
+                          : 'bg-[#F5D680] text-[#140B04] border-[#FFF2BE] shadow-[0_0_14px_rgba(245,214,128,0.45)]'
+                        : 'bg-[#1B120C] text-[#C8B299] border-[#E5B96B]/28'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`w-2 h-2 rounded-full shrink-0 border ${
+                        myChessColor === 'w'
+                          ? 'bg-white border-slate-600'
+                          : 'bg-[#1E293B] border-white/75'
+                      }`}
+                    />
+                    <span>{formatChessClock(myTimeMs)}</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* FULL-SCREEN CENTERED 8x8 CHESS BOARD */}
+              <div className="relative w-full aspect-square mx-auto shrink-0">
+                <div className="chess-board-frame w-full h-full">
+                  <div className="chess-board-grid w-full h-full" role="grid" aria-label="Chess Board">
+                    {displayRows.flatMap((r, visualRIdx) =>
+                      displayCols.map((c, visualCIdx) => {
+                        const piece = chess.board[r][c];
+                        const isLight = (r + c) % 2 === 0;
+                        const isSelected =
+                          chess.selected &&
+                          chess.selected[0] === r &&
+                          chess.selected[1] === c;
+                        const isLegal = chess.legalTargets.some(
+                          (t) => t.r === r && t.c === c
+                        );
+                        const isLastSquare = Boolean(
+                          lastMove &&
+                            ((lastMove.fromR === r && lastMove.fromC === c) ||
+                              (lastMove.toR === r && lastMove.toC === c))
+                        );
+                        const isKingInCheck = Boolean(
+                          checkedColor &&
+                            piece &&
+                            piece.type === 'k' &&
+                            piece.color === checkedColor
+                        );
+
+                        const sqClass = isLastSquare
+                          ? isLight
+                            ? 'chess-sq-last-light'
+                            : 'chess-sq-last-dark'
+                          : isLight
+                          ? 'chess-sq-light'
+                          : 'chess-sq-dark';
+
+                        const rankLabel = visualCIdx === 0 ? String(8 - r) : null;
+                        const fileLabel = visualRIdx === 7 ? String.fromCharCode(97 + c) : null;
+
+                        return (
+                          <button
+                            key={`${r}_${c}`}
+                            type="button"
+                            onClick={() => handleChessSquareClick(r, c)}
+                            aria-label={`Square ${coordToAlgebraic(r, c)}`}
+                            className={`chess-sq ${sqClass}`}
+                            style={
+                              isSelected
+                                ? { outline: '3px solid #F59E0B', outlineOffset: '-3px' }
+                                : undefined
+                            }
+                          >
+                            {isKingInCheck && (
+                              <span
+                                aria-hidden="true"
+                                className="chess-sq-check absolute inset-0 pointer-events-none"
+                              />
+                            )}
+                            {rankLabel && (
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute top-0.5 left-1 text-[9px] font-bold leading-none ${
+                                  isLight ? 'text-[#557138]' : 'text-[#f3f6ec]'
+                                }`}
+                              >
+                                {rankLabel}
+                              </span>
+                            )}
+                            {fileLabel && (
+                              <span
+                                aria-hidden="true"
+                                className={`pointer-events-none absolute bottom-0.5 right-1 text-[9px] font-bold leading-none ${
+                                  isLight ? 'text-[#557138]' : 'text-[#f3f6ec]'
+                                }`}
+                              >
+                                {fileLabel}
+                              </span>
+                            )}
+                            {piece && <ChessPieceSvg type={piece.type} color={piece.color} />}
+                            {isLegal && (
+                              <span
+                                className={
+                                  piece ? 'chess-legal-capture' : 'chess-legal-dot'
+                                }
+                              />
+                            )}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                {/* Pawn Promotion Overlay Modal */}
+                {chess.pendingPromotion && (
+                  <div className="absolute inset-0 z-30 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 rounded-md">
+                    <div className="w-full max-w-xs rounded-2xl bg-[#1B120C] border border-[#F5D680] p-4 space-y-3 shadow-2xl">
+                      <p className="text-xs font-extrabold text-[#F5D680] text-center">
+                        Choose Promotion Piece
+                      </p>
+                      <div className="grid grid-cols-4 gap-2">
+                        {(
+                          [
+                            ['q', 'Queen'],
+                            ['r', 'Rook'],
+                            ['b', 'Bishop'],
+                            ['n', 'Knight'],
+                          ] as [ChessPieceType, string][]
+                        ).map(([type, label]) => (
+                          <button
+                            key={type}
+                            type="button"
+                            onClick={() => {
+                              if (!chess.pendingPromotion) return;
+                              const { fromR, fromC, toR, toC, special } =
+                                chess.pendingPromotion;
+                              finalizeChessMove(fromR, fromC, toR, toC, special, type);
+                            }}
+                            className="py-2 px-1 rounded-xl bg-[#2A1C12] hover:bg-[#3A2719] border border-[#E5B96B]/45 text-[11px] font-bold text-[#FAF3E8] flex flex-col items-center gap-1 cursor-pointer active:scale-95"
+                          >
+                            <ChessPieceSvg type={type} color={chess.turn} className="w-8 h-8" />
+                            <span>{label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
                 )}
-                <span>{simDisconnected ? 'Paused' : isOnlineMode ? 'Online' : 'Local'}</span>
-              </span>
-            </div>
-          </div>
+              </div>
 
-          {isOnlineMode && onlineMatch && onOpenStrangerChat && (() => {
-            const realPeers = (onlineMatch.participantUids || [])
-              .map((uid: string, idx: number) => ({
-                uid,
-                displayName: onlineMatch.playerNames[idx] || `Player ${idx + 1}`,
-                isBot: Boolean(onlineMatch.playerIsBot?.[idx]),
-              }))
-              .filter((p) => p.uid && !p.isBot && p.uid !== activeUid && !p.uid.startsWith('bot_'));
-            if (realPeers.length === 0) return null;
-            return (
-              <div
-                style={{
-                  backgroundColor: theme.elevBg,
-                  borderColor: theme.borderSubtle,
-                }}
-                className="rounded-xl border px-3 py-2 flex items-center justify-between gap-2 flex-wrap"
-              >
-                <span className="text-[10.5px] font-bold" style={{ color: theme.textMuted }}>
-                  Opponent IM (Request Box):
-                </span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {realPeers.map((peer) => (
+              {/* INCOMING DRAW OFFER PROMPT (NON-BLOCKING) */}
+              {oppOfferedDraw && !chess.gameOver && (
+                <div className="w-full rounded-xl bg-[#23170F] border border-[#F5D680]/65 px-3 py-2 flex items-center justify-between gap-2 shrink-0 shadow-lg">
+                  <span className="text-[12px] font-bold text-[#FFF4CF] truncate">
+                    {oppDisplayName} offered a Draw
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
                     <button
-                      key={peer.uid}
                       type="button"
-                      onClick={() => onOpenStrangerChat({ uid: peer.uid, displayName: peer.displayName })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
+                      onClick={handleOfferOrAcceptDraw}
+                      className="px-3 py-1.5 rounded-lg bg-emerald-500 text-[#052E16] text-[11px] font-extrabold cursor-pointer active:scale-95"
                     >
-                      <MessageSquare className="w-3 h-3" />
-                      <span>Msg {peer.displayName}</span>
+                      Accept
                     </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* CHESS STAGE */}
-          {selectedGame === 'chess' && chess && (() => {
-            const elapsedActiveMs =
-              !chess.gameOver && !simDisconnected
-                ? Math.max(0, clockTickNow - (chess.lastMoveAtMs || clockTickNow))
-                : 0;
-            const liveBlackMs =
-              chess.turn === 'b' ? Math.max(0, chess.blackTimeMs - elapsedActiveMs) : chess.blackTimeMs;
-            const liveWhiteMs =
-              chess.turn === 'w' ? Math.max(0, chess.whiteTimeMs - elapsedActiveMs) : chess.whiteTimeMs;
-
-            return (
-            <div className="space-y-2.5">
-              {/* Top Black Player + Live Countdown Clock */}
-              <div
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: chess.turn === 'b' && !chess.gameOver ? '#F59E0B' : theme.borderSubtle,
-                }}
-                className="rounded-xl border px-3 py-2 flex items-center justify-between text-xs gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#232B3A] border border-white/50 shrink-0" />
-                  <span className="font-bold truncate" style={{ color: theme.textPrimary }}>
-                    {isOnlineMode
-                      ? `${onlineMatch?.playerNames[1] || 'Opponent'} (Black)${
-                          mySeatIdx === 1 ? ' · You' : ''
-                        }`
-                      : 'Player 2 (Black)'}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-extrabold tabular-nums ${
-                      chess.turn === 'b' && !chess.gameOver
-                        ? 'bg-amber-400 text-stone-950 shadow'
-                        : 'bg-black/30 text-stone-300 border border-white/10'
-                    }`}
-                  >
-                    <Clock className="w-3 h-3" />
-                    <span>{formatChessClock(liveBlackMs)}</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* 8x8 Olive-Green & White Chess Board */}
-              <div className="chess-board-frame">
-                <div className="chess-board-grid" role="grid" aria-label="Chess Board">
-                  {chess.board.flatMap((row, r) =>
-                    row.map((piece, c) => {
-                      const isLight = (r + c) % 2 === 0;
-                      const isSelected =
-                        chess.selected &&
-                        chess.selected[0] === r &&
-                        chess.selected[1] === c;
-                      const isLegal = chess.legalTargets.some(
-                        (t) => t.r === r && t.c === c
-                      );
-                      return (
-                        <button
-                          key={`${r}_${c}`}
-                          type="button"
-                          onClick={() => handleChessSquareClick(r, c)}
-                          aria-label={`Square ${coordToAlgebraic(r, c)}`}
-                          className={`chess-sq ${
-                            isLight ? 'chess-sq-light' : 'chess-sq-dark'
-                          }`}
-                          style={
-                            isSelected
-                              ? { outline: '3px solid #F59E0B', outlineOffset: '-3px' }
-                              : undefined
-                          }
-                        >
-                          {piece && <ChessPieceSvg type={piece.type} color={piece.color} />}
-                          {isLegal && (
-                            <span
-                              className={
-                                piece ? 'chess-legal-capture' : 'chess-legal-dot'
-                              }
-                            />
-                          )}
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              </div>
-
-              {/* Bottom White Bar + Live Countdown Clock */}
-              <div
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: chess.turn === 'w' && !chess.gameOver ? '#F59E0B' : theme.borderSubtle,
-                }}
-                className="rounded-xl border px-3 py-2 flex items-center justify-between text-xs gap-2"
-              >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full bg-white border border-slate-400 shrink-0" />
-                  <span className="font-bold truncate" style={{ color: theme.textPrimary }}>
-                    {isOnlineMode
-                      ? `${onlineMatch?.playerNames[0] || 'Host'} (White)${
-                          mySeatIdx === 0 ? ' · You' : ''
-                        }`
-                      : `${shortPlayer} (White)`}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <span className="text-[10.5px] font-semibold text-[#F4C96B]">
-                    {chess.gameOver
-                      ? chess.resultText
-                      : `${chess.turn === 'w' ? 'White' : 'Black'} move`}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-extrabold tabular-nums ${
-                      chess.turn === 'w' && !chess.gameOver
-                        ? 'bg-amber-400 text-stone-950 shadow'
-                        : 'bg-black/30 text-stone-300 border border-white/10'
-                    }`}
-                  >
-                    <Clock className="w-3 h-3" />
-                    <span>{formatChessClock(liveWhiteMs)}</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Promotion Chooser */}
-              {chess.pendingPromotion && (
-                <div
-                  style={{
-                    backgroundColor: theme.cardBg,
-                    borderColor: '#F59E0B',
-                  }}
-                  className="rounded-xl border p-3 space-y-2"
-                >
-                  <p className="text-xs font-bold text-amber-300">
-                    Choose Pawn Promotion Piece:
-                  </p>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {(
-                      [
-                        ['q', 'Queen'],
-                        ['r', 'Rook'],
-                        ['b', 'Bishop'],
-                        ['n', 'Knight'],
-                      ] as [ChessPieceType, string][]
-                    ).map(([type, label]) => (
-                      <button
-                        key={type}
-                        type="button"
-                        onClick={() => {
-                          if (!chess.pendingPromotion) return;
-                          const { fromR, fromC, toR, toC, special } =
-                            chess.pendingPromotion;
-                          finalizeChessMove(fromR, fromC, toR, toC, special, type);
-                        }}
-                        className="py-1.5 px-1 rounded-lg bg-[#87A65C]/25 hover:bg-[#87A65C]/45 border border-[#87A65C]/50 text-[10.5px] font-bold text-white flex flex-col items-center gap-0.5"
-                      >
-                        <ChessPieceSvg type={type} color={chess.turn} className="w-7 h-7" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
+                    <button
+                      type="button"
+                      onClick={handleDeclineDraw}
+                      className="px-2.5 py-1.5 rounded-lg bg-[#140C07] border border-[#E5B96B]/30 text-[#FAF3E8] text-[11px] font-bold cursor-pointer active:scale-95"
+                    >
+                      Decline
+                    </button>
                   </div>
                 </div>
               )}
 
-              {/* Move History */}
-              <div
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: theme.borderSubtle,
-                }}
-                className="rounded-xl border p-2.5"
-              >
-                <p className="text-[11px] font-bold mb-1" style={{ color: theme.textPrimary }}>
-                  Move History
-                </p>
-                <div
-                  className="text-[10.5px] max-h-16 overflow-y-auto no-scrollbar flex flex-wrap gap-1"
-                  style={{ color: theme.textMuted }}
-                >
-                  {chess.history.length === 0 ? (
-                    <span>No moves yet. White moves first.</span>
-                  ) : (
-                    chess.history.map((mv, idx) => (
-                      <span
-                        key={idx}
-                        className="px-1.5 py-0.5 rounded bg-black/20 font-mono"
+              {/* BOTTOM BAR: LEFT RESIGN + DRAW BUTTONS | RIGHT CURRENT PLAYER AVATAR + NAME */}
+              <div className="w-full flex items-center justify-between gap-2 shrink-0">
+                {/* Bottom-Left: Resign & Draw Buttons (visible for both players) */}
+                <div className="flex items-center gap-2 shrink-0">
+                  {!chess.gameOver ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setShowResignModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 min-h-[42px] rounded-xl bg-rose-500/18 hover:bg-rose-500/28 border border-rose-400/45 text-rose-200 text-[12px] font-extrabold cursor-pointer active:scale-95 transition-all whitespace-nowrap shrink-0"
                       >
-                        {idx + 1}. {mv}
-                      </span>
-                    ))
+                        <Flag className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Resign</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleOfferOrAcceptDraw}
+                        disabled={iOfferedDraw}
+                        className={`inline-flex items-center gap-1.5 px-3 sm:px-3.5 min-h-[42px] rounded-xl border text-[12px] font-extrabold cursor-pointer active:scale-95 transition-all whitespace-nowrap shrink-0 ${
+                          oppOfferedDraw
+                            ? 'bg-emerald-500 text-[#052E16] border-emerald-200'
+                            : iOfferedDraw
+                            ? 'bg-[#2A1C12] border-[#E5B96B]/25 text-[#C8B299] cursor-default opacity-80'
+                            : 'bg-[#241810] hover:bg-[#312116] border-[#E5B96B]/45 text-[#F5D680]'
+                        }`}
+                      >
+                        <Handshake className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>
+                          {oppOfferedDraw
+                            ? 'Accept Draw'
+                            : iOfferedDraw
+                            ? 'Draw Sent'
+                            : 'Draw'}
+                        </span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResultModal(null);
+                        setIsOnlineMode(false);
+                        setOnlineMatch(null);
+                        setActiveMatchId(null);
+                        setSelectedGame(null);
+                        setView('home');
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 min-h-[42px] rounded-xl bg-[#241810] border border-[#E5B96B]/45 text-[#F5D680] text-[12px] font-extrabold cursor-pointer active:scale-95 whitespace-nowrap shrink-0"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Back to Games</span>
+                    </button>
                   )}
+                </div>
+
+                {/* Bottom-Right: Current Player ("idhar wale player") Name + Avatar */}
+                <div className="flex items-center justify-end gap-2.5 min-w-0">
+                  <div className="min-w-0 text-right">
+                    <p className="text-[13.5px] sm:text-[14.5px] font-extrabold text-[#FAF3E8] truncate leading-tight">
+                      {myDisplayName}
+                    </p>
+                    <p className="text-[11px] font-semibold text-[#F5D680] truncate leading-tight mt-0.5">
+                      {myChessColor === 'w' ? 'White' : 'Black'}
+                      {checkedColor === myChessColor
+                        ? ' · Check!'
+                        : isMyTurn
+                        ? ' · Your Turn'
+                        : ' · Wait'}
+                    </p>
+                  </div>
+
+                  <div
+                    className={`relative w-11 h-11 rounded-xl overflow-hidden bg-[#1B120C] border-2 shrink-0 transition-all ${
+                      isMyTurn
+                        ? 'border-[#F5D680] ring-2 ring-[#F5D680]/60 shadow-[0_0_16px_rgba(245,214,128,0.45)]'
+                        : 'border-[#E5B96B]/35'
+                    }`}
+                  >
+                    {myPhoto ? (
+                      <img
+                        src={myPhoto}
+                        alt={myDisplayName}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full bg-gradient-to-br from-[#B45309] to-[#1A0E07] flex items-center justify-center text-[#FFF4CF] font-black text-sm">
+                        {myDisplayName.slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute bottom-0.5 left-0.5 w-3 h-3 rounded-full border ${
+                        myChessColor === 'w'
+                          ? 'bg-white border-slate-700'
+                          : 'bg-[#1E293B] border-white/80'
+                      }`}
+                    />
+                  </div>
                 </div>
               </div>
             </div>
-            );
-          })()}
+          </div>
+        );
 
-          {/* GAME CONTROLS */}
-          <div
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius}px`,
-            }}
-            className="border p-2.5 space-y-2"
-          >
-            <p className="text-[11px] font-bold" style={{ color: theme.textPrimary }}>
-              Game Controls
-            </p>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!selectedGame) return;
-                  void startOnlineMatchmaking(selectedGame);
-                }}
-                style={{ backgroundColor: theme.elevBg, color: theme.textPrimary }}
-                className="py-2 px-2.5 rounded-xl text-[11px] font-semibold min-h-[36px] cursor-pointer"
-              >
-                New Match
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const next = !simDisconnected;
-                  setSimDisconnected(next);
-                  if (activeMatchId) {
-                    appendSystemChat(
-                      activeMatchId,
-                      next
-                        ? 'Connection paused. Tap Reconnect to resume.'
-                        : 'Reconnected to match.'
-                    );
-                  }
-                }}
-                className="py-2 px-2.5 rounded-xl bg-amber-500/15 text-amber-300 border border-amber-400/30 text-[11px] font-semibold min-h-[36px]"
-              >
-                {simDisconnected ? 'Reconnect' : 'Pause Sync'}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  if (chess && !chess.gameOver) {
-                    const resultText = 'Draw by Mutual Agreement';
-                    setChess({
-                      ...chess,
-                      gameOver: true,
-                      resultText,
-                    });
-                    if (activeMatchId) {
-                      appendSystemChat(activeMatchId, 'Draw agreed.');
-                      if (isOnlineMode) {
-                        updateGameMatchState(activeMatchId, {
-                          status: 'finished',
-                          resultText,
-                        }).catch(() => {});
-                      }
-                    }
-                    if (!isOnlineMode) {
+        return typeof document !== 'undefined'
+          ? createPortal(chessFullScreenContent, document.body)
+          : chessFullScreenContent;
+      })()}
+
+      {/* RESIGN CONFIRMATION MODAL */}
+      {showResignModal && selectedGame === 'chess' && chess && !chess.gameOver && (() => {
+        const oppSeatIdx = mySeatIdx === 0 ? 1 : 0;
+        const oppDisplayName =
+          (isOnlineMode ? onlineMatch?.playerNames[oppSeatIdx] : null) || 'Opponent';
+        const myDisplayName =
+          (isOnlineMode ? onlineMatch?.playerNames[mySeatIdx] : null) || shortPlayer;
+
+        const modal = (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div
+              style={{
+                backgroundColor: theme.cardBg,
+                borderColor: theme.borderSubtle,
+              }}
+              className="w-full max-w-xs rounded-2xl border p-4 space-y-3 shadow-2xl"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-extrabold" style={{ color: theme.textPrimary }}>
+                  Resign Chess Match?
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowResignModal(false)}
+                  aria-label="Close"
+                  className="p-1 rounded-lg text-stone-400 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+                Resigning will award the win to {oppDisplayName}.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowResignModal(false)}
+                  style={{ backgroundColor: theme.elevBg, color: theme.textPrimary }}
+                  className="py-2.5 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Keep Playing
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowResignModal(false);
+                    const resultText = `${oppDisplayName} wins by Resignation`;
+                    setChess({ ...chess, gameOver: true, resultText });
+                    if (isOnlineMode && activeMatchId) {
+                      updateGameMatchState(activeMatchId, {
+                        status: 'finished',
+                        winnerName: oppDisplayName,
+                        resultText,
+                        instruction: `${myDisplayName} resigned`,
+                      }).catch(() => {});
+                    } else {
                       setResultModal({
-                        title: 'Draw by Agreement',
-                        summary: 'Both players agreed to a draw.',
+                        title: resultText,
+                        summary: `${myDisplayName} resigned the game.`,
                       });
                     }
-                  }
-                }}
-                className="py-2 px-2.5 rounded-xl bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35 text-[11px] font-semibold min-h-[36px]"
-              >
-                Claim Draw
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowExitModal(true)}
-                className="py-2 px-2.5 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-400/30 text-[11px] font-semibold min-h-[36px]"
-              >
-                Exit Game
-              </button>
+                  }}
+                  className="py-2.5 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  Resign
+                </button>
+              </div>
             </div>
           </div>
-
-          {/* IN-MATCH CHAT ONLY (Public Chat removed) */}
-          <div
-            ref={chatSectionRef}
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius}px`,
-            }}
-            className="border p-2.5 space-y-2"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="px-1 text-[11px] font-bold" style={{ color: theme.textPrimary }}>
-                {isOnlineMode ? 'Match Chat' : 'Local Chat'}
-              </span>
-              <span className="text-[10px] font-mono" style={{ color: theme.textMuted }}>
-                #{activeMatchId?.slice(-6)}
-              </span>
-            </div>
-
-            <div className="h-24 overflow-y-auto no-scrollbar space-y-1.5">
-              {currentMessages.map((m) =>
-                m.system ? (
-                  <div
-                    key={m.id}
-                    className="text-[10.5px] text-amber-300 px-2 py-1 rounded-lg bg-amber-500/10"
-                  >
-                    {m.text} ({m.time})
-                  </div>
-                ) : (
-                  <div
-                    key={m.id}
-                    style={{ backgroundColor: theme.elevBg }}
-                    className="text-[13.5px] font-semibold px-3 py-2 rounded-xl"
-                  >
-                    <span className="font-extrabold" style={{ color: theme.accentColor }}>
-                      {m.sender}:{' '}
-                    </span>
-                    <span className="font-semibold" style={{ color: theme.textPrimary }}>
-                      {m.text}
-                    </span>
-                  </div>
-                )
-              )}
-              <div ref={chatEndRef} />
-            </div>
-
-            <form onSubmit={handleSendChat} className="flex items-center gap-1.5">
-              <input
-                type="text"
-                maxLength={160}
-                value={chatInput}
-                onChange={(e) => setChatInput(e.target.value)}
-                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-                placeholder="Type a match message..."
-                style={{
-                  backgroundColor: theme.canvasBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-xs outline-none"
-              />
-              <button
-                type="submit"
-                aria-label="Send chat"
-                className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
-              >
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
+        );
+        return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+      })()}
 
       {/* EXIT MODAL */}
-      {showExitModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-            }}
-            className="w-full max-w-xs max-h-[88dvh] overflow-y-auto rounded-2xl border p-4 space-y-3 shadow-2xl"
-          >
-            <h3 className="text-sm font-extrabold" style={{ color: theme.textPrimary }}>
-              Exit Current Match?
-            </h3>
-            <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
-              Leaving now will exit this match and return you to MEEi GAMES.
-            </p>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setShowExitModal(false)}
-                style={{ backgroundColor: theme.elevBg, color: theme.textPrimary }}
-                className="py-2 rounded-xl text-xs font-bold"
-              >
-                Stay
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowExitModal(false);
-                  setResultModal(null);
-                  setIsOnlineMode(false);
-                  setOnlineMatch(null);
-                  setActiveMatchId(null);
-                  setSelectedGame(null);
-                  setSimDisconnected(false);
-                  setView('home');
-                }}
-                className="py-2 rounded-xl bg-rose-600 text-white text-xs font-bold"
-              >
-                Exit Game
-              </button>
+      {showExitModal && (() => {
+        const modal = (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div
+              style={{
+                backgroundColor: theme.cardBg,
+                borderColor: theme.borderSubtle,
+              }}
+              className="w-full max-w-xs max-h-[88dvh] overflow-y-auto rounded-2xl border p-4 space-y-3 shadow-2xl"
+            >
+              <h3 className="text-sm font-extrabold" style={{ color: theme.textPrimary }}>
+                Exit Current Match?
+              </h3>
+              <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+                Leaving now will exit this match and return you to MEEi GAMES.
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowExitModal(false)}
+                  style={{ backgroundColor: theme.elevBg, color: theme.textPrimary }}
+                  className="py-2 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Stay
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowExitModal(false);
+                    setShowResignModal(false);
+                    setResultModal(null);
+                    setIsOnlineMode(false);
+                    setOnlineMatch(null);
+                    setActiveMatchId(null);
+                    setSelectedGame(null);
+                    setSimDisconnected(false);
+                    setView('home');
+                  }}
+                  className="py-2 rounded-xl bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                >
+                  Exit Game
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+        return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+      })()}
 
       {/* WINNER / RESULT MODAL */}
-      {resultModal && (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
-          <div
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-            }}
-            className="w-full max-w-xs max-h-[88dvh] overflow-y-auto rounded-2xl border p-5 space-y-3 shadow-2xl text-center"
-          >
-            <Trophy className="w-8 h-8 mx-auto text-amber-400" />
-            <h3 className="text-base font-extrabold" style={{ color: theme.textPrimary }}>
-              {resultModal.title}
-            </h3>
-            <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
-              {resultModal.summary}
-            </p>
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => {
-                  if (!selectedGame) return;
-                  void startOnlineMatchmaking(selectedGame);
-                }}
-                className="py-2 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold cursor-pointer"
-              >
-                Play Again
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setResultModal(null);
-                  setIsOnlineMode(false);
-                  setOnlineMatch(null);
-                  setActiveMatchId(null);
-                  setSelectedGame(null);
-                  setView('home');
-                }}
-                style={{ backgroundColor: theme.elevBg, color: theme.textPrimary }}
-                className="py-2 rounded-xl text-xs font-bold"
-              >
-                Back to Games
-              </button>
+      {resultModal && (() => {
+        const modal = (
+          <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div
+              style={{
+                backgroundColor: theme.cardBg,
+                borderColor: theme.borderSubtle,
+              }}
+              className="w-full max-w-xs max-h-[88dvh] overflow-y-auto rounded-2xl border p-5 space-y-3 shadow-2xl text-center"
+            >
+              <Trophy className="w-8 h-8 mx-auto text-amber-400" />
+              <h3 className="text-base font-extrabold" style={{ color: theme.textPrimary }}>
+                {resultModal.title}
+              </h3>
+              <p className="text-xs leading-relaxed" style={{ color: theme.textMuted }}>
+                {resultModal.summary}
+              </p>
+              <div className="grid grid-cols-2 gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowResignModal(false);
+                    if (!selectedGame) return;
+                    void startOnlineMatchmaking(
+                      selectedGame,
+                      selectedGame === 'ludo'
+                        ? onlineMatch?.maxPlayers === 2 || ludoMode === '2p'
+                          ? 2
+                          : 4
+                        : 2
+                    );
+                  }}
+                  className="py-2 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold cursor-pointer"
+                >
+                  Play Again
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowResignModal(false);
+                    setResultModal(null);
+                    setIsOnlineMode(false);
+                    setOnlineMatch(null);
+                    setActiveMatchId(null);
+                    setSelectedGame(null);
+                    setView('home');
+                  }}
+                  style={{ backgroundColor: theme.elevBg, color: theme.textPrimary }}
+                  className="py-2 rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  Back to Games
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+        return typeof document !== 'undefined' ? createPortal(modal, document.body) : modal;
+      })()}
     </div>
   );
 };

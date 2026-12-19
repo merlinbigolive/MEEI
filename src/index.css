@@ -546,13 +546,25 @@
 }
 
 .chess-sq-light {
-  background-color: #ffffff;
+  background-color: #f3f6ec;
   color: #111827;
 }
 
 .chess-sq-dark {
-  background-color: #87a65c;
+  background-color: #779954;
   color: #1e293b;
+}
+
+.chess-sq-last-light {
+  background-color: #f5f682;
+}
+
+.chess-sq-last-dark {
+  background-color: #b9ca43;
+}
+
+.chess-sq-check {
+  background: radial-gradient(circle, rgba(239, 68, 68, 0.92) 0%, rgba(220, 38, 38, 0.55) 62%, transparent 82%);
 }
 
 .chess-piece-svg {
@@ -1088,52 +1100,41 @@
 /* MEEi WHITE ANIMATED SPLASH & LOGIN ENTRANCE */
 @keyframes meeiSplashHaloExpand {
   0% {
-    opacity: 0;
-    transform: scale(0.55);
-  }
-  45% {
-    opacity: 1;
-    transform: scale(1.04);
+    opacity: 0.4;
+    transform: scale(0.88);
   }
   100% {
-    opacity: 0.72;
+    opacity: 0.8;
     transform: scale(1);
   }
 }
 
 @keyframes meeiSplashRingOrbit {
   0% {
-    opacity: 0;
-    transform: scale(0.7) rotate(-45deg);
-  }
-  40% {
-    opacity: 0.9;
+    opacity: 0.5;
+    transform: scale(0.92) rotate(0deg);
   }
   100% {
     opacity: 0.85;
-    transform: scale(1) rotate(315deg);
+    transform: scale(1) rotate(180deg);
   }
 }
 
 @keyframes meeiSplashBrandRise {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 22px, 0) scale(0.9);
-  }
-  58% {
     opacity: 1;
-    transform: translate3d(0, -3px, 0) scale(1.02);
+    transform: scale(0.96);
   }
   100% {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: scale(1);
   }
 }
 
 @keyframes meeiSplashHairlineSweep {
   0% {
-    opacity: 0;
-    transform: scaleX(0);
+    opacity: 1;
+    transform: scaleX(0.65);
   }
   100% {
     opacity: 1;
@@ -1143,8 +1144,8 @@
 
 @keyframes meeiSplashTaglineFade {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
+    opacity: 1;
+    transform: translate3d(0, 2px, 0);
   }
   100% {
     opacity: 1;
@@ -1154,8 +1155,8 @@
 
 @keyframes meeiWhiteLoginFadeIn {
   0% {
-    opacity: 0;
-    transform: translate3d(0, 14px, 0);
+    opacity: 0.85;
+    transform: translate3d(0, 6px, 0);
   }
   100% {
     opacity: 1;
@@ -1164,33 +1165,33 @@
 }
 
 .meei-splash-halo {
-  animation: meeiSplashHaloExpand 1.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: meeiSplashHaloExpand 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .meei-splash-orbit {
-  animation: meeiSplashRingOrbit 2.1s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: meeiSplashRingOrbit 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards;
   will-change: transform, opacity;
 }
 
 .meei-splash-brand {
-  animation: meeiSplashBrandRise 0.95s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
-  will-change: transform, opacity;
+  animation: meeiSplashBrandRise 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
 }
 
 .meei-splash-line {
-  animation: meeiSplashHairlineSweep 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.42s both;
+  animation: meeiSplashHairlineSweep 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   transform-origin: center;
-  will-change: transform, opacity;
+  will-change: transform;
 }
 
 .meei-splash-tagline {
-  animation: meeiSplashTaglineFade 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.58s both;
-  will-change: transform, opacity;
+  animation: meeiSplashTaglineFade 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform;
 }
 
 .meei-login-enter {
-  animation: meeiWhiteLoginFadeIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: meeiWhiteLoginFadeIn 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 }
 

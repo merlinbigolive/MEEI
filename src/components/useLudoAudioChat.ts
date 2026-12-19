@@ -19,6 +19,7 @@ interface AudioPeerEntry {
   pendingIce: RTCIceCandidateInit[];
   remoteDescSet: boolean;
   audioEl: HTMLAudioElement;
+  dataChannel: RTCDataChannel | null;
 }
 
 export interface LudoAudioChatState {
@@ -30,7 +31,8 @@ export interface LudoAudioChatState {
   connectedPeerUids: string[];
   speakingUids: Record<string, boolean>;
   mutedPeerUids: Record<string, boolean>;
-  joinAudio: () => Promise<void>;
+  peerMicEnabled: Record<string, boolean>;
+  joinAudio: () => Promise<boolean>;
   leaveAudio: () => void;
   toggleMic: () => void;
   toggleSpeaker: () => void;
@@ -58,6 +60,7 @@ export function useLudoAudioChat({
   const [connectedPeerUids, setConnectedPeerUids] = useState<string[]>([]);
   const [speakingUids, setSpeakingUids] = useState<Record<string, boolean>>({});
   const [mutedPeerUids, setMutedPeerUids] = useState<Record<string, boolean>>({});
+  const [peerMicEnabled, setPeerMicEnabled] = useState<Record<string, boolean>>({});
 
   const localStreamRef = useRef<MediaStream | null>(null);
   const peersRef = useRef<Map<string, AudioPeerEntry>>(new Map());
@@ -68,6 +71,10 @@ export function useLudoAudioChat({
   isSpeakerMutedRef.current = isSpeakerMuted;
   const mutedPeerUidsRef = useRef<Record<string, boolean>>({});
   mutedPeerUidsRef.current = mutedPeerUids;
+  const isJoinedRef = useRef(false);
+  isJoinedRef.current = isJoined;
+  const isMicMutedRef = useRef(false);
+  isMicMutedRef.current = isMicMuted;
 
   const cleanPeerUids = useMemo(
     () =>
@@ -97,6 +104,11 @@ export function useLudoAudioChat({
     if (!entry) return;
     peersRef.current.delete(peerUid);
     analysersRef.current.delete(peerUid);
+    try {
+      entry.dataChannel?.close();
+    } catch {
+      // ignore
+    }
     try {
       entry.audioEl.pause();
       entry.audioEl.srcObject = null;
@@ -142,9 +154,23 @@ export function useLudoAudioChat({
       }
       setConnectedPeerUids([]);
       setSpeakingUids({});
+      setPeerMicEnabled({});
     },
     [closePeerEntry]
   );
+
+  const broadcastMicState = useCallback((micOn: boolean) => {
+    const payload = JSON.stringify({ micOn });
+    peersRef.current.forEach((entry) => {
+      if (entry.dataChannel && entry.dataChannel.readyState === 'open') {
+        try {
+          entry.dataChannel.send(payload);
+        } catch {
+          // ignore
+        }
+      }
+    });
+  }, []);
 
   const attachAnalyser = useCallback((key: string, stream: MediaStream) => {
     try {
@@ -165,6 +191,50 @@ export function useLudoAudioChat({
       // Non-fatal: speaking ring simply unavailable
     }
   }, []);
+
+  const bindDataChannel = useCallback((peerUid: string, dc: RTCDataChannel) => {
+    dc.onopen = () => {
+      const micOnNow = isJoinedRef.current && !isMicMutedRef.current;
+      try {
+        dc.send(JSON.stringify({ micOn: micOnNow }));
+      } catch {
+        // ignore
+      }
+    };
+    dc.onmessage = (ev) => {
+      try {
+        const parsed = JSON.parse(String(ev.data)) as { micOn?: boolean };
+        if (typeof parsed.micOn === 'boolean') {
+          setPeerMicEnabled((prev) => ({ ...prev, [peerUid]: Boolean(parsed.micOn) }));
+        }
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
+
+  const sendOfferToPeer = useCallback(
+    async (peerUid: string, entry: AudioPeerEntry) => {
+      if (!matchId || !myUid) return;
+      try {
+        if (entry.pc.signalingState !== 'stable') return;
+        const offer = await entry.pc.createOffer({ offerToReceiveAudio: true });
+        if (peersRef.current.get(peerUid) !== entry) return;
+        await entry.pc.setLocalDescription(offer);
+        await sendGameAudioSignal({
+          matchId,
+          fromUid: myUid,
+          toUid: peerUid,
+          kind: 'offer',
+          sdpType: offer.type,
+          sdp: offer.sdp,
+        });
+      } catch {
+        // ignore transient negotiation errors
+      }
+    },
+    [matchId, myUid]
+  );
 
   const ensurePeerEntry = useCallback(
     (peerUid: string): AudioPeerEntry | null => {
@@ -190,14 +260,38 @@ export function useLudoAudioChat({
         pendingIce: [],
         remoteDescSet: false,
         audioEl,
+        dataChannel: null,
       };
       peersRef.current.set(peerUid, entry);
 
-      // Attach local mic track if available
+      if (myUid < peerUid) {
+        try {
+          const dc = pc.createDataChannel('mic-state');
+          entry.dataChannel = dc;
+          bindDataChannel(peerUid, dc);
+        } catch {
+          // ignore
+        }
+      }
+
+      pc.ondatachannel = (ev) => {
+        if (ev.channel.label === 'mic-state') {
+          entry.dataChannel = ev.channel;
+          bindDataChannel(peerUid, ev.channel);
+        }
+      };
+
+      // Attach local mic track if available, otherwise set up receive-ready audio transceiver
       if (localStreamRef.current) {
         localStreamRef.current.getAudioTracks().forEach((track) => {
           pc.addTrack(track, localStreamRef.current!);
         });
+      } else if (myUid < peerUid && typeof pc.addTransceiver === 'function') {
+        try {
+          pc.addTransceiver('audio', { direction: 'recvonly' });
+        } catch {
+          // ignore
+        }
       }
 
       pc.ontrack = (ev) => {
@@ -243,14 +337,23 @@ export function useLudoAudioChat({
 
       return entry;
     },
-    [matchId, myUid, attachAnalyser, closePeerEntry, syncConnectedPeers]
+    [matchId, myUid, attachAnalyser, bindDataChannel, closePeerEntry, syncConnectedPeers]
   );
 
-  const joinAudio = useCallback(async () => {
-    if (!enabled || !matchId || !myUid || isJoining || isJoined) return;
+  const joinAudio = useCallback(async (): Promise<boolean> => {
+    if (!enabled || !matchId || !myUid) return false;
+    if (isJoined && localStreamRef.current) {
+      localStreamRef.current.getAudioTracks().forEach((track) => {
+        track.enabled = true;
+      });
+      setIsMicMuted(false);
+      broadcastMicState(true);
+      return true;
+    }
+    if (isJoining) return false;
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setErrorMsg('Audio chat is not supported on this browser.');
-      return;
+      return false;
     }
     setErrorMsg(null);
     setIsJoining(true);
@@ -267,12 +370,37 @@ export function useLudoAudioChat({
       setIsMicMuted(false);
       attachAnalyser(myUid, stream);
       setIsJoined(true);
+
+      const audioTracks = stream.getAudioTracks();
+      if (audioTracks.length > 0) {
+        const track = audioTracks[0];
+        peersRef.current.forEach((entry, peerUid) => {
+          const transceivers = entry.pc.getTransceivers?.() || [];
+          const audioTransceiver = transceivers.find(
+            (t) => t.receiver?.track?.kind === 'audio' || t.sender?.track?.kind === 'audio'
+          );
+          if (audioTransceiver) {
+            if (audioTransceiver.direction === 'recvonly') {
+              audioTransceiver.direction = 'sendrecv';
+            } else if (audioTransceiver.direction === 'inactive') {
+              audioTransceiver.direction = 'sendonly';
+            }
+            void audioTransceiver.sender.replaceTrack(track).catch(() => {});
+          } else {
+            entry.pc.addTrack(track, stream);
+          }
+          void sendOfferToPeer(peerUid, entry);
+        });
+      }
+      broadcastMicState(true);
+      return true;
     } catch {
-      setErrorMsg('Allow microphone permission to join Ludo audio chat.');
+      setErrorMsg('Allow microphone permission to talk in Ludo.');
+      return false;
     } finally {
       setIsJoining(false);
     }
-  }, [enabled, matchId, myUid, isJoining, isJoined, attachAnalyser]);
+  }, [enabled, matchId, myUid, isJoining, isJoined, attachAnalyser, broadcastMicState, sendOfferToPeer]);
 
   const leaveAudio = useCallback(() => {
     teardownAll(true);
@@ -289,7 +417,8 @@ export function useLudoAudioChat({
       track.enabled = !nextMuted;
     });
     setIsMicMuted(nextMuted);
-  }, [isMicMuted]);
+    broadcastMicState(!nextMuted);
+  }, [isMicMuted, broadcastMicState]);
 
   const toggleSpeaker = useCallback(() => {
     const nextMuted = !isSpeakerMuted;
@@ -333,9 +462,9 @@ export function useLudoAudioChat({
     };
   }, [teardownAll]);
 
-  // Establish full-mesh connections with all peers in the Ludo match when joined
+  // Establish full-mesh connections with all peers in the Ludo match automatically
   useEffect(() => {
-    if (!enabled || !isJoined || !matchId || !myUid) return;
+    if (!enabled || !matchId || !myUid) return;
 
     const desired = new Set(cleanPeerUids);
     Array.from(peersRef.current.keys()).forEach((peerUid) => {
@@ -351,30 +480,14 @@ export function useLudoAudioChat({
 
       // Deterministic offerer rule prevents WebRTC offer glare in 4-player rooms
       if (myUid < peerUid) {
-        void (async () => {
-          try {
-            const offer = await entry.pc.createOffer({ offerToReceiveAudio: true });
-            if (peersRef.current.get(peerUid) !== entry) return;
-            await entry.pc.setLocalDescription(offer);
-            await sendGameAudioSignal({
-              matchId,
-              fromUid: myUid,
-              toUid: peerUid,
-              kind: 'offer',
-              sdpType: offer.type,
-              sdp: offer.sdp,
-            });
-          } catch {
-            // ignore transient negotiation errors
-          }
-        })();
+        void sendOfferToPeer(peerUid, entry);
       }
     });
-  }, [enabled, isJoined, matchId, myUid, cleanPeerUidsKey, cleanPeerUids, ensurePeerEntry, closePeerEntry]);
+  }, [enabled, matchId, myUid, cleanPeerUidsKey, cleanPeerUids, ensurePeerEntry, closePeerEntry, sendOfferToPeer]);
 
   // Subscribe to incoming WebRTC signals from Firestore
   useEffect(() => {
-    if (!enabled || !isJoined || !matchId || !myUid) return;
+    if (!enabled || !matchId || !myUid) return;
 
     const handleSignal = async (sig: GameAudioSignalRecord) => {
       if (processedSignalIdsRef.current.has(sig.signalId)) return;
@@ -391,6 +504,13 @@ export function useLudoAudioChat({
         if (!entry) return;
 
         if (sig.kind === 'offer' && sig.sdp) {
+          const polite = myUid > sig.fromUid;
+          if (entry.pc.signalingState !== 'stable') {
+            if (!polite) {
+              return;
+            }
+            await entry.pc.setLocalDescription({ type: 'rollback' }).catch(() => {});
+          }
           await entry.pc.setRemoteDescription(
             new RTCSessionDescription({ type: 'offer', sdp: sig.sdp })
           );
@@ -400,6 +520,26 @@ export function useLudoAudioChat({
             if (cand) {
               await entry.pc.addIceCandidate(new RTCIceCandidate(cand)).catch(() => {});
             }
+          }
+          if (localStreamRef.current) {
+            const existingTracks = new Set(
+              entry.pc.getSenders().map((s) => s.track?.id).filter(Boolean)
+            );
+            localStreamRef.current.getAudioTracks().forEach((track) => {
+              if (!existingTracks.has(track.id)) {
+                const audioTransceiver = entry.pc
+                  .getTransceivers?.()
+                  .find((t) => t.receiver?.track?.kind === 'audio');
+                if (audioTransceiver) {
+                  if (audioTransceiver.direction === 'recvonly') {
+                    audioTransceiver.direction = 'sendrecv';
+                  }
+                  void audioTransceiver.sender.replaceTrack(track).catch(() => {});
+                } else {
+                  entry.pc.addTrack(track, localStreamRef.current!);
+                }
+              }
+            });
           }
           const answer = await entry.pc.createAnswer();
           await entry.pc.setLocalDescription(answer);
@@ -450,16 +590,20 @@ export function useLudoAudioChat({
     });
 
     return () => unsub();
-  }, [enabled, isJoined, matchId, myUid, ensurePeerEntry, closePeerEntry, syncConnectedPeers]);
+  }, [enabled, matchId, myUid, ensurePeerEntry, closePeerEntry, syncConnectedPeers]);
 
-  // Lightweight speaking indicator sampling while audio chat is joined
+  // Lightweight speaking indicator sampling while match audio is active
   useEffect(() => {
-    if (!isJoined) return;
+    if (!enabled || !matchId || !myUid) return;
     const data = new Uint8Array(64);
     const timer = window.setInterval(() => {
       const next: Record<string, boolean> = {};
       analysersRef.current.forEach((analyser, uid) => {
-        if (uid === myUid && isMicMuted) {
+        if (uid === myUid && (!isJoined || isMicMuted)) {
+          next[uid] = false;
+          return;
+        }
+        if (uid !== myUid && mutedPeerUidsRef.current[uid]) {
           next[uid] = false;
           return;
         }
@@ -471,7 +615,7 @@ export function useLudoAudioChat({
       setSpeakingUids(next);
     }, 220);
     return () => window.clearInterval(timer);
-  }, [isJoined, myUid, isMicMuted]);
+  }, [enabled, matchId, myUid, isJoined, isMicMuted]);
 
   return {
     isJoined,
@@ -482,6 +626,7 @@ export function useLudoAudioChat({
     connectedPeerUids,
     speakingUids,
     mutedPeerUids,
+    peerMicEnabled,
     joinAudio,
     leaveAudio,
     toggleMic,

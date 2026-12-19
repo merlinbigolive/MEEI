@@ -1,5 +1,5 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
+import { FacebookAuthProvider, getAuth, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -58,6 +58,8 @@ export const storage = getStorage(app);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+export const facebookProvider = new FacebookAuthProvider();
+facebookProvider.setCustomParameters({ display: 'popup' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -478,7 +480,7 @@ export async function fetchPremiumApplications(
 // =====================================================================
 // REAL-TIME MULTIPLAYER GAME MATCHES & CHAT (LUDO & CHESS)
 // =====================================================================
-export type OnlineGameType = 'ludo' | 'chess';
+export type OnlineGameType = 'ludo' | 'greedy' | 'chess';
 export type OnlineMatchStatus = 'waiting' | 'playing' | 'finished';
 
 export interface OnlineGameMatchRecord {
@@ -1204,7 +1206,7 @@ export async function deleteGameAudioSignal(
 
 export async function setGamePresence(
   uid: string,
-  gameMode: 'hub' | 'ludo' | 'chess'
+  gameMode: 'hub' | 'ludo' | 'greedy' | 'chess'
 ): Promise<void> {
   const path = `gamePresence/${uid}`;
   try {

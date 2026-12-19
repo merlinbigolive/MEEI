@@ -128,21 +128,43 @@ import {
   INITIAL_LIVE_STREAMS,
   LiveStreamItem,
 } from './AppTabsContent';
-import { MeeiFeedView } from './MeeiFeedView';
-import { MeeiSearchView } from './MeeiSearchView';
-import { MeeiGamesHub } from './MeeiGamesHub';
-import {
+import type {
   ImBoxTab,
   LocalProfileMessageEntry,
   LocalSystemAlert,
-  MeeiMessengerHub,
 } from './MeeiMessengerHub';
-import { MeeiCreatorStudio, StudioScreenId } from './MeeiCreatorStudio';
-import { MeeiLiveView } from './MeeiLiveView';
-import { CreatorCenterView } from './CreatorCenterView';
-import { BoostablePostOption, BoostPostSheet } from './BoostPostSheet';
-import { MeeiSettingsHub, SettingsSectionId } from './MeeiSettingsHub';
+import type { StudioScreenId } from './MeeiCreatorStudio';
+import type { BoostablePostOption } from './BoostPostSheet';
+import type { SettingsSectionId } from './MeeiSettingsHub';
 import { ResilientImage } from './ResilientImage';
+
+const MeeiFeedView = React.lazy(() =>
+  import('./MeeiFeedView').then((m) => ({ default: m.MeeiFeedView }))
+);
+const MeeiSearchView = React.lazy(() =>
+  import('./MeeiSearchView').then((m) => ({ default: m.MeeiSearchView }))
+);
+const MeeiGamesHub = React.lazy(() =>
+  import('./MeeiGamesHub').then((m) => ({ default: m.MeeiGamesHub }))
+);
+const MeeiMessengerHub = React.lazy(() =>
+  import('./MeeiMessengerHub').then((m) => ({ default: m.MeeiMessengerHub }))
+);
+const MeeiCreatorStudio = React.lazy(() =>
+  import('./MeeiCreatorStudio').then((m) => ({ default: m.MeeiCreatorStudio }))
+);
+const MeeiLiveView = React.lazy(() =>
+  import('./MeeiLiveView').then((m) => ({ default: m.MeeiLiveView }))
+);
+const CreatorCenterView = React.lazy(() =>
+  import('./CreatorCenterView').then((m) => ({ default: m.CreatorCenterView }))
+);
+const BoostPostSheet = React.lazy(() =>
+  import('./BoostPostSheet').then((m) => ({ default: m.BoostPostSheet }))
+);
+const MeeiSettingsHub = React.lazy(() =>
+  import('./MeeiSettingsHub').then((m) => ({ default: m.MeeiSettingsHub }))
+);
 import {
   ACTIVE_COVER_IDX_STORAGE_KEY,
   ACTIVE_COVER_VIDEO_BLOB_URLS,
@@ -1686,100 +1708,106 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         </div>
       )}
       {activeAppTab === 'feed' && (
-        <MeeiFeedView
-          theme={theme}
-          isLightMode={isGalaLight}
-          isStandaloneMobile={isStandaloneMobile}
-          profile={profile}
-          currentUserUid={user?.uid}
-          meeiPublicId={displayedMeeiId}
-          posts={feedPosts}
-          uploadedMediaItems={myProfileMediaItems}
-          userPosts={userPosts}
-          liveStreams={mergedLiveStreams}
-          approvedAds={approvedAdPromotions}
-          followedUids={followedUids}
-          isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
-          systemNotifications={systemNotifications}
-          localSystemAlerts={localSystemAlerts}
-          onToggleFollow={(targetUid, nextFollow) => onToggleFollow?.(targetUid, nextFollow)}
-          onBoostFeedPost={(fp) =>
-            openBoostPostSheet({
-              id: fp.id,
-              title: fp.caption.slice(0, 80) || `${fp.authorName} Post`,
-              mediaType: 'post',
-              thumbnail: fp.image,
-            })
-          }
-          onToggleLike={handleToggleFeedLike}
-          onToggleUserPostLike={onToggleUserPostLike}
-          onAddComment={handleAddFeedComment}
-          onPublishMediaToProfile={handlePublishMediaFromFeed}
-          onOpenCreatePost={(kind) => openCreatePostComposer(kind || 'post')}
-          onOpenAuthorProfile={handleOpenAuthorProfile}
-          onOpenLiveStream={handleOpenLiveStreamItem}
-          onOpenProfile={() => setActiveAppTab('profile')}
-          onOpenAdminPanel={onOpenAdminPanel}
-          onShowToast={onShowToast}
-          notificationPrefs={notificationPrefs}
-        />
+        <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B]">Loading Feed…</div>}>
+          <MeeiFeedView
+            theme={theme}
+            isLightMode={isGalaLight}
+            isStandaloneMobile={isStandaloneMobile}
+            profile={profile}
+            currentUserUid={user?.uid}
+            meeiPublicId={displayedMeeiId}
+            posts={feedPosts}
+            uploadedMediaItems={myProfileMediaItems}
+            userPosts={userPosts}
+            liveStreams={mergedLiveStreams}
+            approvedAds={approvedAdPromotions}
+            followedUids={followedUids}
+            isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
+            systemNotifications={systemNotifications}
+            localSystemAlerts={localSystemAlerts}
+            onToggleFollow={(targetUid, nextFollow) => onToggleFollow?.(targetUid, nextFollow)}
+            onBoostFeedPost={(fp) =>
+              openBoostPostSheet({
+                id: fp.id,
+                title: fp.caption.slice(0, 80) || `${fp.authorName} Post`,
+                mediaType: 'post',
+                thumbnail: fp.image,
+              })
+            }
+            onToggleLike={handleToggleFeedLike}
+            onToggleUserPostLike={onToggleUserPostLike}
+            onAddComment={handleAddFeedComment}
+            onPublishMediaToProfile={handlePublishMediaFromFeed}
+            onOpenCreatePost={(kind) => openCreatePostComposer(kind || 'post')}
+            onOpenAuthorProfile={handleOpenAuthorProfile}
+            onOpenLiveStream={handleOpenLiveStreamItem}
+            onOpenProfile={() => setActiveAppTab('profile')}
+            onOpenAdminPanel={onOpenAdminPanel}
+            onShowToast={onShowToast}
+            notificationPrefs={notificationPrefs}
+          />
+        </React.Suspense>
       )}
 
       {activeAppTab === 'search' && (
-        <MeeiSearchView
-          theme={theme}
-          isLightMode={isGalaLight}
-          isStandaloneMobile={isStandaloneMobile}
-          profile={profile}
-          currentUserUid={user?.uid}
-          meeiPublicId={displayedMeeiId}
-          uploadedMediaItems={myProfileMediaItems}
-          userPosts={userPosts}
-          liveStreams={mergedLiveStreams}
-          followedUids={followedUids}
-          onToggleFollow={(targetUid, nextFollow) => onToggleFollow?.(targetUid, nextFollow)}
-          onOpenProfile={() => setActiveAppTab('profile')}
-          onOpenAuthorProfile={handleOpenAuthorProfile}
-          onOpenLiveStream={handleOpenLiveStreamItem}
-          onMessageCreator={() => handleOpenProfileMessage('compose')}
-          onShowToast={onShowToast}
-        />
+        <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B]">Loading Search…</div>}>
+          <MeeiSearchView
+            theme={theme}
+            isLightMode={isGalaLight}
+            isStandaloneMobile={isStandaloneMobile}
+            profile={profile}
+            currentUserUid={user?.uid}
+            meeiPublicId={displayedMeeiId}
+            uploadedMediaItems={myProfileMediaItems}
+            userPosts={userPosts}
+            liveStreams={mergedLiveStreams}
+            followedUids={followedUids}
+            onToggleFollow={(targetUid, nextFollow) => onToggleFollow?.(targetUid, nextFollow)}
+            onOpenProfile={() => setActiveAppTab('profile')}
+            onOpenAuthorProfile={handleOpenAuthorProfile}
+            onOpenLiveStream={handleOpenLiveStreamItem}
+            onMessageCreator={() => handleOpenProfileMessage('compose')}
+            onShowToast={onShowToast}
+          />
+        </React.Suspense>
       )}
 
       {activeAppTab === 'live' &&
         (canAccessLive18Plus ? (
-          <MeeiLiveView
-            theme={theme}
-            isLightMode={isGalaLight}
-            currentUser={user}
-            userDisplayName={user?.displayName || profile.name}
-            profileName={profile.name}
-            profileAvatar={profile.avatarUrl}
-            meeiPublicId={displayedMeeiId}
-            publicLiveRooms={publicLiveRooms}
-            activeStream={activeLiveStream}
-            onClearActiveStream={() => setActiveLiveStream(null)}
-            adminBanner={adminBanner}
-            isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
-            followedUids={followedUids}
-            onToggleFollow={(targetUid, nextFollow) =>
-              onToggleFollow?.(targetUid, nextFollow)
-            }
-            onOpenProfile={() => setActiveAppTab('profile')}
-            onOpenAdminBanner={onOpenAdminBanner}
-            onOpenSvipPanel={onOpenSvipPanel}
-            onOpenSaAdminPanel={(tab) => onOpenAdminPanel?.(tab || 'sa_hub')}
-            virtualGifts={virtualGifts}
-            userWallet={userWallet}
-            saMarquee={liveHouseMarquee || saMarquee}
-            liveHouseMarquee={liveHouseMarquee || saMarquee}
-            onOpenGoLive={() => openCreatorStudio('live_setup')}
-            onJoinLiveRoom={(room) =>
-              openCreatorStudio(mapModeToStudioScreen(room.mode), room)
-            }
-            onPurchaseDiamonds={onPurchaseDiamonds}
-            onShowToast={onShowToast}
-          />
+          <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B]">Loading Live House…</div>}>
+            <MeeiLiveView
+              theme={theme}
+              isLightMode={isGalaLight}
+              currentUser={user}
+              userDisplayName={user?.displayName || profile.name}
+              profileName={profile.name}
+              profileAvatar={profile.avatarUrl}
+              meeiPublicId={displayedMeeiId}
+              publicLiveRooms={publicLiveRooms}
+              activeStream={activeLiveStream}
+              onClearActiveStream={() => setActiveLiveStream(null)}
+              adminBanner={adminBanner}
+              isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
+              followedUids={followedUids}
+              onToggleFollow={(targetUid, nextFollow) =>
+                onToggleFollow?.(targetUid, nextFollow)
+              }
+              onOpenProfile={() => setActiveAppTab('profile')}
+              onOpenAdminBanner={onOpenAdminBanner}
+              onOpenSvipPanel={onOpenSvipPanel}
+              onOpenSaAdminPanel={(tab) => onOpenAdminPanel?.(tab || 'sa_hub')}
+              virtualGifts={virtualGifts}
+              userWallet={userWallet}
+              saMarquee={liveHouseMarquee || saMarquee}
+              liveHouseMarquee={liveHouseMarquee || saMarquee}
+              onOpenGoLive={() => openCreatorStudio('live_setup')}
+              onJoinLiveRoom={(room) =>
+                openCreatorStudio(mapModeToStudioScreen(room.mode), room)
+              }
+              onPurchaseDiamonds={onPurchaseDiamonds}
+              onShowToast={onShowToast}
+            />
+          </React.Suspense>
         ) : (
           <div className="flex-1 overflow-y-auto px-4 pt-12 pb-6 flex items-center justify-center">
             <div
@@ -1876,75 +1904,79 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
         ))}
 
       {activeAppTab === 'games' && (
-        <MeeiGamesHub
-          theme={theme}
-          isStandaloneMobile={isStandaloneMobile}
-          user={user}
-          playerName={user?.displayName || profile.name}
-          userPrivacy={userPrivacy}
-          initialGame={requestedGameType}
-          onConsumedInitialGame={() => setRequestedGameType(null)}
-          onOpenStrangerChat={async (peer) => {
-            if (user) {
-              await ensureDirectThread({
-                currentUser: {
-                  uid: user.uid,
-                  displayName: user.displayName || profile.name,
-                  photoURL: user.photoURL || profile.avatarUrl,
-                },
-                peerUser: {
-                  uid: peer.uid,
-                  displayName: peer.displayName,
-                  photoURL: peer.photoURL || '',
-                },
-                source: 'gameplay',
-              }).catch(() => {});
-            }
-            handleJumpToImBox('request');
-            onShowToast(`Opened Stranger Request Box for ${peer.displayName}`);
-          }}
-          onShowToast={onShowToast}
-        />
+        <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B] bg-[#120B07]">Loading MEEi Games…</div>}>
+          <MeeiGamesHub
+            theme={theme}
+            isStandaloneMobile={isStandaloneMobile}
+            user={user}
+            playerName={user?.displayName || profile.name}
+            userPrivacy={userPrivacy}
+            initialGame={requestedGameType}
+            onConsumedInitialGame={() => setRequestedGameType(null)}
+            onOpenStrangerChat={async (peer) => {
+              if (user) {
+                await ensureDirectThread({
+                  currentUser: {
+                    uid: user.uid,
+                    displayName: user.displayName || profile.name,
+                    photoURL: user.photoURL || profile.avatarUrl,
+                  },
+                  peerUser: {
+                    uid: peer.uid,
+                    displayName: peer.displayName,
+                    photoURL: peer.photoURL || '',
+                  },
+                  source: 'gameplay',
+                }).catch(() => {});
+              }
+              handleJumpToImBox('request');
+              onShowToast(`Opened Stranger Request Box for ${peer.displayName}`);
+            }}
+            onShowToast={onShowToast}
+          />
+        </React.Suspense>
       )}
 
       {activeAppTab === 'im' && (
-        <MeeiMessengerHub
-          theme={theme}
-          isLightMode={isGalaLight}
-          isStandaloneMobile={isStandaloneMobile}
-          user={user}
-          profileName={profile.name}
-          profileAvatar={profile.avatarUrl}
-          isVipSubscribed={isSubscribed}
-          vipPerks={vipPerks}
-          creatorVideoCallSlot={activeCreatorVideoSlot}
-          onOpenVipUpgrade={() => {
-            setActiveAppTab('profile');
-            onShowToast('Tap the Prime Host badge on a Prime Host profile to subscribe');
-          }}
-          onBuyExtraVideoPack={onBuyExtraVideoPack}
-          onConsumeVideoSeconds={onConsumeVideoSeconds}
-          initialDirectCreatorOpen={openDirectInboxTrigger}
-          onConsumedDirectCreatorTrigger={() => setOpenDirectInboxTrigger(false)}
-          initialBoxTab={imBoxJumpTab}
-          onConsumedBoxTab={() => setImBoxJumpTab(null)}
-          initialPeerChat={initialMessengerPeer}
-          onConsumedInitialPeerChat={() => setInitialMessengerPeer(null)}
-          followedUids={followedUids}
-          onToggleFollow={onToggleFollow}
-          systemNotifications={systemNotifications}
-          localSystemAlerts={localSystemAlerts}
-          onMarkSystemRead={onMarkSystemRead}
-          localDirectMessages={localDirectMessages}
-          onAcceptLocalRequest={onAcceptLocalRequest}
-          onDeclineLocalRequest={onDeclineLocalRequest}
-          userPrivacy={userPrivacy}
-          notificationPrefs={notificationPrefs}
-          blockedAccounts={blockedAccounts}
-          onBlockAccount={onBlockAccount}
-          onShowToast={onShowToast}
-          onUnreadChange={setImUnreadCount}
-        />
+        <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B]">Loading Messenger…</div>}>
+          <MeeiMessengerHub
+            theme={theme}
+            isLightMode={isGalaLight}
+            isStandaloneMobile={isStandaloneMobile}
+            user={user}
+            profileName={profile.name}
+            profileAvatar={profile.avatarUrl}
+            isVipSubscribed={isSubscribed}
+            vipPerks={vipPerks}
+            creatorVideoCallSlot={activeCreatorVideoSlot}
+            onOpenVipUpgrade={() => {
+              setActiveAppTab('profile');
+              onShowToast('Tap the Prime Host badge on a Prime Host profile to subscribe');
+            }}
+            onBuyExtraVideoPack={onBuyExtraVideoPack}
+            onConsumeVideoSeconds={onConsumeVideoSeconds}
+            initialDirectCreatorOpen={openDirectInboxTrigger}
+            onConsumedDirectCreatorTrigger={() => setOpenDirectInboxTrigger(false)}
+            initialBoxTab={imBoxJumpTab}
+            onConsumedBoxTab={() => setImBoxJumpTab(null)}
+            initialPeerChat={initialMessengerPeer}
+            onConsumedInitialPeerChat={() => setInitialMessengerPeer(null)}
+            followedUids={followedUids}
+            onToggleFollow={onToggleFollow}
+            systemNotifications={systemNotifications}
+            localSystemAlerts={localSystemAlerts}
+            onMarkSystemRead={onMarkSystemRead}
+            localDirectMessages={localDirectMessages}
+            onAcceptLocalRequest={onAcceptLocalRequest}
+            onDeclineLocalRequest={onDeclineLocalRequest}
+            userPrivacy={userPrivacy}
+            notificationPrefs={notificationPrefs}
+            blockedAccounts={blockedAccounts}
+            onBlockAccount={onBlockAccount}
+            onShowToast={onShowToast}
+            onUnreadChange={setImUnreadCount}
+          />
+        </React.Suspense>
       )}
 
       {activeAppTab === 'profile' && (
@@ -4502,15 +4534,17 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             })()}
 
             {sheet.type === 'boostPost' && (
-              <BoostPostSheet
-                initialPost={sheet.post}
-                availablePosts={boostablePostOptions}
-                userAdPromotions={userAdPromotions}
-                saPricing={saPricing}
-                onSubmitAdPromotion={onSubmitAdPromotion}
-                onClose={closeSheet}
-                onShowToast={onShowToast}
-              />
+              <React.Suspense fallback={<div className="p-6 text-center text-xs text-stone-400">Loading boost options…</div>}>
+                <BoostPostSheet
+                  initialPost={sheet.post}
+                  availablePosts={boostablePostOptions}
+                  userAdPromotions={userAdPromotions}
+                  saPricing={saPricing}
+                  onSubmitAdPromotion={onSubmitAdPromotion}
+                  onClose={closeSheet}
+                  onShowToast={onShowToast}
+                />
+              </React.Suspense>
             )}
 
             {sheet.type === 'profileMessages' && (
@@ -6860,221 +6894,227 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   );
 
   const activeInnerContent = showSettingsHub.open ? (
-    <MeeiSettingsHub
-      theme={theme}
-      themeKey={activeThemeKey}
-      appearanceMode={appearanceMode}
-      onChangeAppearanceMode={(m) => onChangeAppearanceMode?.(m)}
-      onChangeThemeKey={(k) => onChangeThemeKey?.(k)}
-      user={user}
-      profile={profile}
-      meeiPublicId={displayedMeeiId}
-      isMainAdmin={Boolean(roleInfo?.isMainAdmin)}
-      onSaveProfileDetails={(updates) => onSaveProfileDetails?.(updates)}
-      onOpenAvatarCoverEditor={() => {
-        setShowSettingsHub({ open: false });
-        setActiveAppTab('profile');
-        setSheet({ type: 'editMedia', focus: 'avatar' });
-      }}
-      privacy={userPrivacy}
-      onUpdatePrivacy={async (next) => {
-        await onUpdatePrivacy?.(next);
-      }}
-      onConfirmAge={async (ageYears) => {
-        await onConfirmAge?.(ageYears);
-      }}
-      notificationPrefs={notificationPrefs}
-      onSaveNotificationPrefs={async (next) => {
-        await onSaveNotificationPrefs?.(next);
-      }}
-      blockedAccounts={blockedAccounts}
-      onBlockAccount={async (params) => {
-        await onBlockAccount?.(params);
-      }}
-      onUnblockAccount={async (blockId) => {
-        await onUnblockAccount?.(blockId);
-      }}
-      legalPolicies={legalPolicies}
-      grievanceTickets={grievanceTickets}
-      publishedJobs={publishedJobs}
-      allAdminJobs={allAdminJobs}
-      userJobApplications={userJobApplications}
-      allAdminJobApplications={allAdminJobApplications}
-      onSignOut={() => {
-        setShowSettingsHub({ open: false });
-        onSignOut?.();
-      }}
-      onClose={() => setShowSettingsHub({ open: false })}
-      onShowToast={onShowToast}
-      initialSection={showSettingsHub.initialSection}
-    />
+    <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B] bg-[#120B07]">Loading Settings…</div>}>
+      <MeeiSettingsHub
+        theme={theme}
+        themeKey={activeThemeKey}
+        appearanceMode={appearanceMode}
+        onChangeAppearanceMode={(m) => onChangeAppearanceMode?.(m)}
+        onChangeThemeKey={(k) => onChangeThemeKey?.(k)}
+        user={user}
+        profile={profile}
+        meeiPublicId={displayedMeeiId}
+        isMainAdmin={Boolean(roleInfo?.isMainAdmin)}
+        onSaveProfileDetails={(updates) => onSaveProfileDetails?.(updates)}
+        onOpenAvatarCoverEditor={() => {
+          setShowSettingsHub({ open: false });
+          setActiveAppTab('profile');
+          setSheet({ type: 'editMedia', focus: 'avatar' });
+        }}
+        privacy={userPrivacy}
+        onUpdatePrivacy={async (next) => {
+          await onUpdatePrivacy?.(next);
+        }}
+        onConfirmAge={async (ageYears) => {
+          await onConfirmAge?.(ageYears);
+        }}
+        notificationPrefs={notificationPrefs}
+        onSaveNotificationPrefs={async (next) => {
+          await onSaveNotificationPrefs?.(next);
+        }}
+        blockedAccounts={blockedAccounts}
+        onBlockAccount={async (params) => {
+          await onBlockAccount?.(params);
+        }}
+        onUnblockAccount={async (blockId) => {
+          await onUnblockAccount?.(blockId);
+        }}
+        legalPolicies={legalPolicies}
+        grievanceTickets={grievanceTickets}
+        publishedJobs={publishedJobs}
+        allAdminJobs={allAdminJobs}
+        userJobApplications={userJobApplications}
+        allAdminJobApplications={allAdminJobApplications}
+        onSignOut={() => {
+          setShowSettingsHub({ open: false });
+          onSignOut?.();
+        }}
+        onClose={() => setShowSettingsHub({ open: false })}
+        onShowToast={onShowToast}
+        initialSection={showSettingsHub.initialSection}
+      />
+    </React.Suspense>
   ) : studioOverlay.open ? (
-    <MeeiCreatorStudio
-      user={user}
-      profileName={profile.name}
-      profileAvatar={profile.avatarUrl}
-      meeiPublicId={displayedMeeiId}
-      initialScreen={studioOverlay.initialScreen}
-      initialFlow={studioOverlay.initialFlow}
-      watchingRoom={studioOverlay.watchingRoom}
-      publicLiveRooms={publicLiveRooms}
-      theme={theme}
-      isLightMode={isGalaLight}
-      isAdmin={Boolean((roleInfo ? roleInfo.isMainAdmin : isAdmin) && !publicPreviewAsUser)}
-      virtualGifts={virtualGifts}
-      userWallet={userWallet}
-      saMarquee={streamPopupMarquee || saMarquee}
-      streamPopupMarquee={streamPopupMarquee || saMarquee}
-      saModerations={saModerations}
-      canAccessLive18Plus={canAccessLive18Plus}
-      isPermanentlyUnder18={isPermanentlyUnder18}
-      userPrivacy={userPrivacy}
-      followedUids={followedUids}
-      messengerUnreadCount={imUnreadCount}
-      onUpdatePrivacy={onUpdatePrivacy}
-      onPurchaseDiamonds={onPurchaseDiamonds}
-      onToggleFollow={(targetUid, nextFollow) =>
-        onToggleFollow?.(targetUid, nextFollow)
-      }
-      onOpenProfile={() => {
-        setSuspendedStudio(null);
-        setStudioOverlay({
-          open: false,
-          initialScreen: 'live_setup',
-          watchingRoom: null,
-        });
-        setActiveAppTab('profile');
-      }}
-      onOpenAdminPanel={(tab, giftCategory) => {
-        onOpenAdminPanel?.(tab || 'sa_hub', giftCategory);
-      }}
-      onOpenMessenger={(opts) => {
-        suspendStudioFor(() => {
-          setShowCreatorCenter(false);
-          setImBoxJumpTab(opts?.boxTab || 'inbox');
-          if (opts?.peer) {
-            const p = opts.peer;
-            setInitialMessengerPeer({
-              uid: p.uid,
-              displayName: p.displayName,
-              photoURL: p.photoURL,
-            });
-            if (
-              user &&
-              p.initialText?.trim() &&
-              !p.uid.startsWith('cand_') &&
-              !p.uid.startsWith('pk_')
-            ) {
-              void ensureDirectThread({
-                currentUser: {
-                  uid: user.uid,
-                  displayName: user.displayName || profile.name,
-                  photoURL: user.photoURL || profile.avatarUrl,
-                },
-                peerUser: {
-                  uid: p.uid,
-                  displayName: p.displayName,
-                  photoURL: p.photoURL || '',
-                },
-                source: 'profile',
-              })
-                .then((threadId) =>
-                  sendDirectMessage({
-                    threadId,
-                    senderUid: user.uid,
-                    senderName: user.displayName || profile.name,
-                    type: 'text',
-                    text: p.initialText!.trim(),
-                  })
-                )
-                .catch(() => {});
-            }
-          }
-          setActiveAppTab('im');
-        }, opts?.returnFlow);
-      }}
-      onOpenCreatorCenter={(returnFlow) => {
-        suspendStudioFor(() => {
-          setShowCreatorCenter(true);
-        }, returnFlow);
-      }}
-      onOpenGame={(game, returnFlow) => {
-        suspendStudioFor(() => {
-          setShowCreatorCenter(false);
-          setRequestedGameType(game);
-          setActiveAppTab('games');
-        }, returnFlow);
-      }}
-      onSendDirectMessage={(targetName, targetUid, text) => {
-        if (text.trim()) {
-          onSendProfileMessage?.({
-            text: `@${targetName}: ${text.trim()}`,
-            isFollowingOwner: followedUids.includes(targetUid),
-            isVipSender: Boolean(isSubscribed),
-          });
+    <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B] bg-[#090503]">Loading Creator Studio…</div>}>
+      <MeeiCreatorStudio
+        user={user}
+        profileName={profile.name}
+        profileAvatar={profile.avatarUrl}
+        meeiPublicId={displayedMeeiId}
+        initialScreen={studioOverlay.initialScreen}
+        initialFlow={studioOverlay.initialFlow}
+        watchingRoom={studioOverlay.watchingRoom}
+        publicLiveRooms={publicLiveRooms}
+        theme={theme}
+        isLightMode={isGalaLight}
+        isAdmin={Boolean((roleInfo ? roleInfo.isMainAdmin : isAdmin) && !publicPreviewAsUser)}
+        virtualGifts={virtualGifts}
+        userWallet={userWallet}
+        saMarquee={streamPopupMarquee || saMarquee}
+        streamPopupMarquee={streamPopupMarquee || saMarquee}
+        saModerations={saModerations}
+        canAccessLive18Plus={canAccessLive18Plus}
+        isPermanentlyUnder18={isPermanentlyUnder18}
+        userPrivacy={userPrivacy}
+        followedUids={followedUids}
+        messengerUnreadCount={imUnreadCount}
+        onUpdatePrivacy={onUpdatePrivacy}
+        onPurchaseDiamonds={onPurchaseDiamonds}
+        onToggleFollow={(targetUid, nextFollow) =>
+          onToggleFollow?.(targetUid, nextFollow)
         }
-        setStudioOverlay({
-          open: false,
-          initialScreen: 'live_setup',
-          watchingRoom: null,
-        });
-        handleOpenProfileMessage('compose');
-        onShowToast(`Direct message ready for ${targetName}`);
-      }}
-      onClose={() => {
-        setSuspendedStudio(null);
-        setStudioOverlay({
-          open: false,
-          initialScreen: 'live_setup',
-          watchingRoom: null,
-        });
-      }}
-      onShowToast={onShowToast}
-    />
+        onOpenProfile={() => {
+          setSuspendedStudio(null);
+          setStudioOverlay({
+            open: false,
+            initialScreen: 'live_setup',
+            watchingRoom: null,
+          });
+          setActiveAppTab('profile');
+        }}
+        onOpenAdminPanel={(tab, giftCategory) => {
+          onOpenAdminPanel?.(tab || 'sa_hub', giftCategory);
+        }}
+        onOpenMessenger={(opts) => {
+          suspendStudioFor(() => {
+            setShowCreatorCenter(false);
+            setImBoxJumpTab(opts?.boxTab || 'inbox');
+            if (opts?.peer) {
+              const p = opts.peer;
+              setInitialMessengerPeer({
+                uid: p.uid,
+                displayName: p.displayName,
+                photoURL: p.photoURL,
+              });
+              if (
+                user &&
+                p.initialText?.trim() &&
+                !p.uid.startsWith('cand_') &&
+                !p.uid.startsWith('pk_')
+              ) {
+                void ensureDirectThread({
+                  currentUser: {
+                    uid: user.uid,
+                    displayName: user.displayName || profile.name,
+                    photoURL: user.photoURL || profile.avatarUrl,
+                  },
+                  peerUser: {
+                    uid: p.uid,
+                    displayName: p.displayName,
+                    photoURL: p.photoURL || '',
+                  },
+                  source: 'profile',
+                })
+                  .then((threadId) =>
+                    sendDirectMessage({
+                      threadId,
+                      senderUid: user.uid,
+                      senderName: user.displayName || profile.name,
+                      type: 'text',
+                      text: p.initialText!.trim(),
+                    })
+                  )
+                  .catch(() => {});
+              }
+            }
+            setActiveAppTab('im');
+          }, opts?.returnFlow);
+        }}
+        onOpenCreatorCenter={(returnFlow) => {
+          suspendStudioFor(() => {
+            setShowCreatorCenter(true);
+          }, returnFlow);
+        }}
+        onOpenGame={(game, returnFlow) => {
+          suspendStudioFor(() => {
+            setShowCreatorCenter(false);
+            setRequestedGameType(game);
+            setActiveAppTab('games');
+          }, returnFlow);
+        }}
+        onSendDirectMessage={(targetName, targetUid, text) => {
+          if (text.trim()) {
+            onSendProfileMessage?.({
+              text: `@${targetName}: ${text.trim()}`,
+              isFollowingOwner: followedUids.includes(targetUid),
+              isVipSender: Boolean(isSubscribed),
+            });
+          }
+          setStudioOverlay({
+            open: false,
+            initialScreen: 'live_setup',
+            watchingRoom: null,
+          });
+          handleOpenProfileMessage('compose');
+          onShowToast(`Direct message ready for ${targetName}`);
+        }}
+        onClose={() => {
+          setSuspendedStudio(null);
+          setStudioOverlay({
+            open: false,
+            initialScreen: 'live_setup',
+            watchingRoom: null,
+          });
+        }}
+        onShowToast={onShowToast}
+      />
+    </React.Suspense>
   ) : showCreatorCenter ? (
-    <CreatorCenterView
-      state={state}
-      user={user}
-      isVipSubscribed={isSubscribed}
-      isBlueTickVerified={Boolean(isBlueTickVerified || profile.verified)}
-      isPurchasingBlueTick={isPurchasingBlueTick}
-      onPurchaseBlueTick={onPurchaseBlueTick}
-      onBackToProfile={() => {
-        setSuspendedStudio(null);
-        setShowCreatorCenter(false);
-        onCloseExternalCenter?.();
-      }}
-      existingApplications={existingApplications}
-      onSubmitPremiumApplication={
-        onSubmitPremiumApplication || (async () => null)
-      }
-      creatorVideoCallSlot={activeCreatorVideoSlot}
-      onUpdateCreatorVideoCallSlot={onUpdateCreatorVideoCallSlot}
-      onOpenCreatorStudio={() => openCreatorStudio('live_setup')}
-      openedFromStudio={Boolean(suspendedStudio)}
-      onReturnToStudio={resumeSuspendedStudio}
-      userWallet={userWallet}
-      onShowToast={onShowToast}
-      saWalletCredits={saWalletCredits}
-      userModeration={
-        saModerations.find(
-          (m) =>
-            m.targetId === displayedMeeiId ||
-            (user?.uid && m.targetId === user.uid)
-        ) || null
-      }
-      meeiPublicId={displayedMeeiId}
-      isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
-      onOpenAdminPanel={() => {
-        setShowCreatorCenter(false);
-        onCloseExternalCenter?.();
-        onOpenAdminPanel?.('wallet_center');
-      }}
-      onOpenSvipPanel={onOpenSvipPanel}
-      themeKey={state.themeKey}
-      onChangeThemeKey={onChangeThemeKey}
-      onPurchaseDiamonds={onPurchaseDiamonds}
-    />
+    <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-[#E5B96B] bg-[#171311]">Loading Creator Center…</div>}>
+      <CreatorCenterView
+        state={state}
+        user={user}
+        isVipSubscribed={isSubscribed}
+        isBlueTickVerified={Boolean(isBlueTickVerified || profile.verified)}
+        isPurchasingBlueTick={isPurchasingBlueTick}
+        onPurchaseBlueTick={onPurchaseBlueTick}
+        onBackToProfile={() => {
+          setSuspendedStudio(null);
+          setShowCreatorCenter(false);
+          onCloseExternalCenter?.();
+        }}
+        existingApplications={existingApplications}
+        onSubmitPremiumApplication={
+          onSubmitPremiumApplication || (async () => null)
+        }
+        creatorVideoCallSlot={activeCreatorVideoSlot}
+        onUpdateCreatorVideoCallSlot={onUpdateCreatorVideoCallSlot}
+        onOpenCreatorStudio={() => openCreatorStudio('live_setup')}
+        openedFromStudio={Boolean(suspendedStudio)}
+        onReturnToStudio={resumeSuspendedStudio}
+        userWallet={userWallet}
+        onShowToast={onShowToast}
+        saWalletCredits={saWalletCredits}
+        userModeration={
+          saModerations.find(
+            (m) =>
+              m.targetId === displayedMeeiId ||
+              (user?.uid && m.targetId === user.uid)
+          ) || null
+        }
+        meeiPublicId={displayedMeeiId}
+        isAdmin={hasAdminPanelAccess && !publicPreviewAsUser}
+        onOpenAdminPanel={() => {
+          setShowCreatorCenter(false);
+          onCloseExternalCenter?.();
+          onOpenAdminPanel?.('wallet_center');
+        }}
+        onOpenSvipPanel={onOpenSvipPanel}
+        themeKey={state.themeKey}
+        onChangeThemeKey={onChangeThemeKey}
+        onPurchaseDiamonds={onPurchaseDiamonds}
+      />
+    </React.Suspense>
   ) : (
     innerContent
   );

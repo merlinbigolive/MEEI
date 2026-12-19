@@ -150,25 +150,44 @@ import {
   publishUserPost,
   VipMemberPerksRecord,
 } from './firebase';
-import { EditorPanel } from './components/EditorPanel';
-import { DevicePreviewFrame } from './components/DevicePreviewFrame';
-import {
-  LocalProfileMessageEntry,
-  LocalSystemAlert,
-} from './components/MeeiMessengerHub';
-import { AdminPanelModal, AdminPanelTab } from './components/AdminPanelModal';
-import { CodeExportPanel } from './components/CodeExportPanel';
 import { OpeningSplashLogin } from './components/OpeningSplashLogin';
-import { MeeiSvipPanel } from './components/MeeiSvipPanel';
-import { AppOpeningAdSheet } from './components/AppOpeningAdSheet';
+import type { LocalProfileMessageEntry, LocalSystemAlert } from './components/MeeiMessengerHub';
+import type { AdminPanelTab } from './components/AdminPanelModal';
 import {
   OfflineIndicator,
   PWAInstallButton,
 } from './components/PWAInstallControl';
-import { buildStandaloneHtml } from './utils/codeGenerators';
 import { calculateWithGst } from './utils/pricing';
-import { downloadCompleteSourceZip } from './utils/downloadSourceZip';
 import { processUploadedImage } from './utils/imageUpload';
+
+const EditorPanel = React.lazy(() =>
+  import('./components/EditorPanel').then((m) => ({ default: m.EditorPanel }))
+);
+const DevicePreviewFrame = React.lazy(() =>
+  import('./components/DevicePreviewFrame').then((m) => ({
+    default: m.DevicePreviewFrame,
+  }))
+);
+const AdminPanelModal = React.lazy(() =>
+  import('./components/AdminPanelModal').then((m) => ({
+    default: m.AdminPanelModal,
+  }))
+);
+const CodeExportPanel = React.lazy(() =>
+  import('./components/CodeExportPanel').then((m) => ({
+    default: m.CodeExportPanel,
+  }))
+);
+const MeeiSvipPanel = React.lazy(() =>
+  import('./components/MeeiSvipPanel').then((m) => ({
+    default: m.MeeiSvipPanel,
+  }))
+);
+const AppOpeningAdSheet = React.lazy(() =>
+  import('./components/AppOpeningAdSheet').then((m) => ({
+    default: m.AppOpeningAdSheet,
+  }))
+);
 
 const STORAGE_KEY = 'creatorkit_mobile_studio_v1';
 const THEME_STORAGE_KEY = 'meei_selected_theme_v1';
@@ -441,6 +460,13 @@ export default function App() {
       // Ignore
     }
   }, [followedUids]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => {
+      void import('./components/DevicePreviewFrame');
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     const unsubApprovedOpening = subscribeToApprovedOpeningAds(
@@ -1957,7 +1983,8 @@ export default function App() {
     showToast('Reset to default template');
   };
 
-  const handleDownloadHtml = () => {
+  const handleDownloadHtml = async () => {
+    const { buildStandaloneHtml } = await import('./utils/codeGenerators');
     const html = buildStandaloneHtml(state);
     const blob = new Blob([html], { type: 'text/html' });
     const url = URL.createObjectURL(blob);
@@ -1995,19 +2022,7 @@ export default function App() {
       {showOpeningIntro && (
         <OpeningSplashLogin
           initialStage={introInitialStage}
-          approvedOpeningAds={approvedOpeningAds}
           onComplete={() => setShowOpeningIntro(false)}
-          onOpenAdPublisherProfile={(ad) => {
-            setShowOpeningIntro(false);
-            setWorkspaceView('studio');
-            setMobileTab('preview');
-            setViewedOpeningAdPublisher({
-              ownerName: ad.ownerName,
-              ownerUid: ad.targetProfileUid || ad.ownerUid,
-              publicId: ad.targetProfilePublicId,
-              adTitle: ad.title,
-            });
-          }}
         />
       )}
 
@@ -2074,7 +2089,9 @@ export default function App() {
           <button
             type="button"
             onClick={() => {
-              void downloadCompleteSourceZip(showToast);
+              void import('./utils/downloadSourceZip').then(({ downloadCompleteSourceZip }) =>
+                downloadCompleteSourceZip(showToast)
+              );
             }}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-stone-300 dark:border-[#E6B84C]/35 bg-white dark:bg-[#1C120C] text-stone-900 dark:text-[#F3E5D0] text-xs font-semibold hover:bg-stone-100 dark:hover:bg-[#281910] transition-colors whitespace-nowrap shrink-0 min-h-[38px] cursor-pointer"
           >
@@ -2178,19 +2195,22 @@ export default function App() {
         {workspaceView === 'studio' ? (
           <div className="max-w-[1440px] mx-auto grid grid-cols-12 min-h-[calc(100vh-105px)]">
             <aside className="col-span-6 lg:col-span-7 border-r border-stone-200 dark:border-[#E6B84C]/20 bg-stone-50 dark:bg-[#120B07] flex flex-col h-[calc(100vh-105px)]">
-              <EditorPanel
-                state={state}
-                activeSection={editorSection}
-                onSelectSection={setEditorSection}
-                onChangeState={setState}
-                onReset={handleReset}
-                isAdmin={isAdmin}
-                onOpenAdminPanel={() => openAdminPanel('privileges')}
-              />
+              <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-stone-400">Loading editor…</div>}>
+                <EditorPanel
+                  state={state}
+                  activeSection={editorSection}
+                  onSelectSection={setEditorSection}
+                  onChangeState={setState}
+                  onReset={handleReset}
+                  isAdmin={isAdmin}
+                  onOpenAdminPanel={() => openAdminPanel('privileges')}
+                />
+              </React.Suspense>
             </aside>
 
             <section className="col-span-6 lg:col-span-5 flex items-start justify-center py-6 px-4 bg-stone-100 dark:bg-[#0D0704] overflow-y-auto h-[calc(100vh-105px)]">
-              <DevicePreviewFrame
+              <React.Suspense fallback={<div className="w-full max-w-[396px] h-[740px] rounded-[48px] bg-[#120B07] flex items-center justify-center text-sm font-serif text-[#F5D680]">MEEi…</div>}>
+                <DevicePreviewFrame
                 state={state}
                 platform={platform}
                 onChangePlatform={setPlatform}
@@ -2290,15 +2310,18 @@ export default function App() {
                 onDeleteUserPost={handleDeleteUserPost}
                 onSignOut={handleSignOut}
               />
+              </React.Suspense>
             </section>
           </div>
         ) : (
-          <CodeExportPanel
-            state={state}
-            onDownloadHtml={handleDownloadHtml}
-            onDownloadJson={handleDownloadJson}
-            onShowToast={showToast}
-          />
+          <React.Suspense fallback={<div className="p-8 text-center text-xs text-stone-400">Loading export tools…</div>}>
+            <CodeExportPanel
+              state={state}
+              onDownloadHtml={handleDownloadHtml}
+              onDownloadJson={handleDownloadJson}
+              onShowToast={showToast}
+            />
+          </React.Suspense>
         )}
       </main>
 
@@ -2364,7 +2387,8 @@ export default function App() {
       <main className="md:hidden flex-1 min-h-0 flex flex-col w-full overflow-x-hidden">
         {mobileTab === 'preview' && (
           <div className="flex-1 min-h-0 w-full flex flex-col overflow-hidden">
-            <DevicePreviewFrame
+            <React.Suspense fallback={<div className="flex-1 bg-[#120B07] flex items-center justify-center text-base font-serif text-[#F5D680]">Loading MEEi…</div>}>
+              <DevicePreviewFrame
               state={state}
               platform={platform}
               onChangePlatform={setPlatform}
@@ -2465,20 +2489,23 @@ export default function App() {
               onDeleteUserPost={handleDeleteUserPost}
               onSignOut={handleSignOut}
             />
+            </React.Suspense>
           </div>
         )}
 
         {mobileTab === 'customize' && (
           <div className="flex-1 min-h-0 flex flex-col pb-[env(safe-area-inset-bottom)]">
-            <EditorPanel
-              state={state}
-              activeSection={editorSection}
-              onSelectSection={setEditorSection}
-              onChangeState={setState}
-              onReset={handleReset}
-              isAdmin={isAdmin}
-              onOpenAdminPanel={() => openAdminPanel('privileges')}
-            />
+            <React.Suspense fallback={<div className="flex-1 flex items-center justify-center text-xs text-stone-400">Loading editor…</div>}>
+              <EditorPanel
+                state={state}
+                activeSection={editorSection}
+                onSelectSection={setEditorSection}
+                onChangeState={setState}
+                onReset={handleReset}
+                isAdmin={isAdmin}
+                onOpenAdminPanel={() => openAdminPanel('privileges')}
+              />
+            </React.Suspense>
           </div>
         )}
 
@@ -2599,116 +2626,122 @@ export default function App() {
               )}
             </div>
 
-            <CodeExportPanel
-              state={state}
-              onDownloadHtml={handleDownloadHtml}
-              onDownloadJson={handleDownloadJson}
-              onShowToast={showToast}
-            />
+            <React.Suspense fallback={<div className="p-6 text-center text-xs text-stone-400">Loading export tools…</div>}>
+              <CodeExportPanel
+                state={state}
+                onDownloadHtml={handleDownloadHtml}
+                onDownloadJson={handleDownloadJson}
+                onShowToast={showToast}
+              />
+            </React.Suspense>
           </div>
         )}
       </main>
 
       <OfflineIndicator />
 
-      <MeeiSvipPanel
-        open={svipModalOpen}
-        onClose={() => setSvipModalOpen(false)}
-        meeiPublicId={
-          vipPerks?.customMeeiId ||
-          (user?.uid ? getMeeiPublicId(user.uid) : '104829')
-        }
-        svipPoints={vipPerks?.svipPoints ?? 124500}
-        svipTier={vipPerks?.svipTier ?? 4}
-        mysteryAlias={vipPerks?.mysteryAlias ?? 'Shadow Sovereign #07'}
-        activePrivileges={
-          vipPerks?.activePrivileges ?? [
-            'mystery_man',
-            'invisible_visitor',
-            'golden_entry_ride',
-          ]
-        }
-        adminSvipGrants={saSvipGrants}
-        svipRequests={svipRequests}
-        onUpdateSvipPrefs={handleUpdateSvipPrefs}
-        onSubmitSvipPointAction={handleSubmitSvipPointAction}
-        onOpenOpeningAdUploader={
-          !isAdmin || publicPreviewAsUser
-            ? () => {
-                setSvipModalOpen(false);
-                setOpeningAdModalOpen(true);
-              }
-            : undefined
-        }
-        onShowToast={showToast}
-      />
+      <React.Suspense fallback={null}>
+        {svipModalOpen && (
+          <MeeiSvipPanel
+            open={svipModalOpen}
+            onClose={() => setSvipModalOpen(false)}
+            meeiPublicId={
+              vipPerks?.customMeeiId ||
+              (user?.uid ? getMeeiPublicId(user.uid) : '104829')
+            }
+            svipPoints={vipPerks?.svipPoints ?? 124500}
+            svipTier={vipPerks?.svipTier ?? 4}
+            mysteryAlias={vipPerks?.mysteryAlias ?? 'Shadow Sovereign #07'}
+            activePrivileges={
+              vipPerks?.activePrivileges ?? [
+                'mystery_man',
+                'invisible_visitor',
+                'golden_entry_ride',
+              ]
+            }
+            adminSvipGrants={saSvipGrants}
+            svipRequests={svipRequests}
+            onUpdateSvipPrefs={handleUpdateSvipPrefs}
+            onSubmitSvipPointAction={handleSubmitSvipPointAction}
+            onOpenOpeningAdUploader={
+              !isAdmin || publicPreviewAsUser
+                ? () => {
+                    setSvipModalOpen(false);
+                    setOpeningAdModalOpen(true);
+                  }
+                : undefined
+            }
+            onShowToast={showToast}
+          />
+        )}
 
-      {(!isAdmin || publicPreviewAsUser) && (
-        <AppOpeningAdSheet
-          open={openingAdModalOpen}
-          onClose={() => setOpeningAdModalOpen(false)}
-          ownerName={state.profile.name}
-          ownPublicId={
-            vipPerks?.customMeeiId ||
-            (user?.uid ? getMeeiPublicId(user.uid) : '104829')
-          }
-          saPricing={saPricing}
-          userOpeningAds={userOpeningAds}
-          onSubmitOpeningAd={handleSubmitOpeningAd}
-          onShowToast={showToast}
-        />
-      )}
+        {openingAdModalOpen && (!isAdmin || publicPreviewAsUser) && (
+          <AppOpeningAdSheet
+            open={openingAdModalOpen}
+            onClose={() => setOpeningAdModalOpen(false)}
+            ownerName={state.profile.name}
+            ownPublicId={
+              vipPerks?.customMeeiId ||
+              (user?.uid ? getMeeiPublicId(user.uid) : '104829')
+            }
+            saPricing={saPricing}
+            userOpeningAds={userOpeningAds}
+            onSubmitOpeningAd={handleSubmitOpeningAd}
+            onShowToast={showToast}
+          />
+        )}
 
-      {roleInfo.hasAnyAdminAccess && (
-        <AdminPanelModal
-          open={adminModalOpen}
-          initialTab={adminInitialTab}
-          initialGiftCategory={adminInitialGiftCategory}
-          authUser={user}
-          roleInfo={roleInfo}
-          profile={state.profile}
-          adminBanner={adminBanner}
-          allAdPromotions={allAdPromotions}
-          allOpeningAds={allOpeningAds}
-          virtualGifts={virtualGifts}
-          allSvipRequests={allSvipRequests}
-          saMarquee={saMarquee}
-          liveHouseMarquee={liveHouseMarquee}
-          streamPopupMarquee={streamPopupMarquee}
-          saPricing={saPricing}
-          saSvipGrants={saSvipGrants}
-          countryAdminMessages={countryAdminMessages}
-          chatDirectory={chatDirectory}
-          disabledCountries={disabledCountries}
-          saRoles={saRoles}
-          saWalletCredits={effectiveWalletCredits}
-          saModerations={saModerations}
-          allPremiumApplications={allPremiumAppsForAdmin}
-          publicLiveRooms={publicLiveRooms}
-          publicPreviewAsUser={publicPreviewAsUser}
-          onTogglePublicPreview={(enabled) => setPublicPreviewAsUser(enabled)}
-          themeKey={state.themeKey}
-          onChangeThemeKey={handleChangeThemeKey}
-          onClose={() => setAdminModalOpen(false)}
-          onApplyPrivilegesLocally={(patch) =>
-            setState((prev) => ({
-              ...prev,
-              profile: { ...prev.profile, ...patch },
-            }))
-          }
-          onShowToast={showToast}
-          legalPolicies={legalPolicies}
-          grievanceTickets={grievanceTickets}
-          allAdminJobs={allAdminJobs}
-          allAdminJobApplications={allAdminJobApplications}
-        />
-      )}
+        {adminModalOpen && roleInfo.hasAnyAdminAccess && (
+          <AdminPanelModal
+            open={adminModalOpen}
+            initialTab={adminInitialTab}
+            initialGiftCategory={adminInitialGiftCategory}
+            authUser={user}
+            roleInfo={roleInfo}
+            profile={state.profile}
+            adminBanner={adminBanner}
+            allAdPromotions={allAdPromotions}
+            allOpeningAds={allOpeningAds}
+            virtualGifts={virtualGifts}
+            allSvipRequests={allSvipRequests}
+            saMarquee={saMarquee}
+            liveHouseMarquee={liveHouseMarquee}
+            streamPopupMarquee={streamPopupMarquee}
+            saPricing={saPricing}
+            saSvipGrants={saSvipGrants}
+            countryAdminMessages={countryAdminMessages}
+            chatDirectory={chatDirectory}
+            disabledCountries={disabledCountries}
+            saRoles={saRoles}
+            saWalletCredits={effectiveWalletCredits}
+            saModerations={saModerations}
+            allPremiumApplications={allPremiumAppsForAdmin}
+            publicLiveRooms={publicLiveRooms}
+            publicPreviewAsUser={publicPreviewAsUser}
+            onTogglePublicPreview={(enabled) => setPublicPreviewAsUser(enabled)}
+            themeKey={state.themeKey}
+            onChangeThemeKey={handleChangeThemeKey}
+            onClose={() => setAdminModalOpen(false)}
+            onApplyPrivilegesLocally={(patch) =>
+              setState((prev) => ({
+                ...prev,
+                profile: { ...prev.profile, ...patch },
+              }))
+            }
+            onShowToast={showToast}
+            legalPolicies={legalPolicies}
+            grievanceTickets={grievanceTickets}
+            allAdminJobs={allAdminJobs}
+            allAdminJobApplications={allAdminJobApplications}
+          />
+        )}
+      </React.Suspense>
 
       {toastMessage && (
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[calc(100vw-2rem)] truncate bg-stone-900 dark:bg-gradient-to-r dark:from-[#F6D365] dark:via-[#FFF0A8] dark:to-[#D4AF37] text-white dark:text-[#1A0E07] border border-transparent dark:border-[#FFF0A8]/50 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl whitespace-nowrap"
+          className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] md:bottom-6 left-1/2 -translate-x-1/2 z-[130] max-w-[calc(100vw-2rem)] truncate bg-stone-900 dark:bg-gradient-to-r dark:from-[#F6D365] dark:via-[#FFF0A8] dark:to-[#D4AF37] text-white dark:text-[#1A0E07] border border-transparent dark:border-[#FFF0A8]/50 px-4 py-2.5 rounded-full text-xs font-bold shadow-xl whitespace-nowrap"
         >
           {toastMessage}
         </div>

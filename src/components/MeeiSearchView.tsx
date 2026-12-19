@@ -13,7 +13,6 @@ import {
   Repeat2,
   Search,
   Send,
-  SlidersHorizontal,
   Volume2,
   VolumeX,
   X,
@@ -22,9 +21,6 @@ import { CreatorProfile, CreatorTheme, UserPostRecord } from '../types/creator';
 import { LiveStreamItem } from './AppTabsContent';
 import type { ProfileMediaItem } from './DevicePreviewFrame';
 import { ResilientImage } from './ResilientImage';
-
-type SearchCategoryFilter = 'all' | 'creators' | 'reels' | 'videos' | 'portraits';
-type SearchSortMode = 'Top' | 'Popular' | 'ID';
 
 interface SearchCreatorItem {
   id: string;
@@ -359,9 +355,6 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
   onShowToast,
 }) => {
   const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<SearchCategoryFilter>('all');
-  const sortModes: SearchSortMode[] = ['Top', 'Popular', 'ID'];
-  const [sortModeIdx, setSortModeIdx] = useState(0);
 
   const [reelsState, setReelsState] = useState<SearchReelItem[]>(INITIAL_REELS);
   const [portraitsState, setPortraitsState] = useState<SearchPortraitPost[]>(INITIAL_PORTRAITS);
@@ -643,56 +636,26 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
     numericIdFromPublic,
   ]);
 
-  const sortBy = sortModes[sortModeIdx];
-
-  const filteredCreators = useMemo(() => {
-    return allCreators
-      .filter((c) => matchesQuery([c.name, c.handle, c.numericId, c.category, c.bio], query))
-      .sort((a, b) => {
-        if (sortBy === 'Popular') return b.followers - a.followers;
-        if (sortBy === 'ID') return a.numericId.localeCompare(b.numericId);
-        return 0;
-      });
-  }, [allCreators, query, sortBy]);
-
   const filteredReels = useMemo(() => {
-    return mergedReels
-      .filter((r) => matchesQuery([r.title, r.creator, r.handle, r.numericId], query))
-      .sort((a, b) => {
-        if (sortBy === 'Popular') return b.views - a.views;
-        if (sortBy === 'ID') return a.numericId.localeCompare(b.numericId);
-        return 0;
-      });
-  }, [mergedReels, query, sortBy]);
+    return mergedReels.filter((r) => matchesQuery([r.title, r.creator, r.handle], query));
+  }, [mergedReels, query]);
 
   const filteredLongVideos = useMemo(() => {
-    return mergedLongVideos
-      .filter((v) => matchesQuery([v.title, v.caption, v.creator, v.handle, v.numericId], query))
-      .sort((a, b) => {
-        if (sortBy === 'Popular') return b.views - a.views;
-        if (sortBy === 'ID') return a.numericId.localeCompare(b.numericId);
-        return 0;
-      });
-  }, [mergedLongVideos, query, sortBy]);
+    return mergedLongVideos.filter((v) =>
+      matchesQuery([v.title, v.caption, v.creator, v.handle], query)
+    );
+  }, [mergedLongVideos, query]);
 
   const filteredPortraits = useMemo(() => {
-    return mergedPortraits
-      .filter((p) =>
-        matchesQuery([p.username, p.handle, p.numericId, p.location, p.caption, p.fullCaption], query)
-      )
-      .sort((a, b) => {
-        if (sortBy === 'Popular') return b.likes - a.likes;
-        if (sortBy === 'ID') return a.numericId.localeCompare(b.numericId);
-        return 0;
-      });
-  }, [mergedPortraits, query, sortBy]);
+    return mergedPortraits.filter((p) =>
+      matchesQuery([p.username, p.handle, p.location, p.caption, p.fullCaption], query)
+    );
+  }, [mergedPortraits, query]);
 
-  const showCreators = (category === 'all' || category === 'creators') && filteredCreators.length > 0;
-  const showReels = (category === 'all' || category === 'reels') && filteredReels.length > 0;
-  const showVideos = (category === 'all' || category === 'videos') && filteredLongVideos.length > 0;
-  const showPortraits = (category === 'all' || category === 'portraits') && filteredPortraits.length > 0;
+  const showReels = filteredReels.length > 0;
+  const showVideos = filteredLongVideos.length > 0;
+  const showPortraits = filteredPortraits.length > 0;
   const visibleTotal =
-    (showCreators ? filteredCreators.length : 0) +
     (showReels ? filteredReels.length : 0) +
     (showVideos ? filteredLongVideos.length : 0) +
     (showPortraits ? filteredPortraits.length : 0);
@@ -797,26 +760,14 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
     setCommentInput('');
   };
 
-  const quickChips = useMemo(
-    () => [
-      meeiPublicId || 'IN-MEEI01',
-      '104829',
-      '@aarohi.live',
-      'Meera',
-      '#Portrait',
-      '@ankit_109',
-    ],
-    [meeiPublicId]
-  );
-
   return (
     <div
       className="relative flex-1 min-h-0 flex flex-col overflow-hidden select-none"
       style={{ backgroundColor: surfaceCanvas, color: textPrimary }}
     >
-      {/* 1. TOP SEARCH BAR & FILTER CHIPS (Strictly NO Top Title / Brand Name & NO Bottom Nav) */}
+      {/* 1. TOP SEARCH BAR */}
       <header
-        className="sticky top-0 z-20 backdrop-blur-md border-b px-3.5 pt-3 pb-2.5 space-y-2 shrink-0"
+        className="sticky top-0 z-20 backdrop-blur-md border-b px-3.5 py-2.5 shrink-0"
         style={{
           background: isLightMode
             ? 'linear-gradient(180deg, #FFE69F 0%, #FFF4D2 64%, #FBF8F3 100%)'
@@ -824,7 +775,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
           borderColor: borderHairline,
         }}
       >
-        {/* Instant Search Input + Sort + Saved */}
+        {/* Instant Search Input + Saved */}
         <div className="flex items-center gap-2">
           <div
             className="flex-1 flex items-center gap-2 rounded-2xl border px-3 py-2 transition min-w-0"
@@ -836,7 +787,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'nearest', behavior: 'smooth' })}
-              placeholder="Search User ID (@aarohi.live / 104829) or name..."
+              placeholder="Search"
               className="flex-1 bg-transparent text-xs font-bold focus:outline-none min-w-0"
               style={{ color: textPrimary }}
             />
@@ -855,21 +806,6 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
               </button>
             )}
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              const nextIdx = (sortModeIdx + 1) % sortModes.length;
-              setSortModeIdx(nextIdx);
-              onShowToast(`Sorted by ${sortModes[nextIdx]}`);
-            }}
-            aria-label="Toggle Sort Order"
-            className="h-9 px-2.5 rounded-2xl border flex items-center gap-1 text-[10px] font-extrabold active:scale-95 transition shrink-0"
-            style={{ backgroundColor: surfaceCard, borderColor: borderHairline, color: textPrimary }}
-          >
-            <SlidersHorizontal className="w-3 h-3" style={{ color: goldAccent }} />
-            <span>{sortBy}</span>
-          </button>
 
           <button
             type="button"
@@ -892,59 +828,6 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
             )}
           </button>
         </div>
-
-        {/* Quick Recent / Trending Search Chips */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {quickChips.map((chip) => (
-            <button
-              key={chip}
-              type="button"
-              onClick={() => setQuery(chip)}
-              className="px-2.5 py-1 rounded-full border text-[10px] font-bold shrink-0 transition active:scale-95"
-              style={{ backgroundColor: surfaceCard, borderColor: borderHairline, color: textPrimary }}
-            >
-              {chip}
-            </button>
-          ))}
-        </div>
-
-        {/* Category Filter Pills */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {(
-            [
-              { id: 'all', label: 'All' },
-              { id: 'creators', label: 'Creators & IDs' },
-              { id: 'reels', label: 'Reels' },
-              { id: 'videos', label: 'Long Videos' },
-              { id: 'portraits', label: 'Photos' },
-            ] as const
-          ).map((pill) => {
-            const active = category === pill.id;
-            return (
-              <button
-                key={pill.id}
-                type="button"
-                onClick={() => setCategory(pill.id)}
-                className="px-3 py-1 rounded-full text-[11px] font-extrabold shrink-0 transition border"
-                style={
-                  active
-                    ? {
-                        backgroundColor: isLightMode ? '#060606' : theme.accentColor,
-                        color: isLightMode ? '#FFFFFF' : '#060606',
-                        borderColor: 'transparent',
-                      }
-                    : {
-                        backgroundColor: surfaceCard,
-                        color: textPrimary,
-                        borderColor: borderHairline,
-                      }
-                }
-              >
-                {pill.label}
-              </button>
-            );
-          })}
-        </div>
       </header>
 
       {/* 2. SCROLLABLE SEARCH RESULTS STREAM */}
@@ -953,115 +836,23 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
         style={{ backgroundColor: surfaceCanvas }}
       >
         {/* Active Query Summary Strip */}
-        {(query.trim() || category !== 'all') && (
+        {query.trim() && (
           <div
             className="px-4 py-2 border-b flex items-center justify-between gap-2"
             style={{ backgroundColor: surfaceCard, borderColor: borderHairline }}
           >
             <p className="text-[11px] font-bold truncate" style={{ color: textPrimary }}>
-              {visibleTotal} matches for {query.trim() ? `"${query.trim()}"` : 'All queries'} ·{' '}
-              {category.toUpperCase()}
+              {visibleTotal} matches for &ldquo;{query.trim()}&rdquo;
             </p>
             <button
               type="button"
-              onClick={() => {
-                setQuery('');
-                setCategory('all');
-                setSortModeIdx(0);
-              }}
+              onClick={() => setQuery('')}
               className="text-[11px] font-extrabold shrink-0 hover:underline"
               style={{ color: goldAccent }}
             >
               Reset
             </button>
           </div>
-        )}
-
-        {/* Creators & User IDs Matching Section */}
-        {showCreators && (
-          <section
-            className="px-3.5 py-3.5 border-b space-y-2.5"
-            style={{ borderColor: borderHairline, backgroundColor: surfaceCanvas }}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-xs font-extrabold tracking-tight" style={{ color: textPrimary }}>
-                Creators &amp; User IDs
-              </h2>
-              <span className="text-[10px] font-mono font-bold" style={{ color: textMuted }}>
-                {filteredCreators.length} accounts
-              </span>
-            </div>
-
-            <div className="space-y-2">
-              {filteredCreators.map((creator) => {
-                const following = isFollowingUid(creator.uid);
-                return (
-                  <div
-                    key={creator.id}
-                    className="p-2.5 rounded-2xl border flex items-center justify-between gap-2.5"
-                    style={{ backgroundColor: surfaceCard, borderColor: borderHairline }}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setQuickViewCreatorId(creator.id)}
-                      className="flex items-center gap-2.5 min-w-0 flex-1 text-left"
-                    >
-                      <div
-                        className="w-10 h-10 rounded-full p-[2px] shrink-0"
-                        style={{
-                          background: 'linear-gradient(135deg, #B88B1E, #F6E27A, #D4AF37)',
-                        }}
-                      >
-                        <ResilientImage
-                          src={creator.avatar}
-                          alt={creator.name}
-                          className="w-full h-full rounded-full object-cover bg-[#FFFFFF]"
-                        />
-                      </div>
-                      <div className="min-w-0">
-                        <p className="text-xs font-extrabold truncate" style={{ color: textPrimary }}>
-                          {creator.name}
-                        </p>
-                        <p className="text-[10px] font-mono font-bold truncate" style={{ color: goldAccent }}>
-                          {creator.handle} · ID: {creator.numericId}
-                        </p>
-                        <p className="text-[11px] font-semibold truncate" style={{ color: textMuted }}>
-                          {creator.category} · {formatCompactNumber(creator.followers)} followers
-                        </p>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleToggleCreatorFollow(creator)}
-                      className="px-3 py-1.5 rounded-xl text-[11px] font-extrabold shrink-0 transition border"
-                      style={
-                        creator.isSelf
-                          ? {
-                              backgroundColor: surfaceElevated,
-                              borderColor: 'rgba(212,175,55,0.7)',
-                              color: goldAccent,
-                            }
-                          : following
-                          ? {
-                              backgroundColor: surfaceElevated,
-                              borderColor: 'rgba(212,175,55,0.7)',
-                              color: textPrimary,
-                            }
-                          : {
-                              backgroundColor: isLightMode ? '#060606' : theme.accentColor,
-                              color: isLightMode ? '#FFFFFF' : '#060606',
-                              borderColor: 'transparent',
-                            }
-                      }
-                    >
-                      {creator.isSelf ? 'Open' : following ? 'Following' : 'Follow'}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
         )}
 
         {/* Top Vertical 9:16 Reels Strip */}
@@ -1167,7 +958,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                     <div className="absolute bottom-2 inset-x-2 text-white">
                       <p className="text-[11px] font-extrabold text-white truncate">{reel.title}</p>
                       <p className="text-[9px] font-mono text-white/85 truncate">
-                        {reel.handle} · {reel.numericId}
+                        {reel.handle}
                       </p>
                     </div>
                   </div>
@@ -1274,7 +1065,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                       className="text-[10px] font-mono font-bold truncate hover:underline"
                       style={{ color: goldAccent }}
                     >
-                      {vid.creator} · ID: {vid.numericId}
+                      {vid.creator}
                     </button>
                   </div>
                 </div>
@@ -1353,7 +1144,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                             {post.username}
                           </p>
                           <p className="text-[10px] font-mono font-bold truncate" style={{ color: textMuted }}>
-                            {post.handle} · ID: {post.numericId} · {post.location}
+                            {post.handle} · {post.location}
                           </p>
                         </div>
                       </button>
@@ -1528,15 +1319,11 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
               No matching results found
             </p>
             <p className="text-[11px] font-semibold" style={{ color: textMuted }}>
-              Try searching another User ID, @handle, name, or filter pill.
+              Try searching another name, @handle, or keyword.
             </p>
             <button
               type="button"
-              onClick={() => {
-                setQuery('');
-                setCategory('all');
-                setSortModeIdx(0);
-              }}
+              onClick={() => setQuery('')}
               className="px-4 py-1.5 rounded-full text-xs font-extrabold"
               style={{
                 backgroundColor: isLightMode ? '#060606' : theme.accentColor,
@@ -1568,7 +1355,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                 {activeViewerReel.title}
               </p>
               <p className="text-[10px] font-mono font-bold truncate" style={{ color: goldAccent }}>
-                {activeViewerReel.handle} · User ID: {activeViewerReel.numericId}
+                {activeViewerReel.handle}
               </p>
             </div>
             <button
@@ -1819,7 +1606,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                           {p.username}
                         </p>
                         <p className="text-[10px] font-mono font-bold truncate" style={{ color: textMuted }}>
-                          {p.handle} · ID {p.numericId}
+                          {p.handle}
                         </p>
                         <p className="text-[11px] font-semibold truncate" style={{ color: textPrimary }}>
                           {p.caption}
@@ -1904,7 +1691,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                     })()}
                   </div>
                   <p className="text-[11px] font-mono font-bold truncate" style={{ color: goldAccent }}>
-                    {quickViewCreator.handle} · User ID: {quickViewCreator.numericId}
+                    {quickViewCreator.handle}
                   </p>
                   <p className="text-[10px] font-bold" style={{ color: textMuted }}>
                     {quickViewCreator.category}
@@ -2068,7 +1855,7 @@ export const MeeiSearchView: React.FC<MeeiSearchViewProps> = ({
                 {activeLongVideo.title}
               </p>
               <p className="text-[10px] font-mono font-bold truncate" style={{ color: goldAccent }}>
-                {activeLongVideo.creator} · ID: {activeLongVideo.numericId} · {activeLongVideo.duration}
+                {activeLongVideo.creator} · {activeLongVideo.duration}
               </p>
             </div>
             <button

@@ -22,6 +22,35 @@
         margin: 0;
         background-color: #ffffff;
       }
+      .boot-splash {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #ffffff;
+        color: #0c0a09;
+        font-family: "Playfair Display", Georgia, serif;
+        text-align: center;
+        padding: 24px;
+      }
+      .boot-splash-line {
+        width: 80px;
+        height: 2px;
+        margin-top: 12px;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, rgba(180,123,27,0.2), #d97706, rgba(180,123,27,0.2));
+      }
+      .boot-splash-tag {
+        margin-top: 12px;
+        font-family: "Plus Jakarta Sans", system-ui, sans-serif;
+        font-size: 12px;
+        font-weight: 700;
+        letter-spacing: 0.26em;
+        text-transform: uppercase;
+        color: #78716c;
+      }
     </style>
     <title>MEEi — Social Live Fun</title>
     <meta name="description" content="MEEi Social Live Fun — Live House, Reels, Creator Studio, IM, Virtual Gifts & Games." />
@@ -29,10 +58,10 @@
     <meta property="og:description" content="MEEi Social Live Fun — Live House, Reels, Creator Studio, IM, Virtual Gifts & Games." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#120B07" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="MEEi" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
@@ -40,8 +69,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=JetBrains+Mono:wght@400;500&family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-white">
-    <div id="root"></div>
+  <body style="background-color: #ffffff; margin: 0; padding: 0;">
+    <div id="root">
+      <div class="boot-splash" aria-label="Loading MEEi">
+        <div style="font-size: 68px; font-weight: 700; line-height: 1; letter-spacing: -0.025em; margin: 0;">MEEi</div>
+        <div class="boot-splash-line"></div>
+        <div class="boot-splash-tag">Social Live Fun</div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
