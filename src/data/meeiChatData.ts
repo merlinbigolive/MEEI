@@ -86,7 +86,63 @@ const TRANSLATION_BANK: Record<string, Record<string, string>> = {
     hinglish: 'Hello! MEEi par project kaisa chal raha hai?',
     es: '¡Hola! ¿Cómo va el proyecto en MEEi?',
   },
+  'Your live room is ready! Send voice notes, files, or 1x view-once messages.': {
+    en: 'Your live room is ready! Send voice notes, files, or 1x view-once messages.',
+    hi: 'आपका लाइव रूम तैयार है! वॉइस नोट्स, फ़ाइलें या 1x व्यू-वन्स मैसेज भेजें।',
+    hinglish: 'Aapka live room ready hai! Voice notes, files ya 1x view-once messages bhejein.',
+    es: '¡Tu sala en vivo está lista! Envía notas de voz, archivos o mensajes de una sola vista.',
+  },
+  'Hey! Awesome live stream today, can we do a quick PK round?': {
+    en: 'Hey! Awesome live stream today, can we do a quick PK round?',
+    hi: 'अरे! आज का लाइव स्ट्रीम कमाल है, क्या हम एक छोटा PK राउंड कर सकते हैं?',
+    hinglish: 'Hey! Aaj ka live stream awesome hai, kya hum ek quick PK round karein?',
+    es: '¡Hola! Increíble transmisión hoy, ¿hacemos una ronda rápida de PK?',
+  },
+  'Namaste! Aapki live stream bahut mast chal rahi hai 🔥': {
+    en: 'Hello! Your live stream is going awesome 🔥',
+    hi: 'नमस्ते! आपकी लाइव स्ट्रीम बहुत मस्त चल रही है 🔥',
+    hinglish: 'Namaste! Aapki live stream bahut mast chal rahi hai 🔥',
+    es: '¡Hola! Tu transmisión en vivo está increíble 🔥',
+  },
 };
+
+export const USER_PREFERRED_LANG_STORAGE_KEY = 'meei_user_preferred_lang_v1';
+
+export function detectUserPreferredLang(): string {
+  if (typeof window === 'undefined' || typeof navigator === 'undefined') return 'en';
+  const candidates = [
+    ...(Array.isArray(navigator.languages) ? navigator.languages : []),
+    navigator.language,
+  ].filter(Boolean);
+
+  for (const raw of candidates) {
+    const lower = raw.toLowerCase();
+    if (CHAT_LANGUAGES[lower]) return lower;
+    const base = lower.split('-')[0];
+    if (CHAT_LANGUAGES[base]) return base;
+  }
+  return 'en';
+}
+
+export function getSavedPreferredLang(): string {
+  try {
+    const saved = localStorage.getItem(USER_PREFERRED_LANG_STORAGE_KEY);
+    if (saved && CHAT_LANGUAGES[saved]) return saved;
+  } catch {
+    // Ignore storage error
+  }
+  return detectUserPreferredLang();
+}
+
+export function savePreferredLang(langCode: string): void {
+  try {
+    if (CHAT_LANGUAGES[langCode]) {
+      localStorage.setItem(USER_PREFERRED_LANG_STORAGE_KEY, langCode);
+    }
+  } catch {
+    // Ignore storage error
+  }
+}
 
 export function translateChatText(text: string, langCode: string): string {
   if (TRANSLATION_BANK[text] && TRANSLATION_BANK[text][langCode]) {
@@ -136,6 +192,178 @@ export function translateChatText(text: string, langCode: string): string {
   }
 
   return `${info.flag} [${info.name} · ${info.native}]: "${text}"`;
+}
+
+const TRANSLATE_CACHE_STORAGE_KEY = 'meei_translate_cache_v1';
+const translationMemoryCache = new Map<string, string>();
+const inflightTranslationRequests = new Map<string, Promise<{ text: string; source: 'gemini' | 'local' }>>();
+let cacheHydrated = false;
+
+function hydrateTranslationCache() {
+  if (cacheHydrated || typeof window === 'undefined') return;
+  cacheHydrated = true;
+  try {
+    const raw = localStorage.getItem(TRANSLATE_CACHE_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, string>;
+    if (parsed && typeof parsed === 'object') {
+      Object.entries(parsed).forEach(([k, v]) => {
+        if (typeof v === 'string' && v.trim()) {
+          translationMemoryCache.set(k, v);
+        }
+      });
+    }
+  } catch {
+    // Ignore cache hydration errors
+  }
+}
+
+function persistTranslationCacheEntry(key: string, value: string) {
+  hydrateTranslationCache();
+  if (translationMemoryCache.size >= 250) {
+    const oldest = translationMemoryCache.keys().next().value;
+    if (oldest) translationMemoryCache.delete(oldest);
+  }
+  translationMemoryCache.set(key, value);
+  try {
+    const obj: Record<string, string> = {};
+    translationMemoryCache.forEach((v, k) => {
+      obj[k] = v;
+    });
+    localStorage.setItem(TRANSLATE_CACHE_STORAGE_KEY, JSON.stringify(obj));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getCachedTranslation(text: string, targetLangCode: string): string | null {
+  const clean = text.trim();
+  if (!clean) return null;
+  const bankHit = TRANSLATION_BANK[clean]?.[targetLangCode];
+  if (bankHit) return bankHit;
+  hydrateTranslationCache();
+  return translationMemoryCache.get(`${targetLangCode}::${clean}`) || null;
+}
+
+export async function prefetchMessageTranslations(
+  items: Array<{ id: string; text: string }>,
+  targetLangCode: string
+): Promise<Record<string, string>> {
+  const langInfo = CHAT_LANGUAGES[targetLangCode];
+  const targetLangName = langInfo?.name || targetLangCode;
+  const results: Record<string, string> = {};
+  const toFetch: Array<{ id: string; text: string }> = [];
+
+  for (const item of items) {
+    const clean = item.text.trim();
+    if (!clean) continue;
+    const cached = getCachedTranslation(clean, targetLangCode);
+    if (cached) {
+      results[item.id] = cached;
+    } else {
+      toFetch.push({ id: item.id, text: clean });
+    }
+  }
+
+  if (toFetch.length === 0) return results;
+
+  try {
+    const res = await fetch('/api/translate/batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        items: toFetch.slice(0, 15),
+        targetLang: targetLangCode,
+        targetLangName,
+      }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { translations?: Record<string, string> };
+      const batch = data.translations || {};
+      const originalById = new Map(toFetch.map((entry) => [entry.id, entry.text]));
+      Object.entries(batch).forEach(([id, translated]) => {
+        const cleanOriginal = originalById.get(id);
+        if (cleanOriginal && typeof translated === 'string' && translated.trim()) {
+          const cleanTr = translated.trim();
+          persistTranslationCacheEntry(`${targetLangCode}::${cleanOriginal}`, cleanTr);
+          results[id] = cleanTr;
+        }
+      });
+    }
+  } catch {
+    // Background prefetch is opportunistic; ignore transient errors
+  }
+
+  return results;
+}
+
+export async function translateMessageText(
+  text: string,
+  targetLangCode: string
+): Promise<{ text: string; source: 'gemini' | 'local' }> {
+  const clean = text.trim();
+  if (!clean) return { text: '', source: 'local' };
+
+  // 0ms fast-path: exact bank or local/memory cache
+  const instantHit = getCachedTranslation(clean, targetLangCode);
+  if (instantHit) {
+    return {
+      text: instantHit,
+      source: TRANSLATION_BANK[clean]?.[targetLangCode] ? 'local' : 'gemini',
+    };
+  }
+
+  const cacheKey = `${targetLangCode}::${clean}`;
+  const inflight = inflightTranslationRequests.get(cacheKey);
+  if (inflight) return inflight;
+
+  const langInfo = CHAT_LANGUAGES[targetLangCode];
+  const targetLangName = langInfo?.name || targetLangCode;
+
+  const reqPromise = (async (): Promise<{ text: string; source: 'gemini' | 'local' }> => {
+    try {
+      const res = await fetch('/api/translate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: clean,
+          targetLang: targetLangCode,
+          targetLangName,
+        }),
+      });
+
+      if (res.ok) {
+        const data = (await res.json()) as { translatedText?: string };
+        if (data.translatedText && data.translatedText.trim()) {
+          const finalTxt = data.translatedText.trim();
+          persistTranslationCacheEntry(cacheKey, finalTxt);
+          return { text: finalTxt, source: 'gemini' };
+        }
+      }
+
+      // Static hosting / Capacitor APK fallback when /api/translate route is absent
+      if (res.status === 404) {
+        const localTxt = translateChatText(clean, targetLangCode);
+        return { text: localTxt, source: 'local' };
+      }
+
+      const errData = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new Error(errData.error || 'Unable to translate message right now.');
+    } catch (err: unknown) {
+      if (err instanceof TypeError) {
+        // Network unreachable / offline static mode
+        return { text: translateChatText(clean, targetLangCode), source: 'local' };
+      }
+      throw err;
+    }
+  })();
+
+  inflightTranslationRequests.set(cacheKey, reqPromise);
+  try {
+    return await reqPromise;
+  } finally {
+    inflightTranslationRequests.delete(cacheKey);
+  }
 }
 
 export const CHOTE_EMOJI_LIST = [

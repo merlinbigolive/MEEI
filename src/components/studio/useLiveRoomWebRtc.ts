@@ -115,9 +115,9 @@ export function useLiveRoomWebRtc({
     });
     inboundRef.current.clear();
     processedSignalIdsRef.current.clear();
-    setRemoteHostStream(null);
-    setRemoteGuestStreams({});
-    setRemoteGuestAudioMetrics({});
+    setRemoteHostStream((prev) => (prev === null ? prev : null));
+    setRemoteGuestStreams((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+    setRemoteGuestAudioMetrics((prev) => (Object.keys(prev).length === 0 ? prev : {}));
   }, [enabled, roomId, myUid]);
 
   // Close any active PeerConnections on unmount so media sessions never leak
@@ -457,7 +457,7 @@ export function useLiveRoomWebRtc({
 
   useEffect(() => {
     if (!enabled || remoteStreamEntries.length === 0 || typeof window === 'undefined') {
-      setRemoteGuestAudioMetrics({});
+      setRemoteGuestAudioMetrics((prev) => (Object.keys(prev).length === 0 ? prev : {}));
       return;
     }
 
@@ -577,7 +577,7 @@ export function useLiveRoomWebRtc({
       if (ctx && ctx.state !== 'closed') {
         ctx.close().catch(() => {});
       }
-      setRemoteGuestAudioMetrics({});
+      setRemoteGuestAudioMetrics((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     };
   }, [enabled, remoteStreamEntries]);
 

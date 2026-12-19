@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
 import {
   Code2,
@@ -160,30 +160,38 @@ import {
 import { calculateWithGst } from './utils/pricing';
 import { processUploadedImage } from './utils/imageUpload';
 
-const EditorPanel = React.lazy(() =>
-  import('./components/EditorPanel').then((m) => ({ default: m.EditorPanel }))
-);
-const DevicePreviewFrame = React.lazy(() =>
-  import('./components/DevicePreviewFrame').then((m) => ({
-    default: m.DevicePreviewFrame,
-  }))
-);
-const AdminPanelModal = React.lazy(() =>
+import { EditorPanel } from './components/EditorPanel';
+import { DevicePreviewFrame } from './components/DevicePreviewFrame';
+
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+): React.LazyExoticComponent<T> {
+  return React.lazy(async () => {
+    try {
+      return await factory();
+    } catch {
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      return await factory();
+    }
+  });
+}
+
+const AdminPanelModal = lazyWithRetry(() =>
   import('./components/AdminPanelModal').then((m) => ({
     default: m.AdminPanelModal,
   }))
 );
-const CodeExportPanel = React.lazy(() =>
+const CodeExportPanel = lazyWithRetry(() =>
   import('./components/CodeExportPanel').then((m) => ({
     default: m.CodeExportPanel,
   }))
 );
-const MeeiSvipPanel = React.lazy(() =>
+const MeeiSvipPanel = lazyWithRetry(() =>
   import('./components/MeeiSvipPanel').then((m) => ({
     default: m.MeeiSvipPanel,
   }))
 );
-const AppOpeningAdSheet = React.lazy(() =>
+const AppOpeningAdSheet = lazyWithRetry(() =>
   import('./components/AppOpeningAdSheet').then((m) => ({
     default: m.AppOpeningAdSheet,
   }))
@@ -462,13 +470,6 @@ export default function App() {
   }, [followedUids]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      void import('./components/DevicePreviewFrame');
-    }, 50);
-    return () => window.clearTimeout(t);
-  }, []);
-
-  useEffect(() => {
     const unsubApprovedOpening = subscribeToApprovedOpeningAds(
       (ads) => setApprovedOpeningAds(ads),
       () => {}
@@ -556,7 +557,7 @@ export default function App() {
       user && (roleInfo.hasAnyAdminAccess || userPrivacy.age18Confirmed)
     );
     if (!canAccessLive18Plus) {
-      setPublicLiveRooms([]);
+      setPublicLiveRooms((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const unsubPublicRooms = subscribeToPublicLiveRooms(
@@ -873,9 +874,9 @@ export default function App() {
   // Scoped Grievance Tickets + Main Admin Jobs & Resumes live subscriptions
   useEffect(() => {
     if (!user) {
-      setGrievanceTickets([]);
-      setAllAdminJobs([]);
-      setAllAdminJobApplications([]);
+      setGrievanceTickets((prev) => (prev.length === 0 ? prev : []));
+      setAllAdminJobs((prev) => (prev.length === 0 ? prev : []));
+      setAllAdminJobApplications((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const unsubTickets = subscribeToGrievanceTickets(
@@ -908,12 +909,12 @@ export default function App() {
   // Scoped Admin Panel live subscriptions (Main Admin vs active Country Admin; never regular users)
   useEffect(() => {
     if (!user || !roleInfo.hasAnyAdminAccess) {
-      setAllAdPromotions([]);
-      setAllOpeningAds([]);
-      setAllSvipRequests([]);
-      setAllPremiumAppsForAdmin([]);
-      setCountryAdminMessages([]);
-      setChatDirectory([]);
+      setAllAdPromotions((prev) => (prev.length === 0 ? prev : []));
+      setAllOpeningAds((prev) => (prev.length === 0 ? prev : []));
+      setAllSvipRequests((prev) => (prev.length === 0 ? prev : []));
+      setAllPremiumAppsForAdmin((prev) => (prev.length === 0 ? prev : []));
+      setCountryAdminMessages((prev) => (prev.length === 0 ? prev : []));
+      setChatDirectory((prev) => (prev.length === 0 ? prev : []));
       if (adminModalOpen) setAdminModalOpen(false);
       return;
     }
@@ -1046,9 +1047,19 @@ export default function App() {
     }
   }, [studioDark]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
-  };
+  }, []);
+
+  const handleUpdateProfileMedia = useCallback(
+    (updates: Partial<CreatorProfile>) => {
+      setState((prev) => ({
+        ...prev,
+        profile: { ...prev.profile, ...updates },
+      }));
+    },
+    []
+  );
 
   useEffect(() => {
     if (!toastMessage) return;
@@ -2243,12 +2254,7 @@ export default function App() {
                 existingApplications={premiumApplications}
                 onSubmitPremiumApplication={handleSubmitPremiumApplication}
                 onUpdateCreatorVideoCallSlot={handleUpdateCreatorVideoCallSlot}
-                onUpdateProfileMedia={(updates) =>
-                  setState((prev) => ({
-                    ...prev,
-                    profile: { ...prev.profile, ...updates },
-                  }))
-                }
+                onUpdateProfileMedia={handleUpdateProfileMedia}
                 followedUids={followedUids}
                 onToggleFollow={handleToggleFollow}
                 systemNotifications={systemNotifications}
@@ -2421,12 +2427,7 @@ export default function App() {
               existingApplications={premiumApplications}
               onSubmitPremiumApplication={handleSubmitPremiumApplication}
               onUpdateCreatorVideoCallSlot={handleUpdateCreatorVideoCallSlot}
-              onUpdateProfileMedia={(updates) =>
-                setState((prev) => ({
-                  ...prev,
-                  profile: { ...prev.profile, ...updates },
-                }))
-              }
+              onUpdateProfileMedia={handleUpdateProfileMedia}
               followedUids={followedUids}
               onToggleFollow={handleToggleFollow}
               systemNotifications={systemNotifications}

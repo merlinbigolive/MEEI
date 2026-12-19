@@ -266,6 +266,15 @@ async function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
+const EMPTY_UIDS: string[] = [];
+const EMPTY_SYSTEM_NOTIFICATIONS: SystemNotificationRecord[] = [];
+const EMPTY_LOCAL_SYSTEM_ALERTS: LocalSystemAlert[] = [];
+const EMPTY_LOCAL_DIRECT_MESSAGES: LocalProfileMessageEntry[] = [];
+const EMPTY_BLOCKED_ACCOUNTS: BlockedAccountRecord[] = [];
+const DEFAULT_USER_PRIVACY: UserPrivacySettings = getDefaultUserPrivacySettings();
+const DEFAULT_NOTIFICATION_PREFS: MessageNotificationSettings =
+  getDefaultMessageNotificationPrefs();
+
 export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   isLightMode = false,
   isStandaloneMobile = false,
@@ -284,17 +293,17 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   onConsumedBoxTab,
   initialPeerChat = null,
   onConsumedInitialPeerChat,
-  followedUids = [],
+  followedUids = EMPTY_UIDS,
   onToggleFollow,
-  systemNotifications = [],
-  localSystemAlerts = [],
+  systemNotifications = EMPTY_SYSTEM_NOTIFICATIONS,
+  localSystemAlerts = EMPTY_LOCAL_SYSTEM_ALERTS,
   onMarkSystemRead,
-  localDirectMessages = [],
+  localDirectMessages = EMPTY_LOCAL_DIRECT_MESSAGES,
   onAcceptLocalRequest,
   onDeclineLocalRequest,
-  userPrivacy = getDefaultUserPrivacySettings(),
-  notificationPrefs = getDefaultMessageNotificationPrefs(),
-  blockedAccounts = [],
+  userPrivacy = DEFAULT_USER_PRIVACY,
+  notificationPrefs = DEFAULT_NOTIFICATION_PREFS,
+  blockedAccounts = EMPTY_BLOCKED_ACCOUNTS,
   onBlockAccount,
   onShowToast,
   onUnreadChange,
@@ -565,14 +574,39 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
     [blockedAccounts]
   );
 
+  // Keep frequently changing filter/callback values in refs so the Firestore
+  // directory/threads/calls subscription effect never tears down and writes
+  // isOnline:false/true on unrelated parent re-renders.
+  const onShowToastRef = useRef(onShowToast);
+  const blockedUidSetRef = useRef(blockedUidSet);
+  const followedUidsRef = useRef(followedUids);
+  const activeCallSessionIdRef = useRef(activeCallSessionId);
+  const dndFromStrangersRef = useRef(userPrivacy.doNotDisturbFromStrangers);
+
+  useEffect(() => {
+    onShowToastRef.current = onShowToast;
+  }, [onShowToast]);
+  useEffect(() => {
+    blockedUidSetRef.current = blockedUidSet;
+  }, [blockedUidSet]);
+  useEffect(() => {
+    followedUidsRef.current = followedUids;
+  }, [followedUids]);
+  useEffect(() => {
+    activeCallSessionIdRef.current = activeCallSessionId;
+  }, [activeCallSessionId]);
+  useEffect(() => {
+    dndFromStrangersRef.current = userPrivacy.doNotDisturbFromStrangers;
+  }, [userPrivacy.doNotDisturbFromStrangers]);
+
   useEffect(() => {
     setStrangerCollapsed(userPrivacy.strangerMessagesCollapse);
   }, [userPrivacy.strangerMessagesCollapse]);
 
   useEffect(() => {
     if (!user) {
-      setDirectoryUsers([]);
-      setRealThreads([]);
+      setDirectoryUsers((prev) => (prev.length === 0 ? prev : []));
+      setRealThreads((prev) => (prev.length === 0 ? prev : []));
       setIncomingCall(null);
       return;
     }
@@ -599,14 +633,18 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
       user.uid,
       (calls) => {
         const recentCutoff = Date.now() - 120_000;
+        const currentCallId = activeCallSessionIdRef.current;
+        const currentBlocked = blockedUidSetRef.current;
+        const currentFollowed = followedUidsRef.current;
+        const currentDnd = dndFromStrangersRef.current;
         const rawIncoming = calls.find(
           (c) =>
             c.calleeUid === user.uid &&
             c.status === 'ringing' &&
             c.createdAtMs >= recentCutoff &&
-            c.callId !== activeCallSessionId &&
-            !blockedUidSet.has(c.callerUid) &&
-            !(userPrivacy.doNotDisturbFromStrangers && !followedUids.includes(c.callerUid))
+            c.callId !== currentCallId &&
+            !currentBlocked.has(c.callerUid) &&
+            !(currentDnd && !currentFollowed.includes(c.callerUid))
         );
         if (
           rawIncoming &&
@@ -617,7 +655,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
           if (!rejectedOutOfSlotCallIdsRef.current.has(rawIncoming.callId)) {
             rejectedOutOfSlotCallIdsRef.current.add(rawIncoming.callId);
             updateCallStatus({ callId: rawIncoming.callId, status: 'rejected' }).catch(() => {});
-            onShowToast(
+            onShowToastRef.current(
               `Video call blocked — your creator receive window is ${normalizedOwnCreatorSlot}`
             );
           }
@@ -657,13 +695,8 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
   }, [
     user,
     profileName,
-    activeCallSessionId,
     userPrivacy.hideOnlineStatus,
-    userPrivacy.doNotDisturbFromStrangers,
-    blockedUidSet,
-    followedUids,
     normalizedOwnCreatorSlot,
-    onShowToast,
   ]);
 
   useEffect(() => {
@@ -674,7 +707,7 @@ export const MeeiMessengerHub: React.FC<MeeiMessengerHubProps> = ({
 
   useEffect(() => {
     if (!activeConv || activeConv.kind !== 'real') {
-      setRealMessages([]);
+      setRealMessages((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const unsub = subscribeToDirectMessages(

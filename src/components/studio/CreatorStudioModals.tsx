@@ -5,12 +5,14 @@ import {
   Ban,
   Camera,
   Check,
+  ChevronDown,
   ChevronRight,
   EyeOff,
   Flag,
   Gamepad2,
   Gem,
   KeyRound,
+  Languages,
   Mail,
   MessageCircle,
   Mic,
@@ -23,6 +25,7 @@ import {
   Power,
   Radio,
   RotateCw,
+  Search,
   Send,
   Share2,
   SkipBack,
@@ -34,10 +37,19 @@ import {
   UserPlus,
   Users,
   UserX,
+  Volume2,
   X,
 } from 'lucide-react';
 import { LiveRoomJoinRequestRecord, LiveRoomRecord, PkInviteRecord } from '../../firebase';
 import { LiveRoomAccessGrantRecord, revokePrivateRoomAccess } from '../../services/creatorStudioService';
+import {
+  CHAT_LANGUAGES,
+  getCachedTranslation,
+  getSavedPreferredLang,
+  prefetchMessageTranslations,
+  savePreferredLang,
+  translateMessageText,
+} from '../../data/meeiChatData';
 import { DIAMOND_PACKS, calculateWithGst } from '../../utils/pricing';
 import { StudioAvatar } from './StudioAvatar';
 import {
@@ -248,8 +260,20 @@ export const StudioLiveMenuSheet: React.FC<LiveMenuSheetProps> = ({
 };
 
 /* ============================================================================
-   2. CREATOR LIVE INBOX & CHAT THREAD SHEET (File, 1x View Once, Voice Recorder)
+   2. CREATOR LIVE HALF-SCREEN INBOX & CHAT SHEET
+      (Text & Audio Reply, 1X Audio Speed + 1x View Once, Tap-to-Translate)
    ============================================================================ */
+type AudioPlaybackSpeed = 1 | 1.5 | 2;
+
+function blobToCompactDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(blob);
+  });
+}
+
 interface InboxSheetProps {
   open: boolean;
   onClose: () => void;
@@ -260,8 +284,8 @@ interface InboxSheetProps {
     threadId: string,
     payload: {
       text: string;
-      fileAttachment: { name: string; url: string; isImage: boolean } | null;
-      voiceNote: { durationSec: number; url: string } | null;
+      fileAttachment: { name: string; url: string; isImage: boolean; file?: File } | null;
+      voiceNote: { durationSec: number; url: string; audioDataUrl?: string } | null;
       viewOnce: boolean;
     }
   ) => void;
@@ -285,19 +309,79 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
     name: string;
     url: string;
     isImage: boolean;
+    file?: File;
   } | null>(null);
   const [pendingVoice, setPendingVoice] = useState<{
     durationSec: number;
     url: string;
+    audioDataUrl?: string;
   } | null>(null);
   const [isRecording, setIsRecording] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
+
+  // Audio Playback + 1X / 1.5X / 2X speed state
+  const [playingVoiceId, setPlayingVoiceId] = useState<string | null>(null);
+  const [voiceProgressPct, setVoiceProgressPct] = useState(0);
+  const [playbackSpeed, setPlaybackSpeed] = useState<AudioPlaybackSpeed>(1);
+
+  // Tap-to-translate into User's Own Language
+  const [targetLang, setTargetLang] = useState<string>(() => getSavedPreferredLang());
+  const [langMenuOpen, setLangMenuOpen] = useState(false);
+  const [langSearch, setLangSearch] = useState('');
+  const [translatingIds, setTranslatingIds] = useState<Record<string, boolean>>({});
+  const [translatedMap, setTranslatedMap] = useState<
+    Record<string, { lang: string; text: string }>
+  >({});
+
   const recorderRef = React.useRef<MediaRecorder | null>(null);
   const chunksRef = React.useRef<BlobPart[]>([]);
   const recStartRef = React.useRef<number>(0);
+  const recIntervalRef = React.useRef<number | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement | null>(null);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const audioElRef = React.useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = React.useRef<AudioContext | null>(null);
+  const synthTimerRef = React.useRef<number | null>(null);
+  const synthIntervalRef = React.useRef<number | null>(null);
+  const langPickerRef = React.useRef<HTMLDivElement | null>(null);
 
   const activeThread = threads.find((t) => t.id === selectedThreadId) || null;
+  const currentLangInfo = CHAT_LANGUAGES[targetLang] || CHAT_LANGUAGES.en;
+
+  const filteredLanguages = React.useMemo(() => {
+    const q = langSearch.trim().toLowerCase();
+    return Object.entries(CHAT_LANGUAGES).filter(([code, info]) => {
+      if (!q) return true;
+      return (
+        info.name.toLowerCase().includes(q) ||
+        info.native.toLowerCase().includes(q) ||
+        info.region.toLowerCase().includes(q) ||
+        code.toLowerCase().includes(q)
+      );
+    });
+  }, [langSearch]);
+
+  const stopAudioPlayback = React.useCallback(() => {
+    setPlayingVoiceId(null);
+    setVoiceProgressPct(0);
+    if (synthTimerRef.current) {
+      window.clearTimeout(synthTimerRef.current);
+      synthTimerRef.current = null;
+    }
+    if (synthIntervalRef.current) {
+      window.clearInterval(synthIntervalRef.current);
+      synthIntervalRef.current = null;
+    }
+    if (audioElRef.current) {
+      try {
+        audioElRef.current.pause();
+        audioElRef.current.currentTime = 0;
+      } catch {
+        // ignore
+      }
+      audioElRef.current = null;
+    }
+  }, []);
 
   React.useEffect(() => {
     if (scrollRef.current && activeThread) {
@@ -305,7 +389,209 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
     }
   }, [activeThread?.id, activeThread?.messages.length]);
 
+  React.useEffect(() => {
+    if (!open) {
+      stopAudioPlayback();
+      setLangMenuOpen(false);
+    }
+  }, [open, stopAudioPlayback]);
+
+  React.useEffect(() => {
+    return () => {
+      stopAudioPlayback();
+      if (recIntervalRef.current) window.clearInterval(recIntervalRef.current);
+    };
+  }, [stopAudioPlayback]);
+
+  React.useEffect(() => {
+    if (audioElRef.current) {
+      audioElRef.current.playbackRate = playbackSpeed;
+    }
+  }, [playbackSpeed]);
+
+  React.useEffect(() => {
+    if (!langMenuOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (langPickerRef.current && !langPickerRef.current.contains(e.target as Node)) {
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [langMenuOpen]);
+
+  // Background pre-translate visible messages in the active thread so tap-to-translate is 0ms instant
+  React.useEffect(() => {
+    if (!open || !activeThread) return;
+    const textItems = activeThread.messages
+      .filter((m) => m.from !== 'system' && Boolean(m.text && m.text.trim()) && (!m.viewOnce || m.opened))
+      .slice(-15)
+      .map((m) => ({ id: m.id, text: (m.text || '').trim() }));
+    if (textItems.length === 0) return;
+
+    const timer = window.setTimeout(() => {
+      void prefetchMessageTranslations(textItems, targetLang);
+    }, 60);
+    return () => window.clearTimeout(timer);
+  }, [open, activeThread?.id, activeThread?.messages.length, targetLang]);
+
   if (!open) return null;
+
+  const handleCycleSpeed = (e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    const next: AudioPlaybackSpeed =
+      playbackSpeed === 1 ? 1.5 : playbackSpeed === 1.5 ? 2 : 1;
+    setPlaybackSpeed(next);
+    onShowToast(`Audio speed: ${next}X`);
+  };
+
+  const handleSelectLanguage = (code: string) => {
+    setTargetLang(code);
+    savePreferredLang(code);
+    setLangMenuOpen(false);
+    setLangSearch('');
+    const info = CHAT_LANGUAGES[code];
+    if (info) onShowToast(`Translate language: ${info.flag} ${info.name}`);
+  };
+
+  const handleTapMessageTranslate = async (msgId: string, rawText?: string) => {
+    const clean = (rawText || '').trim();
+    if (!clean) return;
+    const existing = translatedMap[msgId];
+    if (existing && existing.lang === targetLang) {
+      setTranslatedMap((prev) => {
+        const next = { ...prev };
+        delete next[msgId];
+        return next;
+      });
+      return;
+    }
+
+    // 0ms synchronous cache / prefetch / bank lookup (no spinner flicker)
+    const instant = getCachedTranslation(clean, targetLang);
+    if (instant) {
+      setTranslatedMap((prev) => ({
+        ...prev,
+        [msgId]: { lang: targetLang, text: instant },
+      }));
+      return;
+    }
+
+    if (translatingIds[msgId]) return;
+
+    setTranslatingIds((prev) => ({ ...prev, [msgId]: true }));
+    try {
+      const result = await translateMessageText(clean, targetLang);
+      setTranslatedMap((prev) => ({
+        ...prev,
+        [msgId]: { lang: targetLang, text: result.text },
+      }));
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error ? err.message : 'Unable to translate message right now.';
+      onShowToast(message);
+    } finally {
+      setTranslatingIds((prev) => {
+        const next = { ...prev };
+        delete next[msgId];
+        return next;
+      });
+    }
+  };
+
+  const playVoiceWithSpeed = (
+    voiceId: string,
+    audioSrc?: string,
+    durationSec = 4,
+    seed = 1
+  ) => {
+    if (playingVoiceId === voiceId) {
+      stopAudioPlayback();
+      return;
+    }
+    stopAudioPlayback();
+    setPlayingVoiceId(voiceId);
+    setVoiceProgressPct(6);
+
+    if (audioSrc) {
+      try {
+        const audio = new Audio(audioSrc);
+        audio.playbackRate = playbackSpeed;
+        audioElRef.current = audio;
+
+        const progressTimer = window.setInterval(() => {
+          if (audio.duration && Number.isFinite(audio.duration) && audio.duration > 0) {
+            setVoiceProgressPct(
+              Math.min(100, Math.round((audio.currentTime / audio.duration) * 100))
+            );
+          }
+        }, 120);
+        synthIntervalRef.current = progressTimer;
+
+        audio.onended = () => {
+          stopAudioPlayback();
+        };
+        audio.onerror = () => {
+          stopAudioPlayback();
+        };
+        audio.play().catch(() => {
+          stopAudioPlayback();
+          onShowToast('Tap again to play audio');
+        });
+        return;
+      } catch {
+        // Fallback to synthesized voice preview below
+      }
+    }
+
+    // Synthesized pleasant tone preview scaled by 1X / 1.5X / 2X
+    const effectiveMs = Math.max(800, Math.round((Math.max(2, durationSec) * 1000) / playbackSpeed));
+    try {
+      const Ctx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (Ctx) {
+        if (!audioCtxRef.current) audioCtxRef.current = new Ctx();
+        const ctx = audioCtxRef.current;
+        if (ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        const notes = [
+          [220, 277.18, 246.94, 329.63, 293.66],
+          [196, 246.94, 293.66, 261.63, 329.63],
+          [261.63, 329.63, 392.0, 349.23, 293.66],
+        ][seed % 3];
+        const stepSec = 0.42 / playbackSpeed;
+        const steps = Math.max(3, Math.ceil(effectiveMs / (stepSec * 1000)));
+        for (let i = 0; i < steps; i += 1) {
+          const freq = notes[i % notes.length];
+          const startAt = ctx.currentTime + i * stepSec;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, startAt);
+          gain.gain.setValueAtTime(0.001, startAt);
+          gain.gain.linearRampToValueAtTime(0.11, startAt + 0.04);
+          gain.gain.exponentialRampToValueAtTime(0.001, startAt + stepSec * 0.88);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(startAt);
+          osc.stop(startAt + stepSec);
+        }
+      }
+    } catch {
+      // Ignore WebAudio restriction
+    }
+
+    const startedAt = Date.now();
+    synthIntervalRef.current = window.setInterval(() => {
+      const pct = Math.min(100, Math.round(((Date.now() - startedAt) / effectiveMs) * 100));
+      setVoiceProgressPct(pct);
+    }, 90);
+    synthTimerRef.current = window.setTimeout(() => {
+      stopAudioPlayback();
+    }, effectiveMs + 80);
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -314,16 +600,48 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
       name: file.name,
       url: URL.createObjectURL(file),
       isImage: file.type.startsWith('image/'),
+      file,
     });
     setPendingVoice(null);
   };
 
+  const stopRecordingTimer = () => {
+    if (recIntervalRef.current) {
+      window.clearInterval(recIntervalRef.current);
+      recIntervalRef.current = null;
+    }
+  };
+
+  const cancelVoiceRecording = () => {
+    stopRecordingTimer();
+    setIsRecording(false);
+    setRecordingSec(0);
+    const mr = recorderRef.current;
+    if (mr && mr.state !== 'inactive') {
+      try {
+        mr.onstop = null;
+        mr.stream.getTracks().forEach((t) => t.stop());
+        mr.stop();
+      } catch {
+        // ignore
+      }
+    }
+    recorderRef.current = null;
+    chunksRef.current = [];
+  };
+
   const toggleVoiceRecording = async () => {
     if (!isRecording) {
+      stopAudioPlayback();
       setIsRecording(true);
+      setRecordingSec(1);
       recStartRef.current = Date.now();
       chunksRef.current = [];
-      onShowToast('Recording voice note...');
+      stopRecordingTimer();
+      recIntervalRef.current = window.setInterval(() => {
+        setRecordingSec((s) => Math.min(60, s + 1));
+      }, 1000);
+
       if (
         typeof navigator !== 'undefined' &&
         navigator.mediaDevices?.getUserMedia &&
@@ -331,7 +649,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
       ) {
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const mr = new MediaRecorder(stream);
+          const mr = new MediaRecorder(stream, { audioBitsPerSecond: 16000 });
           recorderRef.current = mr;
           mr.ondataavailable = (ev) => {
             if (ev.data && ev.data.size > 0) chunksRef.current.push(ev.data);
@@ -347,41 +665,43 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
             const blob = new Blob(chunksRef.current, { type: 'audio/webm' });
             const elapsed = Math.max(
               1,
-              Math.min(30, Math.round((Date.now() - recStartRef.current) / 1000))
+              Math.min(60, Math.round((Date.now() - recStartRef.current) / 1000))
             );
-            setPendingVoice({ durationSec: elapsed, url: URL.createObjectURL(blob) });
+            const objUrl = URL.createObjectURL(blob);
+            void blobToCompactDataUrl(blob).then((dataUrl) => {
+              setPendingVoice({
+                durationSec: elapsed,
+                url: objUrl,
+                audioDataUrl: dataUrl && dataUrl.length <= 250000 ? dataUrl : undefined,
+              });
+            });
             setPendingFile(null);
           };
           mr.start();
         } catch {
-          // microphone denied; fallback still works on stop
+          recorderRef.current = null;
         }
       }
     } else {
+      stopRecordingTimer();
       setIsRecording(false);
       if (recorderRef.current && recorderRef.current.state !== 'inactive') {
         recorderRef.current.stop();
       } else {
         const elapsed = Math.max(
           1,
-          Math.min(30, Math.round((Date.now() - recStartRef.current) / 1000))
+          Math.min(60, Math.round((Date.now() - recStartRef.current) / 1000))
         );
         setPendingVoice({ durationSec: elapsed, url: '' });
         setPendingFile(null);
       }
+      setRecordingSec(0);
     }
-  };
-
-  const playAudioClip = (url?: string) => {
-    if (url) {
-      new Audio(url).play().catch(() => {});
-    }
-    onShowToast('Playing voice message');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeThread) return;
+    if (!activeThread || isRecording) return;
     if (!msgText.trim() && !pendingFile && !pendingVoice) return;
     onSendThreadMessage(activeThread.id, {
       text: msgText.trim(),
@@ -399,25 +719,27 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
   return (
     <div
       onClick={onClose}
-      className="absolute inset-0 z-40 bg-[#120B07]/60 backdrop-blur-[1px] flex items-end"
+      className="absolute inset-0 z-40 bg-[#120B07]/45 backdrop-blur-[1px] flex items-end"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="cs-sheet-enter w-full h-[56%] min-h-[420px] rounded-t-[30px] sheet-surface p-4 flex flex-col justify-between"
+        className="cs-sheet-enter w-full h-[53%] min-h-[370px] max-h-[58%] rounded-t-[28px] sheet-surface px-3.5 pt-2.5 pb-3.5 flex flex-col justify-between"
       >
-        {/* Header */}
-        <div className="flex items-center justify-between pb-2 border-b border-[#E6B84C]/20 shrink-0">
+        <div className="w-10 h-1 rounded-full bg-[#E6B84C]/35 mx-auto mb-1.5 shrink-0" />
+
+        {/* Header with Back / Title + User Language Selector + Close */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E6B84C]/20 shrink-0 relative z-20">
           {!activeThread ? (
-            <div className="flex items-center gap-2">
-              <span className="w-7 h-7 rounded-xl pill-gradient-active flex items-center justify-center">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="w-7 h-7 rounded-xl pill-gradient-active flex items-center justify-center shrink-0">
                 <Mail className="w-3.5 h-3.5" />
               </span>
-              <div>
-                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#D6C2AA] leading-none">
-                  Live Inbox
+              <div className="min-w-0">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-white leading-none truncate">
+                  Live Messages
                 </h3>
-                <p className="text-[10px] font-bold text-[#D6C2AA] mt-0.5">
-                  Tap any person to open full chat
+                <p className="text-[10.5px] font-bold text-white/80 mt-0.5 truncate">
+                  Half-screen inbox · Text, audio &amp; translate
                 </p>
               </div>
             </div>
@@ -425,9 +747,13 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
-                onClick={() => onSelectThread(null)}
+                onClick={() => {
+                  stopAudioPlayback();
+                  cancelVoiceRecording();
+                  onSelectThread(null);
+                }}
                 aria-label="Back to Inbox"
-                className="w-7 h-7 rounded-xl option-card flex items-center justify-center text-[#D6C2AA] shrink-0 cursor-pointer"
+                className="w-8 h-8 rounded-xl option-card flex items-center justify-center text-white shrink-0 cursor-pointer"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
               </button>
@@ -438,36 +764,95 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                 className="w-8 h-8 rounded-full object-cover ring-2 ring-[#F4C96B] shrink-0"
               />
               <div className="min-w-0">
-                <h3 className="text-xs font-extrabold text-[#FBF6EF] truncate leading-none">
+                <h3 className="text-[13px] font-extrabold text-white truncate leading-none">
                   {activeThread.name}
                 </h3>
-                <span className="text-[10px] font-bold text-[#D6C2AA]">{activeThread.handle}</span>
+                <span className="text-[10.5px] font-bold text-white/80 truncate block mt-0.5">
+                  {activeThread.online ? 'Active now' : activeThread.handle}
+                </span>
               </div>
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close Inbox"
-            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {/* User's Own Language Selector */}
+            <div ref={langPickerRef} className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setLangMenuOpen((v) => !v);
+                  setLangSearch('');
+                }}
+                aria-label="Select your language for translation"
+                className="h-7 px-2 rounded-xl option-card text-[10.5px] font-extrabold text-white flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <span>{currentLangInfo.flag}</span>
+                <span className="max-w-[66px] truncate">{currentLangInfo.name}</span>
+                <ChevronDown className="w-3 h-3 shrink-0 text-[#F4C96B]" />
+              </button>
+
+              {langMenuOpen && (
+                <div className="absolute right-0 top-8 w-56 max-h-56 rounded-2xl sheet-surface border border-[#E6B84C]/45 shadow-2xl p-2 z-50 flex flex-col">
+                  <div className="relative mb-1.5 shrink-0">
+                    <Search className="w-3 h-3 text-[#F4C96B] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={langSearch}
+                      onChange={(e) => setLangSearch(e.target.value)}
+                      placeholder="Your language..."
+                      autoFocus
+                      className="w-full rounded-xl option-card pl-7 pr-2 py-1 text-[11px] font-extrabold text-white placeholder-white/60 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex-1 overflow-y-auto no-scrollbar space-y-1">
+                    {filteredLanguages.map(([code, info]) => {
+                      const active = code === targetLang;
+                      return (
+                        <button
+                          key={code}
+                          type="button"
+                          onClick={() => handleSelectLanguage(code)}
+                          className={`w-full px-2 py-1.5 rounded-xl text-left flex items-center justify-between gap-2 text-[11px] font-extrabold cursor-pointer ${
+                            active ? 'option-card-active' : 'hover:bg-[#281910] text-white'
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 min-w-0 truncate">
+                            <span>{info.flag}</span>
+                            <span className="truncate">{info.name}</span>
+                            <span className="opacity-75 text-[9.5px] truncate">{info.native}</span>
+                          </span>
+                          {active && <Check className="w-3 h-3 shrink-0" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Inbox"
+              className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
-        {/* Thread List vs Thread Conversation */}
+        {/* Thread List vs Active Half-Screen Conversation */}
         {!activeThread ? (
-          <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-2.5">
+          <div className="flex-1 overflow-y-auto no-scrollbar space-y-2 py-2">
             {threads.map((th) => {
               const last = th.messages[th.messages.length - 1];
               const previewText = !last
-                ? 'Start conversation'
+                ? 'Tap to message'
                 : last.type === 'voice'
-                ? `🎤 Voice (${last.durationSec || 3}s)`
-                : last.type === 'file'
-                ? `📎 ${last.fileName}`
-                : last.text || '';
+                  ? `🎤 Audio (${last.durationSec || 3}s)`
+                  : last.type === 'file'
+                    ? `📎 ${last.fileName}`
+                    : last.text || '';
               return (
                 <button
                   key={th.id}
@@ -476,36 +861,41 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                   className="w-full p-2.5 rounded-2xl option-card flex items-center justify-between gap-2.5 text-left cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <StudioAvatar
-                      src={th.avatar}
-                      alt={th.name}
-                      fallbackLabel={th.name}
-                      className="w-9 h-9 rounded-full object-cover ring-2 ring-[#F4C96B] shrink-0"
-                    />
+                    <div className="relative shrink-0">
+                      <StudioAvatar
+                        src={th.avatar}
+                        alt={th.name}
+                        fallbackLabel={th.name}
+                        className="w-9 h-9 rounded-full object-cover ring-2 ring-[#F4C96B]"
+                      />
+                      {th.online && (
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-[#281910] absolute bottom-0 right-0" />
+                      )}
+                    </div>
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-extrabold text-[#FBF6EF] truncate">
+                        <span className="text-[13px] font-extrabold text-white truncate">
                           {th.name}
                         </span>
-                        <span className="text-[10px] font-bold text-[#D6C2AA] truncate">
+                        <span className="text-[10px] font-bold text-white/75 truncate">
                           {th.handle}
                         </span>
                       </div>
-                      <p className="text-xs font-semibold text-[#D6C2AA] truncate mt-0.5">
+                      <p className="text-[12px] font-bold text-white/95 truncate mt-0.5">
                         {previewText}
                       </p>
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
-                    <span className="text-[9px] font-mono-tabular font-bold text-[#D6C2AA]">
-                      {last?.time || ''}
+                    <span className="text-[9.5px] font-mono-tabular font-bold text-white/75">
+                      {last?.time || th.lastTime || ''}
                     </span>
                     {th.unread > 0 ? (
                       <span className="px-1.5 py-0.5 rounded-full pill-gradient-active text-[9px] font-mono-tabular font-extrabold">
                         {th.unread}
                       </span>
                     ) : (
-                      <ChevronRight className="w-3 h-3 text-[#D6C2AA]" />
+                      <ChevronRight className="w-3.5 h-3.5 text-white/75" />
                     )}
                   </div>
                 </button>
@@ -513,87 +903,227 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
             })}
           </div>
         ) : (
-          <div className="flex-1 flex flex-col justify-between min-h-0 pt-2">
-            <div ref={scrollRef} className="flex-1 overflow-y-auto no-scrollbar space-y-2.5 pr-1 flex flex-col">
+          <div className="flex-1 flex flex-col justify-between min-h-0 pt-1.5">
+            {/* Compact Status Bar: Tap-to-translate hint or active audio speed bar */}
+            {playingVoiceId ? (
+              <div className="px-2.5 py-1 mb-1 rounded-xl bg-[#281910] border border-[#F4C96B]/45 flex items-center justify-between gap-2 shrink-0">
+                <span className="flex items-center gap-1.5 text-[10.5px] font-extrabold text-white truncate">
+                  <Volume2 className="w-3 h-3 shrink-0 text-[#F4C96B]" />
+                  <span>Playing audio</span>
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => handleCycleSpeed(e)}
+                    aria-label="Audio playback speed"
+                    className="px-2 py-0.5 rounded-lg pill-gradient-active text-[9.5px] font-mono-tabular font-extrabold cursor-pointer"
+                  >
+                    {playbackSpeed}X
+                  </button>
+                  <button
+                    type="button"
+                    onClick={stopAudioPlayback}
+                    className="text-[10.5px] font-extrabold text-white underline cursor-pointer"
+                  >
+                    Stop
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2 px-1 pb-1 text-[10px] font-bold text-white/85 shrink-0">
+                <span className="truncate">
+                  Tap any message to translate to {currentLangInfo.name}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => handleCycleSpeed(e)}
+                  className="font-mono-tabular font-extrabold text-[#F6D365] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+                  title="Audio playback speed"
+                >
+                  Speed: {playbackSpeed}X
+                </button>
+              </div>
+            )}
+
+            {/* Scrollable Messages */}
+            <div
+              ref={scrollRef}
+              className="flex-1 overflow-y-auto no-scrollbar space-y-2 pr-1 flex flex-col"
+            >
               {activeThread.messages.map((msg) => {
                 if (msg.from === 'system') {
                   return (
                     <div
                       key={msg.id}
-                      className="self-center w-full px-3 py-2 rounded-xl bg-[#281910] border border-[#E6B84C]/45 text-xs font-extrabold text-[#F3E5D0] text-center"
+                      className="self-center w-full px-3 py-1.5 rounded-xl bg-[#281910] border border-[#E6B84C]/45 text-[12px] font-extrabold text-white text-center"
                     >
                       {msg.text}
                     </div>
                   );
                 }
                 const isMe = msg.from === 'me';
+                const tr = translatedMap[msg.id];
+                const isTranslated = Boolean(tr && tr.lang === targetLang);
+                const isTranslating = Boolean(translatingIds[msg.id]);
+                const isVoicePlaying = playingVoiceId === msg.id;
+                const bars = msg.bars || [38, 68, 92, 54, 82, 100, 62, 46, 86, 60, 42, 74];
+                const bubbleSurface = isMe
+                  ? 'bg-gradient-to-br from-[#3D2413] to-[#26150B] border-[1.5px] border-[#F6D365]/80 text-white shadow-[0_4px_14px_rgba(0,0,0,0.4)] rounded-br-sm'
+                  : 'bg-[#1B100A] border border-[#E6B84C]/45 text-white shadow-[0_3px_10px_rgba(0,0,0,0.32)] rounded-bl-sm hover:border-[#F4C96B]/75';
+
                 return (
                   <div
                     key={msg.id}
-                    className={`flex flex-col max-w-[85%] ${
+                    className={`flex flex-col max-w-[88%] ${
                       isMe ? 'self-end items-end' : 'self-start items-start'
                     }`}
                   >
-                    <div
-                      className={`px-3.5 py-2 rounded-2xl ${
-                        isMe
-                          ? 'pill-gradient-active rounded-br-sm'
-                          : 'option-card rounded-bl-sm'
-                      }`}
-                    >
-                      {msg.viewOnce && !msg.opened ? (
+                    {msg.viewOnce && !msg.opened ? (
+                      <div className={`px-3 py-2 rounded-2xl ${bubbleSurface}`}>
                         <button
                           type="button"
                           onClick={() => {
-                            if (msg.type === 'voice') playAudioClip(msg.url);
+                            if (msg.type === 'voice') {
+                              playVoiceWithSpeed(
+                                msg.id,
+                                msg.audioDataUrl || msg.url,
+                                msg.durationSec || 3,
+                                msg.seed || 1
+                              );
+                            }
                             onRevealViewOnce(activeThread.id, msg.id);
                           }}
-                          className="px-3.5 py-2 rounded-xl btn-crisp-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
+                          className="px-3 py-1.5 rounded-xl bg-[#120B07] border border-[#F6D365]/65 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
                         >
                           <span className="px-1.5 py-0.5 rounded-md pill-gradient-active text-[10px] font-mono-tabular">
                             1x
                           </span>
                           <span>Tap to View Once</span>
                         </button>
-                      ) : msg.viewOnce && msg.opened ? (
-                        <div className="text-xs font-bold italic opacity-85 flex items-center gap-1">
+                      </div>
+                    ) : msg.viewOnce && msg.opened ? (
+                      <div className={`px-3 py-2 rounded-2xl ${bubbleSurface}`}>
+                        <div className="text-xs font-extrabold italic text-white/90 flex items-center gap-1">
                           <EyeOff className="w-3.5 h-3.5" />
-                          <span>Opened · View Once</span>
+                          <span>Opened · 1x View Once</span>
                         </div>
-                      ) : msg.type === 'file' ? (
-                        <div className="space-y-1">
-                          {msg.isImage && msg.url && (
-                            <img
-                              src={msg.url}
-                              alt={msg.fileName || 'Attachment'}
-                              className="w-28 h-20 rounded-xl object-cover"
-                            />
-                          )}
-                          <div className="text-xs font-extrabold truncate max-w-[175px]">
-                            📎 {msg.fileName}
-                          </div>
-                          {msg.text && <p className="text-sm font-bold">{msg.text}</p>}
+                      </div>
+                    ) : msg.type === 'file' ? (
+                      <div className={`px-3 py-2 rounded-2xl ${bubbleSurface} space-y-1`}>
+                        {msg.isImage && msg.url && (
+                          <img
+                            src={msg.url}
+                            alt={msg.fileName || 'Attachment'}
+                            className="w-28 h-20 rounded-xl object-cover"
+                          />
+                        )}
+                        <div className="text-[12.5px] font-extrabold text-white truncate max-w-[180px]">
+                          📎 {msg.fileName}
                         </div>
-                      ) : msg.type === 'voice' ? (
-                        <button
-                          type="button"
-                          onClick={() => playAudioClip(msg.url)}
-                          className="flex items-center gap-2 text-xs font-extrabold cursor-pointer"
-                        >
-                          <span
-                            className={`w-7 h-7 rounded-full flex items-center justify-center ${
-                              isMe ? 'btn-crisp-white' : 'pill-gradient-active'
-                            }`}
+                        {msg.text && (
+                          <button
+                            type="button"
+                            onClick={() => void handleTapMessageTranslate(msg.id, msg.text)}
+                            className="text-left block w-full cursor-pointer"
                           >
-                            <Play className="w-3 h-3" />
+                            <p className="text-[13px] font-extrabold leading-snug text-white">
+                              {isTranslating
+                                ? 'Translating...'
+                                : isTranslated
+                                  ? tr.text
+                                  : msg.text}
+                            </p>
+                          </button>
+                        )}
+                      </div>
+                    ) : msg.type === 'voice' ? (
+                      <div className={`relative overflow-hidden px-3 py-2 rounded-2xl w-[228px] ${bubbleSurface}`}>
+                        {isVoicePlaying && (
+                          <div
+                            className="absolute inset-y-0 left-0 pointer-events-none transition-all duration-100 bg-[#F4C96B]/20"
+                            style={{ width: `${voiceProgressPct}%` }}
+                          />
+                        )}
+                        <div className="relative z-10 flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              playVoiceWithSpeed(
+                                msg.id,
+                                msg.audioDataUrl || msg.url,
+                                msg.durationSec || 3,
+                                msg.seed || 1
+                              )
+                            }
+                            aria-label={isVoicePlaying ? 'Pause voice' : 'Play voice'}
+                            className="w-7 h-7 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+                          >
+                            {isVoicePlaying ? (
+                              <Pause className="w-3 h-3" />
+                            ) : (
+                              <Play className="w-3 h-3 ml-0.5" />
+                            )}
+                          </button>
+
+                          <div className="flex-1 flex items-center justify-between gap-[2px] h-4 min-w-0">
+                            {bars.map((h, i) => (
+                              <span
+                                key={i}
+                                className={`w-[2px] rounded-full ${
+                                  isMe ? 'bg-white/90' : 'bg-[#F6D365]/85'
+                                }`}
+                                style={{ height: `${Math.max(25, h)}%` }}
+                              />
+                            ))}
+                          </div>
+
+                          <span className="text-[11px] font-mono-tabular font-extrabold text-white shrink-0">
+                            0:{String(msg.durationSec || 3).padStart(2, '0')}
                           </span>
-                          <span className="font-mono-tabular">Voice · {msg.durationSec || 2}s</span>
-                        </button>
-                      ) : (
-                        <span className="text-sm font-bold leading-snug block">{msg.text}</span>
-                      )}
-                    </div>
-                    <span className="text-[9.5px] font-mono-tabular font-bold text-[#D6C2AA] mt-0.5 px-1">
+
+                          <button
+                            type="button"
+                            onClick={(e) => handleCycleSpeed(e)}
+                            aria-label="Toggle 1X audio speed"
+                            className="px-1.5 py-0.5 rounded-md text-[10px] font-mono-tabular font-extrabold shrink-0 cursor-pointer bg-[#120B07] text-[#FFF0A8] border border-[#F6D365]/65"
+                          >
+                            {playbackSpeed}X
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleTapMessageTranslate(msg.id, msg.text)}
+                        className={`text-left px-3 py-2 rounded-2xl transition cursor-pointer ${bubbleSurface}`}
+                        title="Tap to translate into your language"
+                      >
+                        <span className="text-[13.5px] font-extrabold leading-snug text-white block tracking-[0.005em] drop-shadow-[0_1px_1px_rgba(0,0,0,0.45)]">
+                          {isTranslating
+                            ? 'Translating...'
+                            : isTranslated
+                              ? tr.text
+                              : msg.text}
+                        </span>
+                        {isTranslated && (
+                          <span className="mt-1 pt-1 border-t border-white/20 text-[11px] font-bold text-white/85 italic block">
+                            Original: {msg.text}
+                          </span>
+                        )}
+                        <span className="mt-1 flex items-center gap-1 text-[9.5px] font-extrabold text-[#F6D365]">
+                          <Languages className="w-2.5 h-2.5 shrink-0" />
+                          <span>
+                            {isTranslating
+                              ? 'Translating...'
+                              : isTranslated
+                                ? `Translated (${currentLangInfo.name}) · Tap for original`
+                                : `Tap to translate (${currentLangInfo.name})`}
+                          </span>
+                        </span>
+                      </button>
+                    )}
+
+                    <span className="text-[9.5px] font-mono-tabular font-bold text-white/75 mt-0.5 px-1">
                       {msg.time}
                     </span>
                   </div>
@@ -601,27 +1131,92 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
               })}
             </div>
 
-            <div className="pt-2 mt-1.5 border-t border-[#E6B84C]/20 space-y-1.5 shrink-0">
-              {(pendingFile || pendingVoice) && (
-                <div className="px-3 py-1.5 rounded-xl bg-[#281910] border border-[#F4C96B]/55 flex items-center justify-between gap-2 text-xs font-extrabold text-[#FBF6EF]">
-                  <span className="truncate">
-                    {pendingFile
-                      ? `📎 ${pendingFile.name}${viewOnce ? ' · 1x View Once' : ''}`
-                      : `🎤 Voice Note (${pendingVoice?.durationSec || 2}s)${
-                          viewOnce ? ' · 1x View Once' : ''
-                        }`}
+            {/* Bottom Reply Composer (Text + Audio + 1x View Once + Attach) */}
+            <div className="pt-2 mt-1 border-t border-[#E6B84C]/20 space-y-1.5 shrink-0">
+              {isRecording && (
+                <div className="px-3 py-1.5 rounded-xl bg-[#281910] border border-[#F4C96B]/65 flex items-center justify-between gap-2 text-xs font-extrabold text-white">
+                  <span className="flex items-center gap-2 truncate">
+                    <span className="w-2 h-2 rounded-full bg-rose-500 live-pulse-dot shrink-0" />
+                    <span className="font-mono-tabular">
+                      Recording Audio 0:{String(recordingSec).padStart(2, '0')}
+                    </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPendingFile(null);
-                      setPendingVoice(null);
-                      if (fileInputRef.current) fileInputRef.current.value = '';
-                    }}
-                    className="text-[#D6C2AA] hover:text-[#FBF6EF] shrink-0 cursor-pointer"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={cancelVoiceRecording}
+                      className="text-[10px] font-bold text-white/80 hover:text-white cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void toggleVoiceRecording()}
+                      className="px-2 py-0.5 rounded-lg pill-gradient-active text-[10px] font-extrabold cursor-pointer"
+                    >
+                      Done ■
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {(pendingFile || pendingVoice) && !isRecording && (
+                <div className="px-2.5 py-1.5 rounded-xl bg-[#281910] border border-[#F4C96B]/55 flex items-center justify-between gap-2 text-xs font-extrabold text-white">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {pendingVoice && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          playVoiceWithSpeed(
+                            'pending_preview',
+                            pendingVoice.audioDataUrl || pendingVoice.url,
+                            pendingVoice.durationSec,
+                            1
+                          )
+                        }
+                        aria-label="Preview recorded audio"
+                        className="w-6 h-6 rounded-full pill-gradient-active flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        {playingVoiceId === 'pending_preview' ? (
+                          <Pause className="w-3 h-3" />
+                        ) : (
+                          <Play className="w-3 h-3 ml-0.5" />
+                        )}
+                      </button>
+                    )}
+                    <span className="truncate text-[11.5px] font-extrabold text-white">
+                      {pendingFile
+                        ? `📎 ${pendingFile.name}${viewOnce ? ' · 1x' : ''}`
+                        : `🎤 Voice Reply (0:${String(pendingVoice?.durationSec || 2).padStart(
+                            2,
+                            '0'
+                          )})${viewOnce ? ' · 1x' : ''}`}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {pendingVoice && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleCycleSpeed(e)}
+                        className="px-1.5 py-0.5 rounded-md bg-[#120B07] border border-[#E6B84C]/45 text-[9.5px] font-mono-tabular font-extrabold text-[#FFF0A8] cursor-pointer"
+                      >
+                        {playbackSpeed}X
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopAudioPlayback();
+                        setPendingFile(null);
+                        setPendingVoice(null);
+                        if (fileInputRef.current) fileInputRef.current.value = '';
+                      }}
+                      aria-label="Discard attachment"
+                      className="text-white/80 hover:text-white shrink-0 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
               )}
 
@@ -634,12 +1229,12 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
               />
 
               <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
-                <div className="flex-1 min-w-0 flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-2xl option-card">
+                <div className="flex-1 min-w-0 flex items-center gap-1.5 pl-2 pr-1.5 py-1.5 rounded-2xl option-card">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     aria-label="Attach File"
-                    className="w-7 h-7 rounded-lg hover:bg-[#281910] text-[#D6C2AA] flex items-center justify-center shrink-0 cursor-pointer"
+                    className="w-7 h-7 rounded-lg hover:bg-[#120B07] text-white/85 flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <Paperclip className="w-3.5 h-3.5" />
                   </button>
@@ -647,13 +1242,20 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
                     type="text"
                     value={msgText}
                     onChange={(e) => setMsgText(e.target.value)}
-                    placeholder="Type a message..."
-                    className="w-full min-w-0 bg-transparent text-xs font-bold text-[#FBF6EF] placeholder-[#D6C2AA]/65 focus:outline-none"
+                    placeholder="Reply text or tap mic..."
+                    className="w-full min-w-0 bg-transparent text-[13px] font-extrabold text-white placeholder-white/60 focus:outline-none"
                   />
                   <button
                     type="button"
-                    onClick={() => setViewOnce((v) => !v)}
-                    aria-label="View Once"
+                    onClick={() => {
+                      setViewOnce((v) => {
+                        const next = !v;
+                        onShowToast(next ? '1x View Once ON' : '1x View Once OFF');
+                        return next;
+                      });
+                    }}
+                    aria-label="Toggle 1x View Once"
+                    title="1x View Once"
                     className={`px-2 py-1 rounded-xl text-[10px] font-mono-tabular font-extrabold shrink-0 cursor-pointer ${
                       viewOnce
                         ? 'pill-gradient-active'
@@ -666,8 +1268,9 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
 
                 <button
                   type="button"
-                  onClick={toggleVoiceRecording}
-                  aria-label="Record Voice Message"
+                  onClick={() => void toggleVoiceRecording()}
+                  aria-label={isRecording ? 'Stop Voice Recording' : 'Record Voice Reply'}
+                  title={isRecording ? 'Stop Recording' : 'Record Audio Reply'}
                   className={`w-9 h-9 rounded-2xl flex items-center justify-center shrink-0 cursor-pointer ${
                     isRecording
                       ? 'pill-gradient-active recording-ring'
@@ -679,6 +1282,7 @@ export const StudioInboxSheet: React.FC<InboxSheetProps> = ({
 
                 <button
                   type="submit"
+                  disabled={isRecording || (!msgText.trim() && !pendingFile && !pendingVoice)}
                   aria-label="Send Message"
                   className="px-3.5 py-2 rounded-2xl pill-gradient-active text-xs font-extrabold shrink-0 cursor-pointer"
                 >

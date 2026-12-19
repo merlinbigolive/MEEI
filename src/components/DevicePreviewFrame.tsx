@@ -547,6 +547,19 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
   const [openDirectInboxTrigger, setOpenDirectInboxTrigger] = useState(false);
   const [imBoxJumpTab, setImBoxJumpTab] = useState<ImBoxTab | null>(null);
 
+  const handleConsumedInitialGame = React.useCallback(() => {
+    setRequestedGameType(null);
+  }, []);
+  const handleConsumedDirectCreatorTrigger = React.useCallback(() => {
+    setOpenDirectInboxTrigger(false);
+  }, []);
+  const handleConsumedBoxTab = React.useCallback(() => {
+    setImBoxJumpTab(null);
+  }, []);
+  const handleConsumedInitialPeerChat = React.useCallback(() => {
+    setInitialMessengerPeer(null);
+  }, []);
+
   const [feedPosts, setFeedPosts] = useState<FeedPostItem[]>(INITIAL_FEED_POSTS);
   const [liveStreams] = useState<LiveStreamItem[]>(INITIAL_LIVE_STREAMS);
   const [activeLiveStream, setActiveLiveStream] = useState<LiveStreamItem | null>(null);
@@ -854,7 +867,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
 
   React.useEffect(() => {
     if (!user?.uid || (!hasAdminPanelAccess && !userPrivacy.age18Confirmed)) {
-      setPublicLiveRooms([]);
+      setPublicLiveRooms((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const unsub = subscribeToPublicLiveRooms((rooms) => {
@@ -1912,7 +1925,7 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             playerName={user?.displayName || profile.name}
             userPrivacy={userPrivacy}
             initialGame={requestedGameType}
-            onConsumedInitialGame={() => setRequestedGameType(null)}
+            onConsumedInitialGame={handleConsumedInitialGame}
             onOpenStrangerChat={async (peer) => {
               if (user) {
                 await ensureDirectThread({
@@ -1956,11 +1969,11 @@ export const DevicePreviewFrame: React.FC<DevicePreviewFrameProps> = ({
             onBuyExtraVideoPack={onBuyExtraVideoPack}
             onConsumeVideoSeconds={onConsumeVideoSeconds}
             initialDirectCreatorOpen={openDirectInboxTrigger}
-            onConsumedDirectCreatorTrigger={() => setOpenDirectInboxTrigger(false)}
+            onConsumedDirectCreatorTrigger={handleConsumedDirectCreatorTrigger}
             initialBoxTab={imBoxJumpTab}
-            onConsumedBoxTab={() => setImBoxJumpTab(null)}
+            onConsumedBoxTab={handleConsumedBoxTab}
             initialPeerChat={initialMessengerPeer}
-            onConsumedInitialPeerChat={() => setInitialMessengerPeer(null)}
+            onConsumedInitialPeerChat={handleConsumedInitialPeerChat}
             followedUids={followedUids}
             onToggleFollow={onToggleFollow}
             systemNotifications={systemNotifications}

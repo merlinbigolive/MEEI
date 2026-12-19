@@ -625,7 +625,7 @@ export const PkBattleStage: React.FC<PkBattleStageProps> = ({
           {combinedMessages.map((m) => (
             <div
               key={m.id}
-              className={`self-start max-w-[92%] px-3 py-1.5 rounded-2xl text-[11px] leading-snug shrink-0 ${
+              className={`self-start max-w-[92%] px-3 py-1.5 rounded-2xl text-[11.5px] leading-snug shrink-0 ${
                 m.highlight ? chatHighlightCls : chatMsgCls
               }`}
             >
@@ -638,7 +638,9 @@ export const PkBattleStage: React.FC<PkBattleStageProps> = ({
                   >
                     {m.sender}:
                   </span>
-                  <span className="font-bold">{m.text}</span>
+                  <span className={`font-extrabold ${isLightMode ? '' : 'text-white'}`}>
+                    {m.text}
+                  </span>
                 </>
               ) : (
                 <>
@@ -649,7 +651,9 @@ export const PkBattleStage: React.FC<PkBattleStageProps> = ({
                   >
                     {m.sender}
                   </span>
-                  <span className="font-semibold">{m.text}</span>
+                  <span className={`font-extrabold ${isLightMode ? '' : 'text-white'}`}>
+                    {m.text}
+                  </span>
                 </>
               )}
             </div>

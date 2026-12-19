@@ -30,7 +30,10 @@ import {
   X,
 } from 'lucide-react';
 import {
+  consumeOneViewMessage,
   CreatorStudioMode,
+  DirectMessageRecord,
+  DirectThreadRecord,
   getDefaultUserPrivacySettings,
   getMeeiPublicId,
   hashPrivateRoomCode,
@@ -42,16 +45,20 @@ import {
   respondPkInvite,
   SaMarqueeConfig,
   SaModerationRecord,
+  sendDirectMessage,
   sendLiveRoomJoinRequest,
   sendLiveRoomMessage,
   sendPkInvite,
   startLiveRoomSession,
+  subscribeToDirectMessages,
+  subscribeToDirectThreads,
   subscribeToLiveRoom,
   subscribeToLiveRoomJoinRequests,
   subscribeToLiveRoomMessages,
   subscribeToUserPkInvites,
   updateLiveRoomSession,
 } from '../firebase';
+import { processUploadedImage } from '../utils/imageUpload';
 import {
   claimRoomSeatRemote,
   computePkScoresFromGiftEvents,
@@ -347,6 +354,8 @@ async function findPrimaryCameraDeviceId(
     return undefined;
   }
 }
+
+const ZERO_AUDIO_BANDS: [number, number, number, number, number] = [0, 0, 0, 0, 0];
 
 export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   user,
@@ -730,7 +739,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
 
   useEffect(() => {
     if (!currentRoomId) {
-      setRoomSeats([]);
+      setRoomSeats((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const unsubRoom = subscribeToLiveRoom(currentRoomId, (r) => {
@@ -1058,7 +1067,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
   });
   const [diamondShopOpen, setDiamondShopOpen] = useState(false);
 
-  // Inbox State
+  // Inbox State (Half-Screen Live Messenger: Starter + Real Firestore Direct Threads)
   const [inboxThreads, setInboxThreads] = useState<InboxThreadItem[]>(() => [
     {
       id: 'th_welcome',
@@ -1066,6 +1075,8 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       name: 'MEEi Live Support',
       handle: '@meei.live',
       avatar: effectiveAvatar,
+      online: true,
+      lastTime: 'Live',
       unread: 1,
       messages: [
         {
@@ -1079,59 +1090,314 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         },
       ],
     },
+    {
+      id: 'th_adison',
+      uid: 'studio_adison',
+      name: 'Adison Lubin',
+      handle: '@adison.lubin',
+      avatar: createStudioBackdropDataUrl('user'),
+      online: true,
+      lastTime: '2m',
+      unread: 1,
+      messages: [
+        {
+          id: 'm_adison_1',
+          from: 'peer',
+          type: 'text',
+          text: 'Hey! Awesome live stream today, can we do a quick PK round?',
+          time: '2m',
+          viewOnce: false,
+          opened: true,
+        },
+        {
+          id: 'm_adison_v1',
+          from: 'peer',
+          type: 'voice',
+          durationSec: 4,
+          bars: [36, 70, 92, 54, 84, 96, 62, 48, 86, 60, 44, 72],
+          seed: 1,
+          time: '1m',
+          viewOnce: false,
+          opened: true,
+        },
+      ],
+    },
+    {
+      id: 'th_james',
+      uid: 'studio_james',
+      name: 'James Vetrovs',
+      handle: '@james.v',
+      avatar: createStudioBackdropDataUrl('environment'),
+      online: false,
+      lastTime: '5m',
+      unread: 0,
+      messages: [
+        {
+          id: 'm_james_1',
+          from: 'peer',
+          type: 'text',
+          text: '¡Hola! ¿Cómo va el proyecto en MEEi?',
+          time: '5m',
+          viewOnce: false,
+          opened: true,
+        },
+      ],
+    },
   ]);
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
+  const [realDirectThreads, setRealDirectThreads] = useState<DirectThreadRecord[]>([]);
+  const [realThreadMessagesMap, setRealThreadMessagesMap] = useState<
+    Record<string, DirectMessageRecord[]>
+  >({});
+  const [readRealThreadAt, setReadRealThreadAt] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    const uid = user?.uid;
+    if (!uid) {
+      setRealDirectThreads([]);
+      return;
+    }
+    const unsub = subscribeToDirectThreads(
+      uid,
+      (threads) => {
+        setRealDirectThreads(threads);
+      },
+      () => {
+        // Fallback silently to local starter threads when offline/unpermitted
+      }
+    );
+    return () => unsub();
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (!selectedThreadId || !selectedThreadId.startsWith('fs_')) return;
+    const realThreadId = selectedThreadId.slice(3);
+    if (!realThreadId) return;
+    const unsub = subscribeToDirectMessages(
+      realThreadId,
+      (msgs) => {
+        setRealThreadMessagesMap((prev) => ({ ...prev, [realThreadId]: msgs }));
+      },
+      () => {
+        // Ignore transient permission/offline read issues
+      }
+    );
+    return () => unsub();
+  }, [selectedThreadId]);
+
+  const combinedInboxThreads = useMemo<InboxThreadItem[]>(() => {
+    const currentUid = user?.uid || '';
+    const mappedReal: InboxThreadItem[] = realDirectThreads.map((th) => {
+      const peerIdx = th.participantUids[0] === currentUid ? 1 : 0;
+      const peerUid = th.participantUids[peerIdx] || th.participantUids[0] || th.threadId;
+      const peerName = th.participantNames[peerIdx] || th.participantNames[0] || 'MEEi User';
+      const peerAvatar = th.participantAvatars[peerIdx] || effectiveAvatar;
+      const rawMsgs = realThreadMessagesMap[th.threadId];
+      const timeLabel = new Date(th.updatedAtMs || Date.now()).toLocaleTimeString([], {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+
+      const mappedMsgs: InboxThreadItem['messages'] =
+        rawMsgs && rawMsgs.length > 0
+          ? rawMsgs.map((m) => {
+              const isMe = Boolean(currentUid && m.senderUid === currentUid);
+              const isOpened = Boolean(
+                m.oneView &&
+                  (m.deleted || (currentUid && Array.isArray(m.viewedBy) && m.viewedBy.includes(currentUid)))
+              );
+              const msgTime = new Date(m.createdAtMs || Date.now()).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+              return {
+                id: m.id,
+                from: isMe ? 'me' : 'peer',
+                type: m.type === 'voice' ? 'voice' : m.type === 'attachment' ? 'file' : 'text',
+                text: m.type === 'big-emoji' ? m.emoji || '✨' : m.text,
+                fileName: m.fileName,
+                url: m.mediaDataUrl || m.audioDataUrl,
+                audioDataUrl: m.audioDataUrl,
+                isImage: m.kind === 'photo' || m.kind === 'png' || m.kind === 'gif',
+                durationSec: m.seconds || 3,
+                bars: m.bars,
+                seed: m.id.charCodeAt(0) || 1,
+                time: msgTime,
+                viewOnce: Boolean(m.oneView),
+                opened: isOpened,
+              };
+            })
+          : th.lastMessageText
+            ? [
+                {
+                  id: `preview_${th.threadId}`,
+                  from: th.lastMessageSenderUid === currentUid ? 'me' : 'peer',
+                  type: th.lastMessageType === 'voice' ? 'voice' : 'text',
+                  text: th.lastMessageText,
+                  durationSec: 3,
+                  time: timeLabel,
+                  viewOnce: false,
+                  opened: true,
+                },
+              ]
+            : [];
+
+      const isUnread =
+        Boolean(th.lastMessageSenderUid && th.lastMessageSenderUid !== currentUid) &&
+        th.updatedAtMs > (readRealThreadAt[th.threadId] || 0);
+
+      return {
+        id: `fs_${th.threadId}`,
+        uid: peerUid,
+        name: peerName,
+        handle: `@${peerName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'meei'}`,
+        avatar: peerAvatar,
+        unread: isUnread ? 1 : 0,
+        isReal: true,
+        realThreadId: th.threadId,
+        online: true,
+        lastTime: timeLabel,
+        messages: mappedMsgs,
+      };
+    });
+
+    return [...mappedReal, ...inboxThreads];
+  }, [realDirectThreads, realThreadMessagesMap, readRealThreadAt, inboxThreads, user?.uid, effectiveAvatar]);
+
   const unreadInboxCount = useMemo(
-    () => inboxThreads.reduce((sum, th) => sum + th.unread, 0),
-    [inboxThreads]
+    () => combinedInboxThreads.reduce((sum, th) => sum + th.unread, 0),
+    [combinedInboxThreads]
   );
 
   const openInboxThread = (id: string | null) => {
     setSelectedThreadId(id);
-    if (id) {
+    if (!id) return;
+    if (id.startsWith('fs_')) {
+      const realId = id.slice(3);
+      setReadRealThreadAt((prev) => ({ ...prev, [realId]: Date.now() }));
+    } else {
       setInboxThreads((prev) => prev.map((t) => (t.id === id ? { ...t, unread: 0 } : t)));
     }
   };
 
-  const handleSendInboxMessage = (
+  const handleSendInboxMessage = async (
     threadId: string,
     payload: {
       text: string;
-      fileAttachment: { name: string; url: string; isImage: boolean } | null;
-      voiceNote: { durationSec: number; url: string } | null;
+      fileAttachment: { name: string; url: string; isImage: boolean; file?: File } | null;
+      voiceNote: { durationSec: number; url: string; audioDataUrl?: string } | null;
       viewOnce: boolean;
     }
   ) => {
     const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    const targetThread = inboxThreads.find((t) => t.id === threadId);
+    const targetThread = combinedInboxThreads.find((t) => t.id === threadId);
+
+    if (targetThread?.isReal && targetThread.realThreadId && user) {
+      const realId = targetThread.realThreadId;
+      try {
+        if (payload.voiceNote) {
+          const sec = Math.max(1, Math.round(payload.voiceNote.durationSec || 2));
+          await sendDirectMessage({
+            threadId: realId,
+            senderUid: user.uid,
+            senderName: effectiveName,
+            type: 'voice',
+            seconds: sec,
+            duration: `0:${String(sec).padStart(2, '0')}`,
+            bars: [38, 68, 90, 52, 82, 95, 60, 44, 84, 58, 42, 74],
+            audioDataUrl: payload.voiceNote.audioDataUrl,
+            oneView: payload.viewOnce,
+          });
+        }
+        if (payload.fileAttachment) {
+          let mediaDataUrl = '';
+          if (payload.fileAttachment.isImage && payload.fileAttachment.file) {
+            try {
+              mediaDataUrl = await processUploadedImage(payload.fileAttachment.file, 640, 0.72);
+            } catch {
+              mediaDataUrl = '';
+            }
+          }
+          await sendDirectMessage({
+            threadId: realId,
+            senderUid: user.uid,
+            senderName: effectiveName,
+            type: 'attachment',
+            kind: payload.fileAttachment.isImage ? 'photo' : 'file',
+            fileName: payload.fileAttachment.name,
+            mediaDataUrl: mediaDataUrl || undefined,
+            oneView: payload.viewOnce,
+          });
+        }
+        if (payload.text.trim()) {
+          await sendDirectMessage({
+            threadId: realId,
+            senderUid: user.uid,
+            senderName: effectiveName,
+            type: 'text',
+            text: payload.text.trim(),
+          });
+        }
+        setReadRealThreadAt((prev) => ({ ...prev, [realId]: Date.now() }));
+        onShowToast(`Sent to ${targetThread.name}`);
+      } catch {
+        onShowToast('Unable to send message right now');
+      }
+      return;
+    }
+
     setInboxThreads((prev) =>
       prev.map((th) => {
         if (th.id !== threadId) return th;
+        const additions: InboxThreadItem['messages'] = [];
+        if (payload.voiceNote) {
+          additions.push({
+            id: `msg_v_${Date.now()}`,
+            from: 'me',
+            type: 'voice',
+            url: payload.voiceNote.url,
+            audioDataUrl: payload.voiceNote.audioDataUrl,
+            durationSec: payload.voiceNote.durationSec,
+            bars: [42, 74, 96, 56, 84, 92, 60, 48, 86, 62, 46, 72],
+            seed: Date.now() % 7,
+            time: nowStr,
+            viewOnce: payload.viewOnce,
+            opened: false,
+          });
+        }
+        if (payload.fileAttachment) {
+          additions.push({
+            id: `msg_f_${Date.now() + 1}`,
+            from: 'me',
+            type: 'file',
+            fileName: payload.fileAttachment.name,
+            url: payload.fileAttachment.url,
+            isImage: payload.fileAttachment.isImage,
+            text: !payload.voiceNote ? payload.text || undefined : undefined,
+            time: nowStr,
+            viewOnce: payload.viewOnce,
+            opened: false,
+          });
+        }
+        if (payload.text.trim() && (!payload.fileAttachment || payload.voiceNote)) {
+          additions.push({
+            id: `msg_t_${Date.now() + 2}`,
+            from: 'me',
+            type: 'text',
+            text: payload.text.trim(),
+            time: nowStr,
+            viewOnce: payload.viewOnce && !payload.voiceNote && !payload.fileAttachment,
+            opened: false,
+          });
+        }
         return {
           ...th,
-          messages: [
-            ...th.messages,
-            {
-              id: `msg_${Date.now()}`,
-              from: 'me',
-              type: payload.voiceNote ? 'voice' : payload.fileAttachment ? 'file' : 'text',
-              text: payload.text || undefined,
-              fileName: payload.fileAttachment?.name,
-              url: payload.voiceNote?.url || payload.fileAttachment?.url,
-              isImage: payload.fileAttachment?.isImage,
-              durationSec: payload.voiceNote?.durationSec,
-              time: nowStr,
-              viewOnce: payload.viewOnce,
-              opened: false,
-            },
-          ],
+          lastTime: nowStr,
+          messages: [...th.messages, ...additions],
         };
       })
     );
 
-    if (targetThread && payload.text && targetThread.uid !== 'meei_concierge') {
-      onSendDirectMessage?.(targetThread.name, targetThread.uid, payload.text);
-    }
     if (targetThread) onShowToast(`Sent to ${targetThread.name}`);
   };
 
@@ -1927,14 +2193,14 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
     const stream = guestMicStreamState;
     if (!isSelfSeatedAsGuest || !guestMicReady || guestMicMuted || !stream) {
       setGuestAudioLevel(0);
-      setGuestAudioBands([0, 0, 0, 0, 0]);
+      setGuestAudioBands(ZERO_AUDIO_BANDS);
       return;
     }
 
     const audioTracks = stream.getAudioTracks();
     if (audioTracks.length === 0) {
       setGuestAudioLevel(0);
-      setGuestAudioBands([0, 0, 0, 0, 0]);
+      setGuestAudioBands(ZERO_AUDIO_BANDS);
       return;
     }
 
@@ -1966,7 +2232,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         const track = stream.getAudioTracks()[0];
         if (!track || track.readyState !== 'live' || !track.enabled) {
           setGuestAudioLevel(0);
-          setGuestAudioBands([0, 0, 0, 0, 0]);
+          setGuestAudioBands(ZERO_AUDIO_BANDS);
         } else if (now - lastPush >= 34) {
           lastPush = now;
           analyser.getByteTimeDomainData(timeData);
@@ -2006,7 +2272,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
       rafId = window.requestAnimationFrame(tick);
     } catch {
       setGuestAudioLevel(0);
-      setGuestAudioBands([0, 0, 0, 0, 0]);
+      setGuestAudioBands(ZERO_AUDIO_BANDS);
     }
 
     return () => {
@@ -2026,7 +2292,7 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
         ctx.close().catch(() => {});
       }
       setGuestAudioLevel(0);
-      setGuestAudioBands([0, 0, 0, 0, 0]);
+      setGuestAudioBands(ZERO_AUDIO_BANDS);
     };
   }, [isSelfSeatedAsGuest, guestMicReady, guestMicMuted, guestMicStreamState]);
 
@@ -4568,19 +4834,19 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     }}
                     className={
                       m.highlight
-                        ? 'self-start px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100 shadow-md'
-                        : 'self-start px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100 shadow-md'
+                        ? 'self-start px-3 py-1.5 rounded-2xl btn-crisp-white text-[11.5px] font-extrabold text-white shrink-0 opacity-100 shadow-md'
+                        : 'self-start px-3 py-1.5 rounded-2xl frosted-hud text-[12px] leading-snug font-extrabold text-white shrink-0 opacity-100 shadow-md'
                     }
                   >
                     {m.highlight ? (
                       <>
-                        <span className="font-extrabold text-[#D6C2AA] mr-1">{m.sender}:</span>
-                        <span>{m.text}</span>
+                        <span className="font-extrabold text-[#F6D365] mr-1">{m.sender}:</span>
+                        <span className="font-extrabold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]">{m.text}</span>
                       </>
                     ) : (
                       <>
                         <span className="font-extrabold text-[#F4C96B] mr-1.5">{m.sender}</span>
-                        <span className="font-semibold text-[#FAF7F2]">{m.text}</span>
+                        <span className="font-extrabold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]">{m.text}</span>
                       </>
                     )}
                   </div>
@@ -5055,19 +5321,19 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
                     }}
                     className={
                       m.highlight
-                        ? 'self-start px-3 py-1.5 rounded-2xl btn-crisp-white text-[11px] font-extrabold shrink-0 opacity-100 shadow-md'
-                        : 'self-start px-3 py-1.5 rounded-2xl frosted-hud text-[11.5px] leading-snug text-[#FAF7F2] shrink-0 opacity-100 shadow-md'
+                        ? 'self-start px-3 py-1.5 rounded-2xl btn-crisp-white text-[11.5px] font-extrabold text-white shrink-0 opacity-100 shadow-md'
+                        : 'self-start px-3 py-1.5 rounded-2xl frosted-hud text-[12px] leading-snug font-extrabold text-white shrink-0 opacity-100 shadow-md'
                     }
                   >
                     {m.highlight ? (
                       <>
-                        <span className="font-extrabold text-[#D6C2AA] mr-1">{m.sender}:</span>
-                        <span>{m.text}</span>
+                        <span className="font-extrabold text-[#F6D365] mr-1">{m.sender}:</span>
+                        <span className="font-extrabold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]">{m.text}</span>
                       </>
                     ) : (
                       <>
                         <span className="font-extrabold text-[#F4C96B] mr-1.5">{m.sender}</span>
-                        <span className="font-semibold text-[#FAF7F2]">{m.text}</span>
+                        <span className="font-extrabold text-white drop-shadow-[0_1px_1px_rgba(0,0,0,0.6)]">{m.text}</span>
                       </>
                     )}
                   </div>
@@ -5187,17 +5453,12 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
           onFlipCamera={handleFlipCamera}
           unreadInboxCount={
             typeof messengerUnreadCount === 'number'
-              ? messengerUnreadCount
+              ? Math.max(messengerUnreadCount, unreadInboxCount)
               : unreadInboxCount
           }
           onOpenMsg={() => {
-            setCreatorSheet(null);
-            if (onOpenMessenger) {
-              onOpenMessenger({ boxTab: 'inbox', returnFlow: flowScreen });
-            } else {
-              openInboxThread(null);
-              setCreatorSheet('msg');
-            }
+            openInboxThread(null);
+            setCreatorSheet('msg');
           }}
           onOpenShare={() => setCreatorSheet('share')}
           onOpenMusic={() => setCreatorSheet('music')}
@@ -5217,11 +5478,20 @@ export const MeeiCreatorStudio: React.FC<MeeiCreatorStudioProps> = ({
             setSelectedThreadId(null);
             setCreatorSheet(null);
           }}
-          threads={inboxThreads}
+          threads={combinedInboxThreads}
           selectedThreadId={selectedThreadId}
           onSelectThread={openInboxThread}
           onSendThreadMessage={handleSendInboxMessage}
           onRevealViewOnce={(threadId, msgId) => {
+            if (threadId.startsWith('fs_') && user) {
+              void consumeOneViewMessage({
+                threadId: threadId.slice(3),
+                messageId: msgId,
+                viewerUid: user.uid,
+                isVideo: false,
+              }).catch(() => {});
+              return;
+            }
             setInboxThreads((prev) =>
               prev.map((th) =>
                 th.id !== threadId

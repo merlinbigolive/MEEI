@@ -152,9 +152,9 @@ export function useLudoAudioChat({
         void audioCtxRef.current.close().catch(() => {});
         audioCtxRef.current = null;
       }
-      setConnectedPeerUids([]);
-      setSpeakingUids({});
-      setPeerMicEnabled({});
+      setConnectedPeerUids((prev) => (prev.length === 0 ? prev : []));
+      setSpeakingUids((prev) => (Object.keys(prev).length === 0 ? prev : {}));
+      setPeerMicEnabled((prev) => (Object.keys(prev).length === 0 ? prev : {}));
     },
     [closePeerEntry]
   );

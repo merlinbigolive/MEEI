@@ -1411,10 +1411,16 @@ export const MeeiGamesHub: React.FC<{
     };
   }, []);
 
+  const lastLudoAudioErrorRef = useRef<string | null>(null);
   useEffect(() => {
     if (view === 'game' && selectedGame === 'ludo' && ludoAudio.errorMsg) {
-      onShowToast(ludoAudio.errorMsg);
+      if (lastLudoAudioErrorRef.current !== ludoAudio.errorMsg) {
+        lastLudoAudioErrorRef.current = ludoAudio.errorMsg;
+        onShowToast(ludoAudio.errorMsg);
+      }
+      return;
     }
+    lastLudoAudioErrorRef.current = null;
   }, [view, selectedGame, ludoAudio.errorMsg, onShowToast]);
 
   const handleToggleSelfMic = async () => {
@@ -1484,7 +1490,7 @@ export const MeeiGamesHub: React.FC<{
 
   useEffect(() => {
     if ((view !== 'matchmaking' && view !== 'game') || !activeUid) {
-      setMmDirectoryPlayers([]);
+      setMmDirectoryPlayers((prev) => (prev.length === 0 ? prev : []));
       return;
     }
     const unsub = subscribeToChatDirectory(
@@ -1627,7 +1633,7 @@ export const MeeiGamesHub: React.FC<{
   // Real-time Firestore Match Chat Subscription (also delivers Ludo emoji reactions)
   useEffect(() => {
     if (!isOnlineMode || !activeMatchId || !activeUid) {
-      setOnlineMessages([]);
+      setOnlineMessages((prev) => (prev.length === 0 ? prev : []));
       seenEmojiMsgIdsRef.current = new Set();
       emojiInitMatchIdRef.current = null;
       return;

@@ -99,8 +99,11 @@ export interface InboxMessageItem {
   text?: string;
   fileName?: string;
   url?: string;
+  audioDataUrl?: string;
   isImage?: boolean;
   durationSec?: number;
+  bars?: number[];
+  seed?: number;
   time: string;
   viewOnce?: boolean;
   opened?: boolean;
@@ -113,6 +116,10 @@ export interface InboxThreadItem {
   handle: string;
   avatar: string;
   unread: number;
+  isReal?: boolean;
+  realThreadId?: string;
+  online?: boolean;
+  lastTime?: string;
   messages: InboxMessageItem[];
 }
 
