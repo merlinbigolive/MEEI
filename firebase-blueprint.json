@@ -259,6 +259,10 @@
           "type": "number",
           "description": "Required player count (2 for Chess, 4 for Ludo)"
         },
+        "isPrivate": {
+          "type": "boolean",
+          "description": "True when created as a private Friends room excluded from public auto-matching"
+        },
         "participantUids": {
           "type": "array",
           "description": "UIDs of joined real players (max 4)"
@@ -400,6 +404,71 @@
         }
       },
       "required": ["senderUid", "senderName", "text", "createdAt"]
+    },
+    "GameAudioSignal": {
+      "title": "GameAudioSignal",
+      "description": "Ephemeral WebRTC audio chat signaling document between participants of a Ludo match.",
+      "type": "object",
+      "properties": {
+        "signalId": {
+          "type": "string",
+          "description": "Unique signal document identifier",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromUid": {
+          "type": "string",
+          "description": "Sender Firebase Auth UID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "description": "Recipient Firebase Auth UID",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["offer", "answer", "ice", "hangup"],
+          "description": "WebRTC signaling payload type",
+          "maxLength": 16
+        },
+        "sdpType": {
+          "type": "string",
+          "description": "SDP description type (offer or answer)",
+          "maxLength": 16
+        },
+        "sdp": {
+          "type": "string",
+          "description": "WebRTC SDP text payload",
+          "maxLength": 24000
+        },
+        "candidate": {
+          "type": "string",
+          "description": "WebRTC ICE candidate string",
+          "maxLength": 2000
+        },
+        "sdpMid": {
+          "type": "string",
+          "description": "WebRTC ICE sdpMid",
+          "maxLength": 64
+        },
+        "sdpMLineIndex": {
+          "type": "number",
+          "description": "WebRTC ICE sdpMLineIndex"
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Client timestamp in milliseconds for signal ordering"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["signalId", "fromUid", "toUid", "kind", "createdAtMs", "createdAt"]
     },
     "GamePresence": {
       "title": "GamePresence",
@@ -2286,6 +2355,10 @@
     "/gameMatches/{matchId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/GameMatchMessage" },
       "description": "Session-isolated text chat messages scoped to a game match."
+    },
+    "/gameMatches/{matchId}/audioSignals/{signalId}": {
+      "schema": { "$ref": "#/entities/GameAudioSignal" },
+      "description": "Ephemeral WebRTC peer-to-peer audio chat signaling documents for Ludo matches."
     },
     "/gamePresence/{userId}": {
       "schema": { "$ref": "#/entities/GamePresence" },

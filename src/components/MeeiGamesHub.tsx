@@ -2,7 +2,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { signInWithPopup, User } from 'firebase/auth';
 import {
   ArrowLeft,
-  Bot,
   Check,
   Clock,
   Copy,
@@ -10,17 +9,24 @@ import {
   Globe,
   Hash,
   MessageSquare,
+  Mic,
+  MicOff,
+  PhoneOff,
   Send,
+  Share2,
   Trophy,
+  UserPlus,
   Users,
+  Volume2,
+  VolumeX,
   Wifi,
   WifiOff,
 } from 'lucide-react';
 import { CreatorTheme, UserPrivacySettings } from '../types/creator';
 import {
   auth,
-  cancelWaitingMatch,
-  fillMatchWithBotsAndStart,
+  ChatDirectoryUserRecord,
+  createPrivateFriendMatch,
   findOrCreateOnlineMatch,
   getDefaultUserPrivacySettings,
   googleProvider,
@@ -29,18 +35,21 @@ import {
   OnlineMatchMessageRecord,
   removeGamePresence,
   sendMatchMessage,
-  sendPublicLobbyMessage,
   setGamePresence,
+  subscribeToChatDirectory,
   subscribeToGameMatch,
   subscribeToLivePlayerCount,
   subscribeToMatchMessages,
-  subscribeToPublicLobbyChat,
   syncUserProfile,
   updateGameMatchState,
 } from '../firebase';
+import { useLudoAudioChat } from './useLudoAudioChat';
 
 type GameType = 'ludo' | 'chess';
-type HubView = 'home' | 'matchmaking' | 'game';
+type HubView = 'home' | 'ludo-setup' | 'matchmaking' | 'game';
+type LudoMode = '2p' | '4p' | 'friends';
+
+const EMOJI_MSG_PREFIX = '__EMOJI__';
 
 interface ChatMsg {
   id: string;
@@ -420,15 +429,15 @@ const LudoDiceFace: React.FC<{ value: number | null; active: boolean }> = ({ val
   if (!value) {
     return (
       <div
-        className={`w-full h-full rounded-[6px] border border-stone-400/70 flex items-center justify-center ${
-          active ? 'bg-[#F7E5E5] shadow-inner' : 'bg-[#EAD3D3]'
+        className={`w-full h-full rounded-[6px] border flex items-center justify-center shadow-inner ${
+          active
+            ? 'bg-gradient-to-br from-[#FFF7E6] to-[#FDE68A] border-amber-500 ring-1 ring-amber-300/70'
+            : 'bg-gradient-to-br from-[#F8FAFC] to-[#CBD5E1] border-slate-400/80'
         }`}
       >
-        {active && (
-          <span className="text-[8px] font-black uppercase tracking-tight text-rose-700">
-            Roll
-          </span>
-        )}
+        <span className="text-[18px] leading-none select-none" aria-hidden="true">
+          🎲
+        </span>
       </div>
     );
   }
@@ -463,6 +472,16 @@ interface LudoHudPodProps {
   onRollDice: () => void;
   avatarUrl?: string | null;
   onShowChat?: () => void;
+  peerUid?: string | null;
+  isInactive?: boolean;
+  isAudioJoined?: boolean;
+  isMicMuted?: boolean;
+  isPeerMuted?: boolean;
+  isSpeaking?: boolean;
+  activeEmoji?: string | null;
+  activeEmojiKey?: string | null;
+  onToggleSelfMic?: () => void;
+  onTogglePeerMute?: (peerUid: string, peerName: string) => void;
 }
 
 const LudoHudPod: React.FC<LudoHudPodProps> = ({
@@ -471,150 +490,219 @@ const LudoHudPod: React.FC<LudoHudPodProps> = ({
   isTurn,
   isMine,
   align,
-  position,
   diceValue,
   rollingAnim,
   canRoll,
   onRollDice,
   avatarUrl,
-  onShowChat,
+  peerUid,
+  isInactive = false,
+  isAudioJoined = false,
+  isMicMuted = false,
+  isPeerMuted = false,
+  isSpeaking = false,
+  onToggleSelfMic,
+  onTogglePeerMute,
 }) => {
   const cfg = LUDO_COLORS[player.colorIdx];
-  const homeCount = player.tokens.filter((t) => t === 56).length;
-  const activeProgTokens = player.tokens.filter((t) => t >= 0).length;
-  const coins = 4250 + seatIdx * 110 + homeCount * 250 + activeProgTokens * 40;
-  const displayName = player.username.replace(/\s*\([^)]+\)$/, '');
+  const displayName = isInactive
+    ? 'Open'
+    : player.username.replace(/\s*\([^)]+\)$/, '');
+  const canToggleOwnMic = Boolean(isMine && !isInactive && onToggleSelfMic);
+  const canMuteOpponent = Boolean(!isMine && !isInactive && peerUid && onTogglePeerMute);
+  const micActiveNow = isMine && isAudioJoined && !isMicMuted;
+  const isAvatarInteractive = canToggleOwnMic || canMuteOpponent;
+  const showMutedVisual =
+    !isInactive && ((!isMine && isPeerMuted) || (isMine && !micActiveNow));
 
-  const avatarBlock = (
-    <div className="relative w-11 h-11 rounded-[6px] overflow-hidden bg-slate-200 border-2 shrink-0" style={{ borderColor: isTurn ? '#22C55E' : '#CBD5E1' }}>
-      {isMine && avatarUrl ? (
+  const handleAvatarTap = () => {
+    if (canToggleOwnMic) {
+      onToggleSelfMic?.();
+      return;
+    }
+    if (canMuteOpponent && peerUid) {
+      onTogglePeerMute?.(peerUid, displayName);
+    }
+  };
+
+  const avatarInner = (
+    <>
+      {isInactive ? (
+        <div
+          className="w-full h-full flex items-center justify-center text-white/65 font-black text-xs"
+          style={{
+            background: `linear-gradient(145deg, ${cfg.hex}55 0%, #140C07 100%)`,
+          }}
+        >
+          P{seatIdx + 1}
+        </div>
+      ) : avatarUrl ? (
         <img src={avatarUrl} alt={displayName} className="w-full h-full object-cover" />
       ) : (
         <div
           className="w-full h-full flex items-center justify-center text-white font-black text-sm"
           style={{
-            background: `linear-gradient(145deg, ${cfg.hex} 0%, #0F172A 100%)`,
+            background: `linear-gradient(145deg, ${cfg.hex} 0%, #120B07 100%)`,
           }}
         >
           {displayName.slice(0, 2).toUpperCase()}
         </div>
       )}
-      <span
-        className="absolute top-0.5 left-0.5 px-1 rounded text-[7.5px] leading-tight bg-[#120B07]/85 text-[#FBF6EF] font-bold"
-        title={isMine ? 'India' : 'Global'}
-      >
-        {isMine ? '🇮🇳' : '🌐'}
-      </span>
+      {!isInactive && !isMine && isPeerMuted && (
+        <span
+          className="absolute inset-0 bg-[#120B07]/70 flex items-center justify-center"
+          aria-hidden="true"
+        >
+          <VolumeX className="w-4 h-4 text-rose-400 drop-shadow" />
+        </span>
+      )}
+      {!isInactive && isMine && !micActiveNow && (
+        <span
+          className="absolute inset-0 bg-[#120B07]/45 flex items-center justify-center"
+          aria-hidden="true"
+        >
+          <MicOff className="w-4 h-4 text-rose-300 drop-shadow" />
+        </span>
+      )}
+    </>
+  );
+
+  const avatarBlock = (
+    <div className="relative shrink-0">
+      {isAvatarInteractive ? (
+        <button
+          type="button"
+          onClick={handleAvatarTap}
+          title={
+            isMine
+              ? micActiveNow
+                ? 'Tap to mute your mic'
+                : 'Tap to turn your mic on'
+              : isPeerMuted
+              ? `Tap to unmute ${displayName}`
+              : `Tap to mute ${displayName}`
+          }
+          aria-label={
+            isMine
+              ? micActiveNow
+                ? 'Mute your microphone'
+                : 'Turn on your microphone'
+              : isPeerMuted
+              ? `Unmute ${displayName}`
+              : `Mute ${displayName}`
+          }
+          className={`relative w-12 h-12 rounded-xl overflow-hidden bg-[#1B120C] border-2 block cursor-pointer active:scale-95 transition-all ${
+            ((isMine && micActiveNow) || (!isMine && !isPeerMuted)) && isSpeaking
+              ? 'ring-2 ring-[#F5D680] shadow-[0_0_14px_rgba(245,214,128,0.85)]'
+              : showMutedVisual
+              ? 'ring-1 ring-rose-400/70'
+              : ''
+          }`}
+          style={{
+            borderColor: showMutedVisual
+              ? '#FB7185'
+              : isSpeaking
+              ? '#F5D680'
+              : isTurn
+              ? '#22C55E'
+              : cfg.hex,
+          }}
+        >
+          {avatarInner}
+        </button>
+      ) : (
+        <div
+          className="relative w-12 h-12 rounded-xl overflow-hidden bg-[#1B120C] border-2"
+          style={{
+            borderColor: isInactive
+              ? 'rgba(229,185,107,0.22)'
+              : isTurn
+              ? '#22C55E'
+              : cfg.hex,
+          }}
+        >
+          {avatarInner}
+        </div>
+      )}
+
+      {!isInactive && (isMine || Boolean(peerUid)) && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute -bottom-1.5 ${
+            align === 'right' ? '-left-1.5' : '-right-1.5'
+          } z-20 w-5 h-5 rounded-full border flex items-center justify-center shadow-md ${
+            isMine
+              ? micActiveNow
+                ? 'bg-[#E5B96B] border-[#FFF2BE] text-[#140B04]'
+                : 'bg-[#1F150E] border-rose-400/85 text-rose-300'
+              : isPeerMuted
+              ? 'bg-[#1F150E] border-rose-400/85 text-rose-300'
+              : 'bg-[#14532D] border-emerald-300/80 text-emerald-200'
+          }`}
+        >
+          {isMine ? (
+            micActiveNow ? (
+              <Mic className="w-2.5 h-2.5" />
+            ) : (
+              <MicOff className="w-2.5 h-2.5" />
+            )
+          ) : isPeerMuted ? (
+            <VolumeX className="w-2.5 h-2.5" />
+          ) : (
+            <Mic className="w-2.5 h-2.5" />
+          )}
+        </span>
+      )}
     </div>
   );
 
-  const diceAndDotsBlock = (
-    <div className="flex flex-col items-center gap-1 shrink-0">
-      <button
-        type="button"
-        onClick={onRollDice}
-        disabled={!isTurn}
-        aria-label={`Dice tray for ${displayName}`}
-        className={`w-9 h-9 rounded-[7px] p-0.5 transition-transform ${
-          canRoll ? 'ring-2 ring-amber-300 cursor-pointer active:scale-95' : 'cursor-default'
-        } ${isTurn && rollingAnim ? 'dice-rolling' : ''}`}
-      >
-        <LudoDiceFace value={isTurn ? diceValue : null} active={canRoll} />
-      </button>
-      <div className="flex items-center gap-[2px]">
-        {[0, 1, 2, 3, 4].map((dotIdx) => (
-          <span
-            key={dotIdx}
-            className={`w-1.5 h-1.5 rounded-full border border-black/40 ${
-              isTurn
-                ? dotIdx < 4
-                  ? 'bg-emerald-400'
-                  : 'bg-rose-500'
-                : 'bg-emerald-500/80'
-            }`}
-          />
-        ))}
-      </div>
-    </div>
-  );
-
-  const coinsPill = (
-    <div className="inline-flex items-center gap-1 text-[10px] font-black text-amber-200 drop-shadow">
-      <span className="inline-flex items-center justify-center w-3.5 h-3.5 rounded-full bg-amber-400 text-amber-950 text-[8px] font-black border border-yellow-200">
-        ₹
-      </span>
-      <span className="tabular-nums">{coins.toLocaleString()}</span>
-    </div>
-  );
-
-  const crownBadge = (
-    <div className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md bg-[#120B07]/80 border border-amber-400/50 text-[#FBF6EF] text-[10px] font-black">
-      <Crown className="w-3 h-3 text-amber-400 fill-amber-400" />
-      <span className="tabular-nums">{homeCount}</span>
-    </div>
+  const diceBlock = (
+    <button
+      type="button"
+      onClick={onRollDice}
+      disabled={!isTurn || isInactive}
+      aria-label={`Dice for ${displayName}`}
+      className={`w-11 h-11 rounded-[9px] p-0.5 shrink-0 transition-transform ${
+        canRoll
+          ? 'ring-2 ring-[#F5D680] shadow-[0_0_14px_rgba(245,214,128,0.65)] cursor-pointer active:scale-95'
+          : 'cursor-default opacity-90'
+      } ${isTurn && rollingAnim ? 'dice-rolling' : ''}`}
+    >
+      <LudoDiceFace value={isTurn ? diceValue : null} active={canRoll} />
+    </button>
   );
 
   return (
-    <div className={`relative flex flex-col ${align === 'right' ? 'items-end' : 'items-start'}`}>
-      {position === 'top' && (
-        <div className={`flex items-center justify-between w-full px-1 mb-1 ${align === 'right' ? 'flex-row-reverse' : ''}`}>
-          {coinsPill}
-          {crownBadge}
-        </div>
-      )}
-
-      {position === 'bottom' && (
-        <div className={`flex items-center justify-between w-full px-1 mb-1 ${align === 'right' ? 'flex-row-reverse' : ''}`}>
-          {onShowChat ? (
-            <button
-              type="button"
-              onClick={onShowChat}
-              className="px-2 py-0.5 rounded-full golden-shine-btn text-[#1A0E07] text-[10px] font-black shadow-md border border-[#FFF0A8]/50 active:scale-95"
-              title="Jump to chat"
-            >
-              •••
-            </button>
-          ) : (
-            <span />
-          )}
-          {crownBadge}
-        </div>
-      )}
-
+    <div
+      className={`flex flex-col ${align === 'right' ? 'items-end' : 'items-start'} min-w-0`}
+    >
       <div
-        className={`ludo-hud-pod rounded-xl p-1.5 w-full max-w-[146px] relative ${
-          isTurn ? 'ring-2 ring-amber-300 shadow-[0_0_16px_rgba(250,204,21,0.55)]' : ''
+        className={`rounded-2xl p-1.5 bg-[#1B120C]/92 border shadow-[0_6px_18px_rgba(0,0,0,0.45)] transition-all max-w-[140px] w-full ${
+          isInactive ? 'opacity-45 border-[#E5B96B]/20' : 'border-[#E5B96B]/45'
+        } ${
+          isTurn && !isInactive
+            ? 'ring-2 ring-[#F5D680] shadow-[0_0_18px_rgba(245,214,128,0.5)]'
+            : ''
         }`}
       >
-        <div className={`flex items-center gap-1.5 ${align === 'right' ? 'flex-row-reverse' : ''}`}>
+        <div
+          className={`flex items-center justify-between gap-2 ${
+            align === 'right' ? 'flex-row-reverse' : ''
+          }`}
+        >
           {avatarBlock}
-          {diceAndDotsBlock}
+          {diceBlock}
         </div>
-        <div className="mt-1 flex items-center justify-between gap-1 px-0.5">
+        <div className="mt-1.5 flex items-center justify-center gap-1 px-0.5">
           <span
-            className="w-2 h-2 rounded-full border border-white/80 shrink-0"
+            className="w-2 h-2 rounded-full shrink-0 border border-white/60"
             style={{ backgroundColor: cfg.hex }}
           />
-          <p className="text-[10px] font-extrabold text-white truncate flex-1 text-center drop-shadow">
-            {displayName}
-            {isMine ? ' ★' : ''}
+          <p className="text-[10.5px] font-bold text-[#FAF3E8] truncate leading-none">
+            {isInactive ? 'Open' : displayName}
           </p>
         </div>
-
-        {/* Gift Emblem */}
-        <span
-          className={`absolute ${
-            position === 'top' ? '-bottom-2.5' : '-bottom-2.5'
-          } ${
-            align === 'left' ? 'right-2' : 'left-2'
-          } w-5 h-5 rounded-full bg-[#120B07] border border-amber-400 flex items-center justify-center text-[10px] shadow`}
-          aria-hidden="true"
-        >
-          🎁
-        </span>
       </div>
-
-      {position === 'bottom' && <div className="mt-1.5 px-1">{coinsPill}</div>}
     </div>
   );
 };
@@ -1061,7 +1149,23 @@ export const MeeiGamesHub: React.FC<{
   onShowToast,
 }) => {
   const [view, setView] = useState<HubView>('home');
+  const viewRef = useRef<HubView>('home');
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
   const [selectedGame, setSelectedGame] = useState<GameType | null>(null);
+  const [ludoMode, setLudoMode] = useState<LudoMode>('2p');
+  const [friendRoomCode, setFriendRoomCode] = useState<string | null>(null);
+  const [friendRoomCreating, setFriendRoomCreating] = useState(false);
+  const friendRoomAutoTriedRef = useRef(false);
+
+  // Real-time emoji pops keyed by sender UID
+  const [activeEmojisByUid, setActiveEmojisByUid] = useState<
+    Record<string, { emoji: string; id: string }>
+  >({});
+  const seenEmojiMsgIdsRef = useRef<Set<string>>(new Set());
+  const emojiInitMatchIdRef = useRef<string | null>(null);
+  const emojiTimersRef = useRef<Record<string, number>>({});
 
   // Online vs Local mode
   const [isOnlineMode, setIsOnlineMode] = useState(false);
@@ -1072,6 +1176,7 @@ export const MeeiGamesHub: React.FC<{
   const [copiedCode, setCopiedCode] = useState(false);
   const [simDisconnected, setSimDisconnected] = useState(false);
   const [livePlayerCount, setLivePlayerCount] = useState<number>(0);
+  const [posterErrors, setPosterErrors] = useState<{ ludo?: boolean; chess?: boolean }>({});
 
   // Matchmaking wait timer
   const [mmElapsed, setMmElapsed] = useState(0);
@@ -1079,7 +1184,6 @@ export const MeeiGamesHub: React.FC<{
   // Game engines
   const [ludo, setLudo] = useState<LudoState | null>(null);
   const [chess, setChess] = useState<ChessState | null>(null);
-  const [chessBotEnabled, setChessBotEnabled] = useState(true);
   const [selectedChessTimeSec, setSelectedChessTimeSec] = useState<number>(300);
   const [clockTickNow, setClockTickNow] = useState<number>(() => Date.now());
 
@@ -1090,13 +1194,10 @@ export const MeeiGamesHub: React.FC<{
   const lastChatAtRef = useRef<number>(0);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
 
-  // Public Games Hub chat (global across all live users)
-  const [publicMessages, setPublicMessages] = useState<OnlineMatchMessageRecord[]>([]);
-  const [publicChatInput, setPublicChatInput] = useState('');
-  const lastPublicChatAtRef = useRef<number>(0);
-  const publicChatEndRef = useRef<HTMLDivElement | null>(null);
   const chatSectionRef = useRef<HTMLDivElement | null>(null);
-  const [gameChatTab, setGameChatTab] = useState<'match' | 'public'>('match');
+  // Fast opponent slot reel index during VS matchmaking
+  const [mmReelIdx, setMmReelIdx] = useState(0);
+  const [mmDirectoryPlayers, setMmDirectoryPlayers] = useState<ChatDirectoryUserRecord[]>([]);
 
   // Guards to avoid duplicate Firestore writes for automated bot / pass-turn
   const botBusyRef = useRef<boolean>(false);
@@ -1111,14 +1212,83 @@ export const MeeiGamesHub: React.FC<{
 
   const activeUid = user?.uid || auth.currentUser?.uid || null;
   const shortPlayer = (playerName.split(' ')[0] || 'Player').slice(0, 24);
+  const activeSeatCount =
+    isOnlineMode && selectedGame === 'ludo' && onlineMatch?.maxPlayers === 2
+      ? 2
+      : 4;
   const mySeatIdx =
     isOnlineMode && onlineMatch && activeUid
-      ? onlineMatch.participantUids.indexOf(activeUid)
+      ? Math.max(0, onlineMatch.participantUids.indexOf(activeUid))
       : 0;
   const isHost =
     isOnlineMode && onlineMatch && activeUid
       ? onlineMatch.hostUid === activeUid
       : true;
+
+  // Real-time WebRTC Audio Chat for Ludo (works in Ludo waiting lobby & active match)
+  const ludoAudioEnabled =
+    isOnlineMode &&
+    selectedGame === 'ludo' &&
+    Boolean(activeMatchId) &&
+    Boolean(activeUid) &&
+    (view === 'matchmaking' || view === 'game');
+  const ludoAudio = useLudoAudioChat({
+    enabled: ludoAudioEnabled,
+    matchId: activeMatchId,
+    myUid: activeUid,
+    peerUids: onlineMatch?.participantUids || [],
+  });
+
+  const triggerEmojiPop = (senderUid: string, emoji: string) => {
+    if (!senderUid || !emoji) return;
+    const popId = `${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    setActiveEmojisByUid((prev) => ({
+      ...prev,
+      [senderUid]: { emoji, id: popId },
+    }));
+    const existingTimer = emojiTimersRef.current[senderUid];
+    if (existingTimer) window.clearTimeout(existingTimer);
+    emojiTimersRef.current[senderUid] = window.setTimeout(() => {
+      setActiveEmojisByUid((prev) => {
+        if (prev[senderUid]?.id !== popId) return prev;
+        const copy = { ...prev };
+        delete copy[senderUid];
+        return copy;
+      });
+    }, 2500);
+  };
+
+  useEffect(() => {
+    const timers = emojiTimersRef.current;
+    return () => {
+      Object.values(timers).forEach((t) => window.clearTimeout(t));
+    };
+  }, []);
+
+  useEffect(() => {
+    if (view === 'game' && selectedGame === 'ludo' && ludoAudio.errorMsg) {
+      onShowToast(ludoAudio.errorMsg);
+    }
+  }, [view, selectedGame, ludoAudio.errorMsg, onShowToast]);
+
+  const handleToggleSelfMic = () => {
+    if (!isOnlineMode || selectedGame !== 'ludo') return;
+    if (!ludoAudio.isJoined) {
+      void ludoAudio.joinAudio();
+      onShowToast('Mic On');
+      return;
+    }
+    const willMute = !ludoAudio.isMicMuted;
+    ludoAudio.toggleMic();
+    onShowToast(willMute ? 'Mic Off' : 'Mic On');
+  };
+
+  const handleTogglePeerMute = (peerUid: string, peerName: string) => {
+    if (!peerUid) return;
+    const willMute = !ludoAudio.mutedPeerUids[peerUid];
+    ludoAudio.togglePeerMute(peerUid);
+    onShowToast(willMute ? `Muted ${peerName}` : `Unmuted ${peerName}`);
+  };
 
   const appendSystemChat = (id: string, text: string) => {
     setChatByMatch((prev) => ({
@@ -1140,38 +1310,38 @@ export const MeeiGamesHub: React.FC<{
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [chatByMatch, onlineMessages, activeMatchId]);
 
-  useEffect(() => {
-    publicChatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [publicMessages, view, gameChatTab]);
-
-  // Real-time Public Games Hub Chat Subscription
-  useEffect(() => {
-    if (!activeUid) {
-      setPublicMessages([]);
-      return;
-    }
-
-    const unsubscribe = subscribeToPublicLobbyChat(
-      (msgs) => {
-        setPublicMessages(msgs);
-      },
-      () => {
-        // Non-fatal fallback
-      }
-    );
-
-    return () => unsubscribe();
-  }, [activeUid]);
-
-  // Matchmaking wait timer
+  // Matchmaking wait timer, real directory player reel, & fast opponent cycling
   useEffect(() => {
     if (view !== 'matchmaking') return;
     setMmElapsed(0);
+    setMmReelIdx(0);
     const interval = window.setInterval(() => {
       setMmElapsed((s) => s + 1);
     }, 1000);
-    return () => window.clearInterval(interval);
+    const reelInterval = window.setInterval(() => {
+      setMmReelIdx((n) => n + 1);
+    }, 110);
+    return () => {
+      window.clearInterval(interval);
+      window.clearInterval(reelInterval);
+    };
   }, [view]);
+
+  useEffect(() => {
+    if (view !== 'matchmaking' || !activeUid) {
+      setMmDirectoryPlayers([]);
+      return;
+    }
+    const unsub = subscribeToChatDirectory(
+      (users) => {
+        setMmDirectoryPlayers(users.filter((u) => u.uid !== activeUid && u.displayName));
+      },
+      () => {
+        // Non-fatal fallback if directory unavailable
+      }
+    );
+    return () => unsub();
+  }, [view, activeUid]);
 
   // Real-time Total Live Player Tracker (presence subscription + cleanup)
   useEffect(() => {
@@ -1227,6 +1397,15 @@ export const MeeiGamesHub: React.FC<{
         setSelectedGame(match.gameType);
 
         if (match.status === 'waiting') {
+          if (match.gameType === 'ludo') {
+            setLudo(onlineMatchToLudoState(match));
+            setChess(null);
+            // Keep host on ludo-setup while copying room code before tapping Start Game
+            if (viewRef.current !== 'ludo-setup') {
+              setView('matchmaking');
+            }
+            return;
+          }
           setView('matchmaking');
           return;
         }
@@ -1286,10 +1465,12 @@ export const MeeiGamesHub: React.FC<{
     return () => unsubscribe();
   }, [isOnlineMode, activeMatchId, activeUid]);
 
-  // Real-time Firestore Match Chat Subscription
+  // Real-time Firestore Match Chat Subscription (also delivers Ludo emoji reactions)
   useEffect(() => {
     if (!isOnlineMode || !activeMatchId || !activeUid) {
       setOnlineMessages([]);
+      seenEmojiMsgIdsRef.current = new Set();
+      emojiInitMatchIdRef.current = null;
       return;
     }
 
@@ -1297,6 +1478,28 @@ export const MeeiGamesHub: React.FC<{
       activeMatchId,
       (msgs) => {
         setOnlineMessages(msgs);
+        const isInitialForMatch = emojiInitMatchIdRef.current !== activeMatchId;
+        if (isInitialForMatch) {
+          emojiInitMatchIdRef.current = activeMatchId;
+          const initSet = new Set<string>();
+          msgs.forEach((m) => {
+            if (m.text.startsWith(EMOJI_MSG_PREFIX)) initSet.add(m.id);
+          });
+          seenEmojiMsgIdsRef.current = initSet;
+          return;
+        }
+        msgs.forEach((m) => {
+          if (
+            m.text.startsWith(EMOJI_MSG_PREFIX) &&
+            !seenEmojiMsgIdsRef.current.has(m.id)
+          ) {
+            seenEmojiMsgIdsRef.current.add(m.id);
+            const emoji = m.text.slice(EMOJI_MSG_PREFIX.length).trim();
+            if (emoji && m.senderUid !== activeUid) {
+              triggerEmojiPop(m.senderUid, emoji);
+            }
+          }
+        });
       },
       () => {
         // Non-fatal if waiting room listener closes
@@ -1331,7 +1534,18 @@ export const MeeiGamesHub: React.FC<{
     }
   };
 
-  const startOnlineMatchmaking = async (gameType: GameType) => {
+  const openLudoSetup = () => {
+    setSelectedGame('ludo');
+    setLudoMode('2p');
+    setFriendRoomCode(null);
+    friendRoomAutoTriedRef.current = false;
+    setView('ludo-setup');
+  };
+
+  const startOnlineMatchmaking = async (
+    gameType: GameType,
+    maxPlayers: 2 | 4 = gameType === 'chess' ? 2 : 4
+  ) => {
     if (isConnecting) return;
     setIsConnecting(true);
     try {
@@ -1343,6 +1557,7 @@ export const MeeiGamesHub: React.FC<{
         uid: signedIn.uid,
         displayName: display,
         gameType,
+        maxPlayers,
         timeControlSec: gameType === 'chess' ? selectedChessTimeSec : undefined,
       });
 
@@ -1362,25 +1577,33 @@ export const MeeiGamesHub: React.FC<{
             id: `init_${match.matchId}`,
             sender: 'System',
             time: formatTimeNow(),
-            text: `Online Room ${match.matchId} ready. Share the code or wait for players!`,
+            text:
+              gameType === 'ludo'
+                ? `Ludo (${maxPlayers}P) Room ${match.matchId} ready — matching players…`
+                : `Online Room ${match.matchId} ready. Share the code or wait for players!`,
             system: true,
           },
         ],
       }));
 
-      if (match.status === 'playing') {
-        if (match.gameType === 'ludo') {
-          setLudo(onlineMatchToLudoState(match));
-          setChess(null);
+      if (gameType === 'ludo') {
+        setLudo(onlineMatchToLudoState(match));
+        setChess(null);
+        if (match.status === 'playing') {
+          setView('game');
+          onShowToast(`Matched! Ludo (${maxPlayers}P) started`);
         } else {
-          setChess(onlineMatchToChessState(match));
-          setLudo(null);
+          setView('matchmaking');
+          onShowToast(`Matching ${match.participantUids.length}/${maxPlayers} players…`);
         }
+      } else if (match.status === 'playing') {
+        setChess(onlineMatchToChessState(match));
+        setLudo(null);
         setView('game');
-        onShowToast(`Matched! Playing ${gameType.toUpperCase()} online`);
+        onShowToast('Matched! Playing CHESS online');
       } else {
         setView('matchmaking');
-        onShowToast(`Room ${match.matchId} created — waiting for players`);
+        onShowToast(`Room ${match.matchId} created — waiting for opponent`);
       }
     } catch {
       onShowToast('Could not connect to online matchmaking');
@@ -1417,14 +1640,19 @@ export const MeeiGamesHub: React.FC<{
       setOnlineMatch(match);
       setRoomCodeInput('');
 
-      if (match.status === 'playing') {
-        if (match.gameType === 'ludo') {
-          setLudo(onlineMatchToLudoState(match));
-          setChess(null);
+      if (match.gameType === 'ludo') {
+        setLudo(onlineMatchToLudoState(match));
+        setChess(null);
+        if (match.status === 'playing') {
+          setView('game');
+          onShowToast(`Joined ${match.matchId}! Game started`);
         } else {
-          setChess(onlineMatchToChessState(match));
-          setLudo(null);
+          setView('matchmaking');
+          onShowToast(`Joined room ${match.matchId}`);
         }
+      } else if (match.status === 'playing') {
+        setChess(onlineMatchToChessState(match));
+        setLudo(null);
         setView('game');
         onShowToast(`Joined ${match.matchId}!`);
       } else {
@@ -1438,64 +1666,85 @@ export const MeeiGamesHub: React.FC<{
     }
   };
 
-  const launchLocalMatch = (gameType: GameType) => {
-    const newId = `local_${gameType}_${Date.now().toString(36)}`;
-    resultShownForMatchRef.current = null;
-    botBusyRef.current = false;
-    setIsOnlineMode(false);
-    setOnlineMatch(null);
-    setActiveMatchId(newId);
-    setSelectedGame(gameType);
-    setSimDisconnected(false);
-    setResultModal(null);
+  const createLudoFriendRoomInline = async (autoOpenGame = false) => {
+    if (friendRoomCreating || isConnecting) return;
+    setFriendRoomCreating(true);
+    try {
+      const signedIn = await ensureSignedInUser();
+      if (!signedIn) return;
 
-    if (gameType === 'ludo') {
-      setLudo(createInitialLudoState(shortPlayer));
+      const display = signedIn.displayName || shortPlayer;
+      const match = await createPrivateFriendMatch({
+        uid: signedIn.uid,
+        displayName: display,
+        gameType: 'ludo',
+        maxPlayers: 2,
+      });
+
+      resultShownForMatchRef.current = null;
+      botBusyRef.current = false;
+      setResultModal(null);
+      setSimDisconnected(false);
+      setIsOnlineMode(true);
+      setSelectedGame('ludo');
+      setActiveMatchId(match.matchId);
+      setOnlineMatch(match);
+      setFriendRoomCode(match.matchId);
+      setLudo(onlineMatchToLudoState(match));
       setChess(null);
-    } else {
-      setChess(createInitialChessState(selectedChessTimeSec));
-      setLudo(null);
+
+      setChatByMatch((prev) => ({
+        ...prev,
+        [match.matchId]: [
+          {
+            id: `init_${match.matchId}`,
+            sender: 'System',
+            time: formatTimeNow(),
+            text: `Friend Room ${match.matchId} created! Share the code with your friend.`,
+            system: true,
+          },
+        ],
+      }));
+
+      if (autoOpenGame) {
+        setView(match.status === 'playing' ? 'game' : 'matchmaking');
+        onShowToast(`Share code ${match.matchId} — game starts when friend joins`);
+      } else {
+        onShowToast(`Room Code ready: ${match.matchId}`);
+      }
+    } catch {
+      onShowToast('Could not create Friend Room');
+    } finally {
+      setFriendRoomCreating(false);
     }
-
-    setChatByMatch((prev) => ({
-      ...prev,
-      [newId]: [
-        {
-          id: `init_${newId}`,
-          sender: 'System',
-          time: formatTimeNow(),
-          text: `Offline practice match started.`,
-          system: true,
-        },
-      ],
-    }));
-
-    setView('game');
-    onShowToast(`Started ${gameType.toUpperCase()} vs Bot`);
   };
+
+  // Auto-generate a Friend Room code when user selects Friends on Ludo setup
+  useEffect(() => {
+    if (
+      view === 'ludo-setup' &&
+      ludoMode === 'friends' &&
+      activeUid &&
+      !friendRoomCode &&
+      !friendRoomCreating &&
+      !friendRoomAutoTriedRef.current
+    ) {
+      friendRoomAutoTriedRef.current = true;
+      void createLudoFriendRoomInline(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, ludoMode, activeUid, friendRoomCode, friendRoomCreating]);
 
   useEffect(() => {
     if (!initialGame) return;
-    launchLocalMatch(initialGame);
+    if (initialGame === 'ludo') {
+      openLudoSetup();
+    } else {
+      void startOnlineMatchmaking(initialGame, 2);
+    }
     onConsumedInitialGame?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialGame]);
-
-  const cancelMatchmaking = async () => {
-    if (isOnlineMode && activeMatchId && onlineMatch?.hostUid === activeUid) {
-      try {
-        await cancelWaitingMatch(activeMatchId);
-      } catch {
-        // Ignore if already started
-      }
-    }
-    setIsOnlineMode(false);
-    setOnlineMatch(null);
-    setActiveMatchId(null);
-    setSelectedGame(null);
-    setView('home');
-    onShowToast('Left match lobby');
-  };
 
   const handleCopyRoomCode = async () => {
     if (!activeMatchId) return;
@@ -1506,6 +1755,29 @@ export const MeeiGamesHub: React.FC<{
       window.setTimeout(() => setCopiedCode(false), 1800);
     } catch {
       onShowToast(`Room Code: ${activeMatchId}`);
+    }
+  };
+
+  const handleInviteFriend = async () => {
+    if (!activeMatchId || !selectedGame) return;
+    const gameLabel = selectedGame === 'ludo' ? 'Ludo' : 'Chess';
+    const inviteText = `Join my MEEi Games ${gameLabel} room! Enter Room Code in Join Friend: ${activeMatchId}`;
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `MEEi Games · ${gameLabel} Invite`,
+          text: inviteText,
+        });
+        return;
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return;
+    }
+    try {
+      await navigator.clipboard.writeText(inviteText);
+      onShowToast(`Invite copied! Send code ${activeMatchId} to your friend`);
+    } catch {
+      onShowToast(`Share Room Code: ${activeMatchId}`);
     }
   };
 
@@ -1599,7 +1871,7 @@ export const MeeiGamesHub: React.FC<{
     }
 
     const bonusRoll = ludo.diceValue === 6;
-    const nextTurnIdx = bonusRoll ? ludo.turnIdx : (ludo.turnIdx + 1) % 4;
+    const nextTurnIdx = bonusRoll ? ludo.turnIdx : (ludo.turnIdx + 1) % activeSeatCount;
     const nextInstruction = captureNote
       ? `${captureNote} ${nextPlayers[nextTurnIdx].username}'s turn.`
       : bonusRoll
@@ -1631,6 +1903,10 @@ export const MeeiGamesHub: React.FC<{
 
   const rollLudoDice = () => {
     if (!ludo || ludo.gameOver || ludo.rollingAnim || ludo.diceRolled) return;
+    if (isOnlineMode && onlineMatch?.status === 'waiting') {
+      onShowToast('Waiting for players to join…');
+      return;
+    }
     if (simDisconnected) {
       onShowToast('Reconnect to roll dice');
       return;
@@ -1671,7 +1947,14 @@ export const MeeiGamesHub: React.FC<{
 
   // Auto pass when rolled & zero movable tokens, or bot turn automation
   useEffect(() => {
-    if (view !== 'game' || selectedGame !== 'ludo' || !ludo || ludo.gameOver || simDisconnected) {
+    if (
+      view !== 'game' ||
+      selectedGame !== 'ludo' ||
+      !ludo ||
+      ludo.gameOver ||
+      simDisconnected ||
+      (isOnlineMode && onlineMatch?.status === 'waiting')
+    ) {
       return;
     }
 
@@ -1690,7 +1973,7 @@ export const MeeiGamesHub: React.FC<{
       const movable = getMovableTokens(ludo, ludo.turnIdx);
       if (movable.length === 0) {
         const timer = window.setTimeout(() => {
-          const nextTurnIdx = (ludo.turnIdx + 1) % 4;
+          const nextTurnIdx = (ludo.turnIdx + 1) % activeSeatCount;
           const nextInstruction = `${ludo.players[nextTurnIdx].username}'s turn to roll.`;
           setLudo((prev) =>
             prev && !prev.gameOver
@@ -1735,7 +2018,7 @@ export const MeeiGamesHub: React.FC<{
         window.clearTimeout(timer);
       };
     }
-  }, [ludo, view, selectedGame, simDisconnected, isOnlineMode, mySeatIdx, isHost, activeMatchId]);
+  }, [ludo, view, selectedGame, simDisconnected, isOnlineMode, onlineMatch?.status, mySeatIdx, isHost, activeMatchId, activeSeatCount]);
 
   // =====================================================================
   // CHESS MOVE FINALIZATION + ONLINE SYNC + OPTIONAL BOT
@@ -1927,13 +2210,9 @@ export const MeeiGamesHub: React.FC<{
     return () => window.clearInterval(id);
   }, [view, selectedGame, chess, simDisconnected, isOnlineMode, activeMatchId]);
 
-  // Optional Black Bot move (Local or Online Bot-Filled Seat)
-  const isOnlineBlackBot =
-    isOnlineMode &&
-    isHost &&
-    Boolean(onlineMatch?.playerIsBot?.[1]) &&
-    onlineMatch?.status === 'playing';
-  const shouldBotPlayBlack = isOnlineMode ? isOnlineBlackBot : chessBotEnabled;
+  // Online-only multiplayer (robots disabled)
+  const isOnlineBlackBot = false;
+  const shouldBotPlayBlack = isOnlineBlackBot;
 
   useEffect(() => {
     if (
@@ -2017,8 +2296,8 @@ export const MeeiGamesHub: React.FC<{
         onShowToast(`Waiting for ${oppName}'s move`);
         return;
       }
-    } else if (chessBotEnabled && chess.turn === 'b') {
-      onShowToast('Waiting for Black bot move');
+    } else if (chess.turn === 'b') {
+      onShowToast('Waiting for Black move');
       return;
     }
 
@@ -2109,848 +2388,733 @@ export const MeeiGamesHub: React.FC<{
     }));
   };
 
-  const handleSendPublicChat = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const clean = sanitizeChatText(publicChatInput);
-    if (!clean) return;
-
-    const now = Date.now();
-    if (now - lastPublicChatAtRef.current < 900) {
-      onShowToast('Slow down — wait a second between messages');
-      return;
-    }
-
-    const signedIn = activeUid ? auth.currentUser : await ensureSignedInUser();
-    const senderUid = signedIn?.uid || activeUid;
-    if (!senderUid) return;
-
-    const senderDisplay =
-      (signedIn?.displayName?.split(' ')[0] || shortPlayer).slice(0, 24) || 'Player';
-    lastPublicChatAtRef.current = now;
-    setPublicChatInput('');
-
-    try {
-      await sendPublicLobbyMessage({
-        senderUid,
-        senderName: senderDisplay,
-        text: clean,
-      });
-    } catch {
-      onShowToast('Could not send public message');
-    }
-  };
-
-  const renderPublicChatCard = (showShareRoomBtn = false) => (
-    <div
-      style={{
-        backgroundColor: theme.cardBg,
-        borderColor: theme.borderSubtle,
-        borderRadius: `${theme.radius}px`,
-      }}
-      className="border p-3 space-y-2.5 shadow-md"
-    >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <MessageSquare className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          <span className="text-xs font-bold truncate" style={{ color: theme.textPrimary }}>
-            Public Games Chat
-          </span>
-          <span className="px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-400/30 shrink-0">
-            All Players
-          </span>
-        </div>
-        {showShareRoomBtn && activeMatchId && activeUid && (
-          <button
-            type="button"
-            onClick={() => {
-              sendPublicLobbyMessage({
-                senderUid: activeUid,
-                senderName: shortPlayer,
-                text: `Join my ${selectedGame?.toUpperCase() || 'Game'} room! Code: ${activeMatchId}`,
-              }).catch(() => {});
-            }}
-            className="px-2 py-1 rounded-lg bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35 text-[10px] font-bold shrink-0"
-          >
-            Post Code
-          </button>
-        )}
-      </div>
-
-      {!activeUid ? (
-        <div
-          style={{ backgroundColor: theme.elevBg }}
-          className="rounded-xl p-3 text-center space-y-2"
-        >
-          <p className="text-[11px]" style={{ color: theme.textMuted }}>
-            Sign in with Gmail to read and chat live with all MEEi Games players.
-          </p>
-          <button
-            type="button"
-            onClick={() => ensureSignedInUser()}
-            className="px-3.5 py-1.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[11px] font-bold"
-          >
-            Join Public Chat
-          </button>
-        </div>
-      ) : (
-        <>
-          <div className="h-32 overflow-y-auto no-scrollbar space-y-1.5 pr-0.5">
-            {publicMessages.length === 0 ? (
-              <p className="text-[11px] text-center py-8" style={{ color: theme.textMuted }}>
-                No messages yet — say hi to everyone!
-              </p>
-            ) : (
-              publicMessages.map((m) => {
-                const isMe = m.senderUid === activeUid;
-                const timeStr = new Date(m.createdAtMs).toLocaleTimeString([], {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                });
-                return (
-                  <div
-                    key={m.id}
-                    style={{ backgroundColor: theme.elevBg }}
-                    className="text-[13.5px] font-semibold px-3 py-2 rounded-xl flex items-baseline justify-between gap-2"
-                  >
-                    <div className="min-w-0 break-words">
-                      <span
-                        className="font-extrabold"
-                        style={{ color: isMe ? theme.accentColor : theme.textPrimary }}
-                      >
-                        {m.senderName}
-                        {isMe ? ' (You)' : ''}:{' '}
-                      </span>
-                      <span className="font-semibold" style={{ color: theme.textPrimary }}>
-                        {m.text}
-                      </span>
-                    </div>
-                    <span className="text-[10px] font-semibold shrink-0" style={{ color: theme.textMuted }}>
-                      {timeStr}
-                    </span>
-                  </div>
-                );
-              })
-            )}
-            <div ref={publicChatEndRef} />
-          </div>
-
-          <form onSubmit={handleSendPublicChat} className="flex items-center gap-1.5">
-            <input
-              type="text"
-              maxLength={160}
-              value={publicChatInput}
-              onChange={(e) => setPublicChatInput(e.target.value)}
-              placeholder="Chat with everyone on MEEi Games..."
-              style={{
-                backgroundColor: theme.canvasBg,
-                borderColor: theme.borderSubtle,
-                color: theme.textPrimary,
-              }}
-              className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-xs outline-none"
-            />
-            <button
-              type="submit"
-              aria-label="Send public chat"
-              className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
-            >
-              <Send className="w-3.5 h-3.5" />
-            </button>
-          </form>
-        </>
-      )}
-    </div>
-  );
-
   const localMessages = activeMatchId ? chatByMatch[activeMatchId] || [] : [];
   const combinedOnlineChat: ChatMsg[] = [
     ...localMessages,
-    ...onlineMessages.map((m) => ({
-      id: m.id,
-      sender: m.senderUid === activeUid ? `${m.senderName} (You)` : m.senderName,
-      time: new Date(m.createdAtMs).toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-      text: m.text,
-      system: false,
-    })),
+    ...onlineMessages
+      .filter((m) => !m.text.startsWith(EMOJI_MSG_PREFIX))
+      .map((m) => ({
+        id: m.id,
+        sender: m.senderUid === activeUid ? `${m.senderName} (You)` : m.senderName,
+        time: new Date(m.createdAtMs).toLocaleTimeString([], {
+          hour: '2-digit',
+          minute: '2-digit',
+        }),
+        text: m.text,
+        system: false,
+      })),
   ];
   const currentMessages = isOnlineMode ? combinedOnlineChat : localMessages;
 
+  const LUDO_POSTER_SRC =
+    '/assets/aistudio/file_00000000ef688211bbdc12e392e7d1f2_556881ea.png';
+  const CHESS_POSTER_SRC =
+    '/assets/aistudio/file_00000000099882119950fb85d17676db_33d2458e.png';
+  const liveDisplayCount = activeUid ? Math.max(1, livePlayerCount) : 0;
+
   return (
-    <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-8 relative">
-      {/* Top Sticky Header */}
-      <div
+    <div
+      className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar pb-8 relative bg-[#120B07]"
+      style={{
+        backgroundImage:
+          view === 'home'
+            ? 'radial-gradient(ellipse 95% 42% at 50% 0%, rgba(229, 185, 107, 0.16) 0%, rgba(92, 54, 22, 0.12) 40%, rgba(18, 11, 7, 0) 76%)'
+            : undefined,
+      }}
+    >
+      {/* Top Sticky Header (hidden during full-screen Ludo gameplay) */}
+      {!(view === 'game' && selectedGame === 'ludo') && (
+      <header
         className={`sticky top-0 z-20 px-4 ${
-          isStandaloneMobile ? 'pt-3' : 'pt-10'
-        } pb-3 border-b backdrop-blur-md flex items-center justify-between gap-2`}
-        style={{
-          backgroundColor: `${theme.canvasBg}E8`,
-          borderColor: theme.borderSubtle,
-        }}
+          isStandaloneMobile ? 'pt-3.5' : 'pt-10'
+        } pb-3 border-b border-[#E5B96B]/22 bg-[#140D09]/92 backdrop-blur-md`}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          <div className="w-7 h-7 rounded-lg golden-shine-btn flex items-center justify-center text-[#1A0E07] font-extrabold text-xs shadow-sm shrink-0">
-            M
-          </div>
-          <div className="min-w-0">
-            <h1
-              className="font-serif text-lg font-bold leading-tight truncate"
-              style={{ color: theme.textPrimary }}
-            >
-              MEEi GAMES
-            </h1>
-            <p className="text-[10px] truncate" style={{ color: theme.textMuted }}>
-              Online Multiplayer · Ludo &amp; Chess
-            </p>
-          </div>
-        </div>
+        <div className="w-full max-w-4xl mx-auto flex items-center justify-between gap-3">
+          <h1 className="font-serif text-[20px] sm:text-[22px] font-bold tracking-tight text-[#FAF3E8] whitespace-nowrap shrink-0 leading-none">
+            MEEi Games
+          </h1>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          {/* Total Live Player Tracker (upper right across from MEEi GAMES) */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!activeUid) {
-                ensureSignedInUser();
-              } else {
-                const count = Math.max(1, livePlayerCount);
-                onShowToast(
-                  `${count} ${count === 1 ? 'player' : 'players'} live in MEEi Games`
-                );
-              }
-            }}
-            aria-label="Total live players"
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              color: theme.textPrimary,
-            }}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold shrink-0 min-h-[34px] hover:opacity-90 transition-opacity"
-          >
-            <span className="relative flex h-2 w-2 shrink-0">
-              <span
-                className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                  activeUid ? 'bg-emerald-400' : 'bg-amber-400'
-                }`}
-              />
-              <span
-                className={`relative inline-flex rounded-full h-2 w-2 ${
-                  activeUid ? 'bg-emerald-500' : 'bg-amber-500'
-                }`}
-              />
-            </span>
-            <Users className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-            <span className="tabular-nums">
-              {activeUid ? Math.max(1, livePlayerCount) : 0}
-            </span>
-            <span className="text-[10px] font-semibold" style={{ color: theme.textMuted }}>
-              Live
-            </span>
-          </button>
-
-          {view !== 'home' && (
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Total Live Users Tracker (upper right) */}
             <button
               type="button"
               onClick={() => {
-                if (view === 'game') setShowExitModal(true);
-                else cancelMatchmaking();
+                if (!activeUid) {
+                  ensureSignedInUser();
+                } else {
+                  const count = Math.max(1, livePlayerCount);
+                  onShowToast(
+                    `${count} ${count === 1 ? 'player' : 'players'} live in MEEi Games`
+                  );
+                }
               }}
-              style={{
-                backgroundColor: theme.cardBg,
-                borderColor: theme.borderSubtle,
-                color: theme.textPrimary,
-              }}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-[11px] font-semibold shrink-0 min-h-[34px]"
+              aria-label={`Total Live Users: ${liveDisplayCount}`}
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#1F150E] border border-[#E5B96B]/30 text-[#FAF3E8] hover:border-[#E5B96B]/60 active:scale-[0.98] transition-all shrink-0 min-h-[36px] whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5D680]"
             >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>Hub</span>
+              <Users className="w-3.5 h-3.5 text-[#E5B96B] shrink-0" aria-hidden="true" />
+              <span
+                className={`${
+                  view !== 'home' ? 'hidden sm:inline' : 'inline'
+                } text-[11px] font-semibold text-[#D9C6AE]`}
+              >
+                Total Live Users
+              </span>
+              <span className="text-[12px] font-extrabold tabular-nums text-[#F5D680]">
+                {liveDisplayCount}
+              </span>
             </button>
-          )}
+
+            {view === 'ludo-setup' && (
+              <button
+                type="button"
+                onClick={() => setView('home')}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#1F150E] border border-[#E5B96B]/30 text-[#FAF3E8] hover:border-[#E5B96B]/60 text-[11px] font-semibold shrink-0 min-h-[36px] whitespace-nowrap cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#E5B96B]" />
+                <span>Back</span>
+              </button>
+            )}
+
+            {view === 'game' && (
+              <button
+                type="button"
+                onClick={() => setShowExitModal(true)}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#1F150E] border border-[#E5B96B]/30 text-[#FAF3E8] hover:border-[#E5B96B]/60 text-[11px] font-semibold shrink-0 min-h-[36px] whitespace-nowrap cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5 text-[#E5B96B]" />
+                <span>Hub</span>
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
+      )}
 
       {/* ================================================================= */}
       {/* VIEW 1: GAMES HOME HUB                                            */}
       {/* ================================================================= */}
       {view === 'home' && (
-        <div className="px-3.5 mt-4 space-y-4">
-          {/* Player Online Status Strip */}
-          <div
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius + 4}px`,
-            }}
-            className="border px-3.5 sm:px-4 py-3 flex flex-wrap items-center justify-between gap-2 shadow-sm"
-          >
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Globe className="w-5 h-5 text-emerald-400 shrink-0" />
-              <div className="min-w-0">
-                <p className="text-xs font-extrabold truncate" style={{ color: theme.textPrimary }}>
-                  {activeUid ? `Online as ${shortPlayer}` : 'Sign in with Gmail to Match Online'}
-                </p>
-                <p className="text-[11px] font-medium truncate" style={{ color: theme.textSecondary }}>
-                  {activeUid
-                    ? 'Auto-match with real players or share a Room Code'
-                    : 'Tap Find Online Match below to sign in & play'}
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span
-                className="px-2 py-1 rounded-full text-[9.5px] font-bold border"
-                style={{
-                  borderColor: theme.borderSubtle,
-                  backgroundColor: theme.elevBg,
-                  color: userPrivacy.hideTestingGameplayInProfile ? theme.textMuted : theme.accentColor,
-                }}
-                title="Controlled in Settings → Privacy"
-              >
-                {userPrivacy.hideTestingGameplayInProfile ? 'Hidden on Profile' : 'Shown on Profile'}
-              </span>
-              <span
-                className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${
-                  activeUid
-                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-400/30'
-                    : 'bg-amber-500/15 text-amber-300 border border-amber-400/30'
-                }`}
-              >
-                {activeUid ? 'Ready' : 'Guest'}
-              </span>
-            </div>
-          </div>
-
-          {/* CARD 1: LUDO (Medium-Large Card) */}
-          <article
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius + 6}px`,
-            }}
-            className="border overflow-hidden shadow-xl"
-          >
-            <div className="relative min-h-[168px] w-full bg-gradient-to-br from-[#281910] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between gap-2 overflow-hidden">
-              <div className="z-10 space-y-1.5 max-w-[60%] min-w-0">
-                <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-[#F4C96B]">
-                  4 Players · ONLINE &amp; FREE
-                </span>
-                <h2 className="text-2xl font-black tracking-tight text-[#FBF6EF]">
-                  LUDO
-                </h2>
-                <p className="text-xs font-semibold text-[#F3E5D0]/90 leading-snug">
-                  Classic 4-color token race with real-time online opponents &amp; live chat.
-                </p>
-              </div>
-
-              <svg
-                className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 drop-shadow-xl"
-                viewBox="0 0 120 120"
-                fill="none"
-                aria-hidden="true"
-              >
-                <rect
-                  x="8"
-                  y="8"
-                  width="104"
-                  height="104"
-                  rx="16"
-                  fill="#FFFFFF"
-                  stroke="#ECC63B"
-                  strokeWidth="3"
+        <div className="@container w-full max-w-4xl mx-auto px-4 mt-5 space-y-5">
+          {/* Primary Game Cards: Ludo First, Chess Second */}
+          <div className="grid grid-cols-1 @2xl:grid-cols-2 gap-5">
+            {/* CARD 1: LUDO */}
+            <article className="flex flex-col h-full rounded-[20px] bg-gradient-to-b from-[#231811] to-[#170F0A] border border-[#E5B96B]/32 overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
+              <div className="relative w-full aspect-[1808/870] overflow-hidden bg-[#1A1009] border-b border-[#E5B96B]/22 shrink-0">
+                {!posterErrors.ludo ? (
+                  <img
+                    src={LUDO_POSTER_SRC}
+                    alt="Ludo game poster"
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
+                    onError={() => setPosterErrors((prev) => ({ ...prev, ludo: true }))}
+                    className="w-full h-full object-cover object-center block select-none"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#2E1D12] via-[#1C120B] to-[#120B07] flex items-center justify-center">
+                    <span className="font-serif text-3xl font-bold tracking-wide text-[#F5D680]">
+                      LUDO
+                    </span>
+                  </div>
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#170F0A]/75 to-transparent"
                 />
-                <rect x="14" y="14" width="38" height="38" rx="4" fill="#089C44" />
-                <rect x="68" y="14" width="38" height="38" rx="4" fill="#F4DC1E" />
-                <rect x="14" y="68" width="38" height="38" rx="4" fill="#E12026" />
-                <rect x="68" y="68" width="38" height="38" rx="4" fill="#188AE2" />
-                <rect x="20" y="20" width="26" height="26" rx="3" fill="#FFFFFF" />
-                <rect x="74" y="20" width="26" height="26" rx="3" fill="#FFFFFF" />
-                <rect x="20" y="74" width="26" height="26" rx="3" fill="#FFFFFF" />
-                <rect x="74" y="74" width="26" height="26" rx="3" fill="#FFFFFF" />
-                <polygon points="48,48 72,48 60,60" fill="#F4DC1E" />
-                <polygon points="72,48 72,72 60,60" fill="#188AE2" />
-                <polygon points="72,72 48,72 60,60" fill="#E12026" />
-                <polygon points="48,72 48,48 60,60" fill="#089C44" />
-                <circle cx="33" cy="33" r="5" fill="#089C44" />
-                <circle cx="87" cy="33" r="5" fill="#F4DC1E" />
-                <circle cx="33" cy="87" r="5" fill="#E12026" />
-                <circle cx="87" cy="87" r="5" fill="#188AE2" />
-              </svg>
-            </div>
-
-            <div className="p-4 flex items-center justify-between gap-2.5">
-              <button
-                type="button"
-                onClick={() => launchLocalMatch('ludo')}
-                style={{
-                  backgroundColor: theme.elevBg,
-                  color: theme.textPrimary,
-                }}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold min-h-[46px]"
-              >
-                vs Bot
-              </button>
-              <button
-                type="button"
-                disabled={isConnecting}
-                onClick={() => startOnlineMatchmaking('ludo')}
-                className="flex-1 px-4 py-2.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[13px] font-extrabold shadow-md active:scale-95 transition-transform min-h-[46px] flex items-center justify-center gap-1.5 disabled:opacity-60"
-              >
-                <Users className="w-4 h-4" />
-                <span>{isConnecting && selectedGame === 'ludo' ? 'Matching…' : 'Play Ludo Online'}</span>
-              </button>
-            </div>
-          </article>
-
-          {/* CARD 2: CHESS (Medium-Large Card) */}
-          <article
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius + 6}px`,
-            }}
-            className="border overflow-hidden shadow-xl"
-          >
-            <div className="relative min-h-[168px] w-full bg-gradient-to-br from-[#24160E] via-[#1C120C] to-[#120B07] border-b border-[#E6B84C]/25 p-4 flex items-center justify-between gap-2 overflow-hidden">
-              <div className="z-10 space-y-1.5 max-w-[60%] min-w-0">
-                <span className="inline-block text-[10.5px] font-extrabold uppercase tracking-wider text-[#F4C96B]">
-                  2 Players · ONLINE &amp; FREE
-                </span>
-                <h2 className="text-2xl font-black tracking-tight text-[#FBF6EF]">
-                  CHESS
-                </h2>
-                <p className="text-xs font-semibold text-[#F3E5D0]/90 leading-snug">
-                  Live 1v1 ranked rules: castling, en passant, promotion &amp; checkmate.
-                </p>
               </div>
 
-              <div className="w-24 h-24 sm:w-28 sm:h-28 shrink-0 rounded-xl p-1.5 bg-[#87A65C] shadow-xl grid grid-cols-4 grid-rows-4 overflow-hidden relative">
-                {Array.from({ length: 16 }, (_, idx) => {
-                  const rr = Math.floor(idx / 4);
-                  const cc = idx % 4;
-                  const light = (rr + cc) % 2 === 0;
-                  return (
-                    <div
-                      key={idx}
-                      style={{ backgroundColor: light ? '#FFFFFF' : '#87A65C' }}
-                    />
-                  );
-                })}
-                <div className="absolute inset-2 flex items-center justify-center">
-                  <ChessPieceSvg type="n" color="b" className="w-14 h-14" />
-                </div>
+              <div className="p-3.5 sm:p-4 bg-[#170F0A] mt-auto">
+                <button
+                  type="button"
+                  disabled={isConnecting}
+                  aria-busy={isConnecting && selectedGame === 'ludo'}
+                  onClick={openLudoSetup}
+                  className="golden-shine-btn w-full h-[50px] px-6 rounded-[12px] border border-[#FFF2BE]/80 text-[#140B04] text-[15px] font-extrabold tracking-[0.02em] shadow-[0_8px_22px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[1.06] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5D680] transition-all duration-150 flex items-center justify-center whitespace-nowrap cursor-pointer disabled:opacity-70"
+                >
+                  Play Ludo
+                </button>
               </div>
-            </div>
+            </article>
 
-            {/* Pre-Match Chess Time Control Selector (3 / 5 / 10 / 15 Min) */}
-            <div className="px-4 pt-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-bold inline-flex items-center gap-1.5" style={{ color: theme.textSecondary }}>
-                  <Clock className="w-3.5 h-3.5 text-[#F4C96B]" />
-                  <span>Select Match Clock (Global Matching)</span>
-                </span>
-                <span className="font-mono font-extrabold text-[#F4C96B]">
-                  {Math.round(selectedChessTimeSec / 60)} min
-                </span>
+            {/* CARD 2: CHESS */}
+            <article className="flex flex-col h-full rounded-[20px] bg-gradient-to-b from-[#231811] to-[#170F0A] border border-[#E5B96B]/32 overflow-hidden shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
+              <div className="relative w-full aspect-[1808/870] overflow-hidden bg-[#1A1009] border-b border-[#E5B96B]/22 shrink-0">
+                {!posterErrors.chess ? (
+                  <img
+                    src={CHESS_POSTER_SRC}
+                    alt="Chess game poster"
+                    referrerPolicy="no-referrer"
+                    loading="eager"
+                    decoding="async"
+                    onError={() => setPosterErrors((prev) => ({ ...prev, chess: true }))}
+                    className="w-full h-full object-cover object-center block select-none"
+                  />
+                ) : (
+                  <div className="w-full h-full bg-gradient-to-br from-[#2E1D12] via-[#1C120B] to-[#120B07] flex items-center justify-center">
+                    <span className="font-serif text-3xl font-bold tracking-wide text-[#F5D680]">
+                      CHESS
+                    </span>
+                  </div>
+                )}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-t from-[#170F0A]/75 to-transparent"
+                />
               </div>
-              <div className="grid grid-cols-4 gap-2">
-                {CHESS_TIME_CONTROLS.map((opt) => (
-                  <button
-                    key={opt.sec}
-                    type="button"
-                    onClick={() => setSelectedChessTimeSec(opt.sec)}
-                    style={
-                      selectedChessTimeSec === opt.sec
-                        ? {
-                            backgroundColor: '#F4C96B',
-                            color: '#1A0E07',
-                            borderColor: '#FFF0A8',
-                          }
-                        : {
-                            backgroundColor: theme.elevBg,
-                            color: theme.textPrimary,
-                            borderColor: theme.borderSubtle,
-                          }
-                    }
-                    className="py-2 rounded-xl border text-xs font-extrabold cursor-pointer transition-colors"
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+
+              <div className="p-3.5 sm:p-4 bg-[#170F0A] mt-auto">
+                <button
+                  type="button"
+                  disabled={isConnecting}
+                  aria-busy={isConnecting && selectedGame === 'chess'}
+                  onClick={() => startOnlineMatchmaking('chess', 2)}
+                  className="golden-shine-btn w-full h-[50px] px-6 rounded-[12px] border border-[#FFF2BE]/80 text-[#140B04] text-[15px] font-extrabold tracking-[0.02em] shadow-[0_8px_22px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[1.06] active:scale-[0.985] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#F5D680] transition-all duration-150 flex items-center justify-center whitespace-nowrap cursor-pointer disabled:opacity-70"
+                >
+                  Play Chess
+                </button>
               </div>
-            </div>
-
-            <div className="p-4 flex items-center justify-between gap-2.5">
-              <button
-                type="button"
-                onClick={() => launchLocalMatch('chess')}
-                style={{
-                  backgroundColor: theme.elevBg,
-                  color: theme.textPrimary,
-                }}
-                className="px-4 py-2.5 rounded-xl text-xs font-bold min-h-[46px]"
-              >
-                vs Bot ({Math.round(selectedChessTimeSec / 60)}m)
-              </button>
-              <button
-                type="button"
-                disabled={isConnecting}
-                onClick={() => startOnlineMatchmaking('chess')}
-                className="flex-1 px-4 py-2.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[13px] font-extrabold shadow-md active:scale-95 transition-transform min-h-[46px] flex items-center justify-center gap-1.5 disabled:opacity-60"
-              >
-                <Users className="w-4 h-4" />
-                <span>
-                  {isConnecting && selectedGame === 'chess'
-                    ? 'Matching…'
-                    : `Play Online (${Math.round(selectedChessTimeSec / 60)}m)`}
-                </span>
-              </button>
-            </div>
-          </article>
-
-          {/* JOIN BY ROOM CODE */}
-          <form
-            onSubmit={handleJoinByCode}
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius}px`,
-            }}
-            className="border p-3 space-y-2"
-          >
-            <div className="flex items-center gap-1.5">
-              <Hash className="w-3.5 h-3.5 text-[#F4C96B]" />
-              <p className="text-xs font-bold" style={{ color: theme.textPrimary }}>
-                Join Friend&apos;s Room Code
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={roomCodeInput}
-                onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-                placeholder="e.g. LUDO_4K8M2P"
-                style={{
-                  backgroundColor: theme.canvasBg,
-                  borderColor: theme.borderSubtle,
-                  color: theme.textPrimary,
-                }}
-                className="flex-1 min-w-0 h-10 px-3 rounded-xl border text-xs font-mono uppercase outline-none"
-              />
-              <button
-                type="submit"
-                disabled={isConnecting}
-                className="h-10 px-4 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold shrink-0 disabled:opacity-60"
-              >
-                Join
-              </button>
-            </div>
-          </form>
-
-          {/* PUBLIC GAMES LOBBY CHAT */}
-          {renderPublicChatCard(false)}
+            </article>
+          </div>
         </div>
       )}
 
       {/* ================================================================= */}
-      {/* VIEW 2: REAL-TIME ONLINE MATCHMAKING LOBBY                        */}
+      {/* VIEW 1B: LUDO MODE SETUP (2 PLAYERS, 4 PLAYERS, FRIENDS)          */}
       {/* ================================================================= */}
-      {view === 'matchmaking' && selectedGame && (
-        <div className="px-3.5 mt-4">
-          <div
-            style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius + 4}px`,
-            }}
-            className="border p-4 space-y-4 shadow-xl"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-rose-400">
-                {selectedGame.toUpperCase()} · {selectedGame === 'ludo' ? '4 PLAYERS' : '2 PLAYERS'}
-              </span>
-              <span className="text-[11px] font-semibold tabular-nums text-amber-400">
-                Waiting {mmElapsed}s
-              </span>
+      {view === 'ludo-setup' && (
+        <div className="w-full max-w-md mx-auto px-4 mt-5 space-y-4">
+          <div className="rounded-[22px] bg-gradient-to-b from-[#231811] to-[#170F0A] border border-[#E5B96B]/34 p-4 sm:p-5 space-y-5 shadow-[0_14px_34px_rgba(0,0,0,0.52)]">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-serif text-[20px] font-bold text-[#FAF3E8] leading-tight">
+                  Play Ludo
+                </h2>
+                <p className="text-[12px] text-[#C8B299] mt-0.5">
+                  Choose players mode to start matching
+                </p>
+              </div>
+              <div className="w-10 h-10 rounded-xl bg-[#2A1C12] border border-[#E5B96B]/35 flex items-center justify-center text-lg shrink-0">
+                🎲
+              </div>
             </div>
 
-            <div>
-              <h2 className="text-lg font-extrabold" style={{ color: theme.textPrimary }}>
-                Waiting for Real Players…
-              </h2>
-              <p className="text-xs mt-1" style={{ color: theme.textMuted }}>
-                Another MEEi user tapping Play Online or entering your Room Code will join automatically.
-              </p>
+            {/* 3 Mode Options: 2 Players, 4 Players, Friends */}
+            <div className="grid grid-cols-3 gap-2.5" role="radiogroup" aria-label="Ludo game mode">
+              {([
+                { id: '2p' as LudoMode, label: '2 Players', sub: '1 vs 1', icon: Users },
+                { id: '4p' as LudoMode, label: '4 Players', sub: 'Full Table', icon: Crown },
+                { id: 'friends' as LudoMode, label: 'Friends', sub: 'Room Code', icon: UserPlus },
+              ]).map((opt) => {
+                const Icon = opt.icon;
+                const active = ludoMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => {
+                      setLudoMode(opt.id);
+                      if (opt.id === 'friends' && !friendRoomCode) {
+                        friendRoomAutoTriedRef.current = false;
+                      }
+                    }}
+                    className={`rounded-2xl border p-3 flex flex-col items-center justify-center gap-1.5 min-h-[86px] transition-all cursor-pointer active:scale-[0.97] ${
+                      active
+                        ? 'bg-gradient-to-b from-[#E5B96B]/26 to-[#B8860B]/16 border-[#F5D680] shadow-[0_0_16px_rgba(229,185,107,0.28)]'
+                        : 'bg-[#120B07]/75 border-[#E5B96B]/22 hover:border-[#E5B96B]/48'
+                    }`}
+                  >
+                    <Icon
+                      className={`w-5 h-5 ${active ? 'text-[#F5D680]' : 'text-[#C8B299]'}`}
+                      aria-hidden="true"
+                    />
+                    <span
+                      className={`text-[12px] font-extrabold leading-tight text-center ${
+                        active ? 'text-[#FFF4CF]' : 'text-[#FAF3E8]'
+                      }`}
+                    >
+                      {opt.label}
+                    </span>
+                    <span className="text-[10px] font-semibold text-[#C8B299]">
+                      {opt.sub}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
-            {/* Shareable Room Code */}
-            {activeMatchId && (
-              <div
-                style={{
-                  backgroundColor: theme.elevBg,
-                  borderColor: theme.borderSubtle,
-                }}
-                className="rounded-xl border p-2.5 flex items-center justify-between gap-2"
-              >
-                <div className="min-w-0">
-                  <p className="text-[9.5px] uppercase tracking-wider font-bold" style={{ color: theme.textMuted }}>
-                    Room Code
-                  </p>
-                  <p className="text-xs font-mono font-extrabold truncate" style={{ color: theme.textPrimary }}>
-                    {activeMatchId}
-                  </p>
+            {/* 2 Players / 4 Players Action */}
+            {(ludoMode === '2p' || ludoMode === '4p') && (
+              <div className="space-y-3 pt-1">
+                <div className="rounded-xl bg-[#120B07] border border-[#E5B96B]/20 px-3.5 py-2.5 flex items-center justify-between text-xs">
+                  <span className="text-[#C8B299] font-semibold">Selected Mode</span>
+                  <span className="text-[#F5D680] font-extrabold">
+                    {ludoMode === '2p' ? '2 Players · Live Match' : '4 Players · Live Match'}
+                  </span>
                 </div>
                 <button
                   type="button"
-                  onClick={handleCopyRoomCode}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg golden-shine-btn text-[#1A0E07] text-[11px] font-bold shrink-0"
+                  disabled={isConnecting}
+                  onClick={() =>
+                    void startOnlineMatchmaking('ludo', ludoMode === '2p' ? 2 : 4)
+                  }
+                  className="golden-shine-btn w-full h-[52px] px-6 rounded-[13px] border border-[#FFF2BE]/85 text-[#140B04] text-[15px] font-extrabold tracking-[0.02em] shadow-[0_8px_22px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[1.06] active:scale-[0.985] transition-all flex items-center justify-center whitespace-nowrap cursor-pointer disabled:opacity-70"
                 >
-                  {copiedCode ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  <span>{copiedCode ? 'Copied' : 'Copy Code'}</span>
+                  {isConnecting ? 'Matching…' : 'Play Now'}
                 </button>
               </div>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
-              {Array.from(
-                { length: onlineMatch?.maxPlayers || (selectedGame === 'ludo' ? 4 : 2) },
-                (_, idx) => {
-                  const joinedName = onlineMatch?.playerNames[idx];
-                  const joinedUid = onlineMatch?.participantUids[idx];
-                  const isFilled = Boolean(joinedName);
-                  const canMessagePeer =
-                    Boolean(
-                      onOpenStrangerChat &&
-                        isFilled &&
-                        joinedUid &&
-                        joinedUid !== activeUid &&
-                        !onlineMatch?.playerIsBot?.[idx] &&
-                        !joinedUid.startsWith('bot_')
-                    );
-                  return (
-                    <div
-                      key={idx}
-                      style={{
-                        backgroundColor: theme.elevBg,
-                        borderColor: theme.borderSubtle,
-                      }}
-                      className="rounded-xl border p-2.5 text-xs flex items-center justify-between gap-1"
-                    >
-                      <span className="font-semibold truncate" style={{ color: theme.textPrimary }}>
-                        {isFilled ? joinedName : 'Open Slot'}
-                      </span>
-                      <div className="flex items-center gap-1 shrink-0">
-                        {canMessagePeer && joinedUid && joinedName && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onOpenStrangerChat?.({ uid: joinedUid, displayName: joinedName })
-                            }
-                            className="px-1.5 py-0.5 rounded-md bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[9.5px] font-bold"
-                            title="Send message (routes to Request Box)"
-                          >
-                            Msg
-                          </button>
-                        )}
-                        <span
-                          className={`text-[10px] font-semibold shrink-0 ${
-                            isFilled ? 'text-emerald-400' : 'text-stone-400'
-                          }`}
-                        >
-                          {isFilled ? 'Joined' : 'Waiting'}
-                        </span>
-                      </div>
+            {/* Friends Mode: Auto Room Code + Copy + Start Game + Join Friend */}
+            {ludoMode === 'friends' && (
+              <div className="space-y-3.5 pt-1">
+                <div className="rounded-2xl bg-[#120B07] border border-[#E5B96B]/28 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[10.5px] font-semibold text-[#C8B299] uppercase tracking-wider">
+                        Your Room Code
+                      </p>
+                      <p className="text-[16px] font-mono font-extrabold text-[#F5D680] tracking-wider truncate mt-0.5">
+                        {friendRoomCode
+                          ? friendRoomCode
+                          : friendRoomCreating
+                          ? 'Creating…'
+                          : 'Tap to generate'}
+                      </p>
                     </div>
-                  );
-                }
-              )}
-            </div>
+                    {friendRoomCode ? (
+                      <button
+                        type="button"
+                        onClick={handleCopyRoomCode}
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#281C14] border border-[#E5B96B]/38 text-[#FAF3E8] hover:border-[#F5D680] text-[11px] font-bold shrink-0 cursor-pointer active:scale-95"
+                      >
+                        {copiedCode ? (
+                          <Check className="w-3.5 h-3.5 text-[#F5D680]" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5 text-[#E5B96B]" />
+                        )}
+                        <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={friendRoomCreating}
+                        onClick={() => void createLudoFriendRoomInline(false)}
+                        className="px-3 py-2 rounded-xl bg-[#281C14] border border-[#E5B96B]/38 text-[#F5D680] text-[11px] font-bold shrink-0 cursor-pointer disabled:opacity-60"
+                      >
+                        {friendRoomCreating ? 'Creating…' : 'Create Code'}
+                      </button>
+                    )}
+                  </div>
 
-            <div className="space-y-2">
-              {isHost && activeMatchId && (
+                  {friendRoomCode && (
+                    <button
+                      type="button"
+                      onClick={handleInviteFriend}
+                      className="w-full h-9 rounded-xl bg-[#241810] border border-[#E5B96B]/28 text-[#FAF3E8] text-[11.5px] font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer hover:border-[#E5B96B]/60"
+                    >
+                      <Share2 className="w-3.5 h-3.5 text-[#E5B96B]" />
+                      <span>Share Room Code</span>
+                    </button>
+                  )}
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => fillMatchWithBotsAndStart(activeMatchId)}
-                  className="w-full py-2.5 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold min-h-[42px] flex items-center justify-center gap-1.5"
+                  disabled={friendRoomCreating || isConnecting}
+                  onClick={() => {
+                    if (friendRoomCode && onlineMatch) {
+                      setLudo(onlineMatchToLudoState(onlineMatch));
+                      setChess(null);
+                      setView(onlineMatch.status === 'playing' ? 'game' : 'matchmaking');
+                      onShowToast(`Waiting for friend — Code: ${friendRoomCode}`);
+                    } else {
+                      void createLudoFriendRoomInline(true);
+                    }
+                  }}
+                  className="golden-shine-btn w-full h-[52px] px-6 rounded-[13px] border border-[#FFF2BE]/85 text-[#140B04] text-[15px] font-extrabold tracking-[0.02em] shadow-[0_8px_22px_rgba(212,175,55,0.34),inset_0_1px_0_rgba(255,255,255,0.75)] hover:brightness-[1.06] active:scale-[0.985] transition-all flex items-center justify-center whitespace-nowrap cursor-pointer disabled:opacity-70"
                 >
-                  <Bot className="w-4 h-4" />
-                  <span>Start Now with Bots</span>
+                  {friendRoomCreating ? 'Starting…' : 'Start Game'}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={cancelMatchmaking}
-                className="w-full py-2.5 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-300 text-xs font-bold min-h-[42px]"
-              >
-                Leave Lobby
-              </button>
-            </div>
-          </div>
 
-          <div className="mt-3">
-            {renderPublicChatCard(true)}
+                {/* Join Friend's Room Code */}
+                <form
+                  onSubmit={handleJoinByCode}
+                  className="pt-3 border-t border-[#E5B96B]/18 space-y-2"
+                >
+                  <label
+                    htmlFor="meei-ludo-join-code"
+                    className="flex items-center gap-1.5 text-[11.5px] font-bold text-[#F7EEDD]"
+                  >
+                    <Hash className="w-3.5 h-3.5 text-[#E5B96B]" aria-hidden="true" />
+                    <span>Join Friend Room</span>
+                  </label>
+                  <div className="flex items-center gap-2">
+                    <input
+                      id="meei-ludo-join-code"
+                      type="text"
+                      value={roomCodeInput}
+                      onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Enter friend's room code"
+                      className="flex-1 min-w-0 h-11 px-3 rounded-xl bg-[#120B07] border border-[#E5B96B]/28 text-[#FAF3E8] placeholder:text-[#8E7C69] text-xs font-mono uppercase outline-none focus:border-[#E5B96B]/70"
+                    />
+                    <button
+                      type="submit"
+                      disabled={isConnecting}
+                      className="h-11 px-4 rounded-xl bg-[#2A1C12] border border-[#E5B96B]/45 text-[#F5D680] text-xs font-extrabold shrink-0 cursor-pointer hover:border-[#F5D680] active:scale-95 disabled:opacity-60"
+                    >
+                      Join
+                    </button>
+                  </div>
+                </form>
+              </div>
+            )}
           </div>
         </div>
       )}
 
       {/* ================================================================= */}
-      {/* VIEW 3: ACTIVE GAME STAGE (LUDO OR CHESS)                         */}
+      {/* VIEW 2: FULL-PAGE CENTERED VS MATCHMAKING ARENA                   */}
       {/* ================================================================= */}
-      {view === 'game' && selectedGame && (
-        <div className="px-3 mt-3 space-y-3">
-          {/* Status Banner */}
+      {view === 'matchmaking' && selectedGame && (() => {
+        const requiredCount = onlineMatch?.maxPlayers || (selectedGame === 'ludo' ? 4 : 2);
+        const joinedCount = onlineMatch?.participantUids.length || 1;
+        const isFriendRoom = Boolean(onlineMatch?.isPrivate || activeMatchId?.startsWith('FR_'));
+
+        const myName =
+          onlineMatch?.playerNames[mySeatIdx] || user?.displayName?.split(' ')[0] || shortPlayer;
+        const peerIndex = (onlineMatch?.participantUids || []).findIndex(
+          (uid) => uid && uid !== activeUid
+        );
+        const matchedPeerName = peerIndex >= 0 ? onlineMatch?.playerNames[peerIndex] : null;
+        const reelFrames =
+          selectedGame === 'ludo'
+            ? [
+                { icon: '🎲', bg: 'from-[#089C44] to-[#0D2E1B]' },
+                { icon: '👤', bg: 'from-[#D97706] to-[#3B2106]' },
+                { icon: '⚡', bg: 'from-[#188AE2] to-[#0C2645]' },
+                { icon: '👑', bg: 'from-[#B45309] to-[#2B1707]' },
+                { icon: '🎯', bg: 'from-[#E12026] to-[#3D0D11]' },
+                { icon: '🔥', bg: 'from-[#854D0E] to-[#1F1206]' },
+              ]
+            : [
+                { icon: '♟️', bg: 'from-[#4D7C0F] to-[#1A2E05]' },
+                { icon: '👤', bg: 'from-[#B45309] to-[#2B1707]' },
+                { icon: '♞', bg: 'from-[#334155] to-[#0F172A]' },
+                { icon: '♛', bg: 'from-[#A16207] to-[#261A06]' },
+                { icon: '⚡', bg: 'from-[#475569] to-[#0F172A]' },
+                { icon: '♚', bg: 'from-[#78350F] to-[#1F1006]' },
+              ];
+        const currentReel = reelFrames[mmReelIdx % reelFrames.length];
+        const reelPlayer =
+          !isFriendRoom && mmDirectoryPlayers.length > 0
+            ? mmDirectoryPlayers[mmReelIdx % mmDirectoryPlayers.length]
+            : null;
+        const reelBadgeLabel = isFriendRoom
+          ? 'WAITING'
+          : reelPlayer
+          ? (reelPlayer.displayName.split(' ')[0] || reelPlayer.displayName).slice(0, 12)
+          : `Player ${(mmReelIdx % Math.max(1, requiredCount - 1)) + 2}`;
+
+        return (
           <div
+            className="w-full max-w-md mx-auto px-4 py-6 min-h-[calc(100dvh-128px)] flex flex-col items-center justify-center gap-6 relative"
             style={{
-              backgroundColor: theme.cardBg,
-              borderColor: theme.borderSubtle,
-              borderRadius: `${theme.radius}px`,
+              backgroundImage:
+                'radial-gradient(circle at 50% 44%, rgba(229, 185, 107, 0.2) 0%, rgba(92, 54, 22, 0.14) 36%, rgba(18, 11, 7, 0) 72%)',
             }}
-            className="border p-2.5 flex items-center justify-between gap-2"
           >
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 text-xs font-extrabold">
-                <span style={{ color: theme.textPrimary }}>
-                  {selectedGame === 'ludo' ? 'LUDO (4P)' : 'CHESS (2P)'}
-                </span>
-                <span className="font-mono text-[10px]" style={{ color: theme.textMuted }}>
-                  {isOnlineMode ? activeMatchId : 'Offline Practice'}
-                </span>
+            {/* Top Mode & Timer Label */}
+            <div className="flex flex-col items-center gap-1.5 text-center">
+              <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-[#23170F] border border-[#E5B96B]/38 text-[11px] font-extrabold tracking-wider uppercase text-[#F5D680]">
+                <span>{selectedGame === 'ludo' ? 'Ludo' : 'Chess'}</span>
+                <span className="w-1 h-1 rounded-full bg-[#E5B96B]/70" />
+                <span>{requiredCount} Players</span>
+                <span className="w-1 h-1 rounded-full bg-[#E5B96B]/70" />
+                <span className="tabular-nums text-[#FAF3E8]">{mmElapsed}s</span>
               </div>
-              <p className="text-[11px] font-semibold text-emerald-400 truncate">
-                {selectedGame === 'ludo' && ludo
-                  ? ludo.gameOver
-                    ? `Winner: ${ludo.winnerName}`
-                    : `Turn: ${ludo.players[ludo.turnIdx]?.username || ''}`
-                  : chess
-                  ? chess.gameOver
-                    ? chess.resultText
-                    : `Turn: ${chess.turn === 'w' ? 'White' : 'Black'}${
-                        isInCheck(chess.board, chess.turn) ? ' (CHECK!)' : ''
-                      }`
-                  : ''}
+              <h2 className="font-serif text-[22px] font-bold text-[#FAF3E8] mt-1">
+                {isFriendRoom ? 'Waiting for Friend' : 'Matching Opponent…'}
+              </h2>
+            </div>
+
+            {/* CENTERED VS ARENA */}
+            <div className="w-full flex items-center justify-center gap-3 sm:gap-5 py-2">
+              {/* LEFT: YOU */}
+              <div className="flex flex-col items-center gap-2.5 flex-1 min-w-0 max-w-[126px]">
+                <div className="relative w-[88px] h-[88px] sm:w-[96px] sm:h-[96px]">
+                  <span
+                    aria-hidden="true"
+                    className="absolute -inset-1.5 rounded-full border-2 border-[#E5B96B]/55"
+                  />
+                  <div className="relative w-full h-full rounded-full overflow-hidden border-[3px] border-[#F5D680] bg-[#281A10] shadow-[0_10px_28px_rgba(229,185,107,0.32)] flex items-center justify-center">
+                    {user?.photoURL ? (
+                      <img
+                        src={user.photoURL}
+                        alt={myName}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <span className="text-2xl font-black text-[#FFF4CF]">
+                        {myName.slice(0, 2).toUpperCase()}
+                      </span>
+                    )}
+                  </div>
+                  <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-[#E5B96B] text-[#140B04] text-[9.5px] font-black tracking-wide border border-[#FFF2BE]">
+                    YOU
+                  </span>
+                </div>
+                <p className="text-[13px] font-extrabold text-[#FAF3E8] truncate w-full text-center mt-0.5">
+                  {myName}
+                </p>
+              </div>
+
+              {/* CENTER: GOLDEN VS MEDALLION */}
+              <div className="relative shrink-0 flex items-center justify-center">
+                <div className="vs-emblem-pulse w-14 h-14 sm:w-16 sm:h-16 rounded-full golden-shine-btn border-2 border-[#FFF2BE] flex items-center justify-center">
+                  <span className="font-serif text-[20px] sm:text-[22px] font-black italic tracking-tight text-[#140B04] leading-none">
+                    VS
+                  </span>
+                </div>
+              </div>
+
+              {/* RIGHT: FAST-CYCLING OPPONENT REEL */}
+              <div className="flex flex-col items-center gap-2.5 flex-1 min-w-0 max-w-[126px]">
+                <div className="relative w-[88px] h-[88px] sm:w-[96px] sm:h-[96px]">
+                  {!matchedPeerName ? (
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="vs-radar-ring absolute -inset-2 rounded-full border-2 border-dashed border-[#F5D680]/75 border-t-transparent"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className="absolute -inset-1 rounded-full border border-[#E5B96B]/40 animate-ping"
+                      />
+                      <div
+                        key={mmReelIdx}
+                        className={`vs-reel-flash relative w-full h-full rounded-full overflow-hidden border-[3px] border-[#E5B96B]/80 bg-gradient-to-br ${currentReel.bg} shadow-[0_10px_28px_rgba(0,0,0,0.65)] flex items-center justify-center`}
+                      >
+                        {reelPlayer?.photoURL ? (
+                          <img
+                            src={reelPlayer.photoURL}
+                            alt={reelBadgeLabel}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : reelPlayer ? (
+                          <span className="text-2xl font-black text-white select-none">
+                            {reelBadgeLabel.slice(0, 2).toUpperCase()}
+                          </span>
+                        ) : (
+                          <span className="text-3xl leading-none select-none" aria-hidden="true">
+                            {currentReel.icon}
+                          </span>
+                        )}
+                      </div>
+                      <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#1F150E] text-[#F5D680] text-[10px] font-extrabold border border-[#E5B96B]/55 whitespace-nowrap max-w-[116px] truncate">
+                        {reelBadgeLabel}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <div className="relative w-full h-full rounded-full border-[3px] border-emerald-400 bg-gradient-to-br from-[#065F46] to-[#022C22] shadow-[0_10px_28px_rgba(16,185,129,0.4)] flex items-center justify-center">
+                        <span className="text-2xl font-black text-white">
+                          {matchedPeerName.slice(0, 2).toUpperCase()}
+                        </span>
+                      </div>
+                      <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-full bg-emerald-500 text-[#052E16] text-[9.5px] font-black border border-emerald-200 whitespace-nowrap">
+                        MATCHED
+                      </span>
+                    </>
+                  )}
+                </div>
+                <p className="text-[13px] font-extrabold text-[#F5D680] truncate w-full text-center mt-0.5">
+                  {matchedPeerName ? matchedPeerName : 'Searching…'}
+                </p>
+              </div>
+            </div>
+
+            {/* Live Progress Status */}
+            <div className="text-center space-y-2 w-full">
+              <p className="text-[12.5px] font-bold text-[#FAF3E8] tabular-nums">
+                {joinedCount}/{requiredCount} Players Joined
+              </p>
+              <div className="flex items-center justify-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-[#F5D680] dot-1" />
+                <span className="w-2 h-2 rounded-full bg-[#F5D680] dot-2" />
+                <span className="w-2 h-2 rounded-full bg-[#F5D680] dot-3" />
+              </div>
+              <p className="text-[11px] text-[#C8B299]">
+                {selectedGame === 'ludo'
+                  ? `Game screen starts automatically when ${requiredCount} players match.`
+                  : 'Chess starts automatically when your opponent joins.'}
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {!isOnlineMode && (
-                <button
-                  type="button"
-                  onClick={() => startOnlineMatchmaking(selectedGame)}
-                  className="px-2.5 py-1 rounded-full text-[10px] font-extrabold golden-shine-btn text-[#1A0E07]"
-                >
-                  Play Online
-                </button>
-              )}
-              {isOnlineMode && activeMatchId && (
-                <button
-                  type="button"
-                  onClick={handleCopyRoomCode}
-                  className="px-2 py-1 rounded-full text-[10px] font-bold bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35"
-                >
-                  {copiedCode ? 'Copied' : 'Code'}
-                </button>
-              )}
-              <span
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border shrink-0 ${
-                  simDisconnected
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-400/30'
-                    : 'bg-emerald-500/15 text-emerald-400 border-emerald-400/30'
-                }`}
-              >
-                {simDisconnected ? (
-                  <WifiOff className="w-3 h-3" />
-                ) : (
-                  <Wifi className="w-3 h-3" />
-                )}
-                <span>{simDisconnected ? 'Paused' : isOnlineMode ? 'Online' : 'Local'}</span>
-              </span>
-            </div>
-          </div>
-
-          {isOnlineMode && onlineMatch && onOpenStrangerChat && (() => {
-            const realPeers = (onlineMatch.participantUids || [])
-              .map((uid: string, idx: number) => ({
-                uid,
-                displayName: onlineMatch.playerNames[idx] || `Player ${idx + 1}`,
-                isBot: Boolean(onlineMatch.playerIsBot?.[idx]),
-              }))
-              .filter((p) => p.uid && !p.isBot && p.uid !== activeUid && !p.uid.startsWith('bot_'));
-            if (realPeers.length === 0) return null;
-            return (
-              <div
-                style={{
-                  backgroundColor: theme.elevBg,
-                  borderColor: theme.borderSubtle,
-                }}
-                className="rounded-xl border px-3 py-2 flex items-center justify-between gap-2 flex-wrap"
-              >
-                <span className="text-[10.5px] font-bold" style={{ color: theme.textMuted }}>
-                  Opponent IM (Request Box):
-                </span>
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {realPeers.map((peer) => (
-                    <button
-                      key={peer.uid}
-                      type="button"
-                      onClick={() => onOpenStrangerChat({ uid: peer.uid, displayName: peer.displayName })}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
+            {/* 4-Player Ludo Compact Seat Chips */}
+            {requiredCount === 4 && (
+              <div className="w-full grid grid-cols-4 gap-2">
+                {Array.from({ length: 4 }, (_, idx) => {
+                  const seatName = onlineMatch?.playerNames[idx];
+                  const isFilled = Boolean(seatName);
+                  return (
+                    <div
+                      key={idx}
+                      className={`rounded-xl border px-1.5 py-2 text-center transition-colors ${
+                        isFilled
+                          ? 'bg-[#251A11] border-[#E5B96B]/60'
+                          : 'bg-[#170F0A]/80 border-[#E5B96B]/18'
+                      }`}
                     >
-                      <MessageSquare className="w-3 h-3" />
-                      <span>Msg {peer.displayName}</span>
-                    </button>
-                  ))}
-                </div>
+                      <span
+                        className={`block text-[10px] font-extrabold truncate ${
+                          isFilled ? 'text-[#FAF3E8]' : 'text-[#8E7C69]'
+                        }`}
+                      >
+                        {isFilled ? seatName : `P${idx + 1}`}
+                      </span>
+                      <span
+                        className={`block text-[9px] font-bold mt-0.5 ${
+                          isFilled ? 'text-emerald-400' : 'text-[#C8B299]/70'
+                        }`}
+                      >
+                        {isFilled ? 'Ready' : '•••'}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
-            );
-          })()}
+            )}
 
-          {/* LUDO STAGE */}
-          {selectedGame === 'ludo' && ludo && (
-            <div className="space-y-2.5">
-              <div className="ludo-arena-bg rounded-2xl p-2.5 pt-4 relative overflow-hidden border border-amber-400/50 shadow-2xl space-y-2">
-                {/* Top Centered Crimson Crown Medallion */}
-                <div className="flex justify-center -mt-2 mb-0.5">
-                  <div className="w-7 h-7 rounded-full bg-[#8D1119] border-2 border-[#ECC63B] shadow-lg flex items-center justify-center">
-                    <Crown className="w-3.5 h-3.5 text-amber-300 fill-amber-300" />
+            {/* Room Code Block — Shown only for Friend Rooms */}
+            {isFriendRoom && activeMatchId && (
+              <div className="w-full rounded-2xl bg-[#1C140E] border border-[#E5B96B]/30 p-3.5 space-y-2.5 shadow-lg">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-semibold text-[#C8B299] uppercase tracking-wider">
+                      Room Code
+                    </p>
+                    <p className="text-[15px] font-mono font-extrabold text-[#F5D680] tracking-wider truncate">
+                      {activeMatchId}
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyRoomCode}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#281C14] border border-[#E5B96B]/35 text-[#FAF3E8] hover:border-[#F5D680] text-[11px] font-bold shrink-0 cursor-pointer"
+                  >
+                    {copiedCode ? <Check className="w-3.5 h-3.5 text-[#F5D680]" /> : <Copy className="w-3.5 h-3.5 text-[#E5B96B]" />}
+                    <span>{copiedCode ? 'Copied' : 'Copy'}</span>
+                  </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={handleInviteFriend}
+                  className="golden-shine-btn w-full h-11 rounded-xl border border-[#FFF2BE]/80 text-[#140B04] text-xs font-extrabold inline-flex items-center justify-center gap-2 cursor-pointer"
+                >
+                  <Share2 className="w-4 h-4" />
+                  <span>Invite Friend</span>
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
-                {/* Top 2 Corner HUD Pods: Green (TL = seat 0) & Yellow (TR = seat 1) */}
-                <div className="grid grid-cols-2 gap-2 items-end">
-                  {[0, 1].map((seatIdx) => {
-                    const p = ludo.players[seatIdx];
-                    const isTurn = seatIdx === ludo.turnIdx && !ludo.gameOver;
-                    const isMine = isOnlineMode ? seatIdx === mySeatIdx : seatIdx === 0;
-                    const myTurnSeat = isOnlineMode ? mySeatIdx : 0;
-                    const canRoll = isTurn && seatIdx === myTurnSeat && !ludo.diceRolled && !ludo.rollingAnim;
-                    return (
-                      <LudoHudPod
-                        key={seatIdx}
-                        player={p}
-                        seatIdx={seatIdx}
-                        isTurn={isTurn}
-                        isMine={isMine}
-                        align={seatIdx === 0 ? 'left' : 'right'}
-                        position="top"
-                        diceValue={ludo.diceValue}
-                        rollingAnim={ludo.rollingAnim}
-                        canRoll={canRoll}
-                        avatarUrl={user?.photoURL}
-                        onRollDice={() => {
-                          if (ludo.turnIdx !== myTurnSeat) {
-                            onShowToast(`Wait for ${ludo.players[ludo.turnIdx]?.username}'s turn`);
-                            return;
-                          }
-                          rollLudoDice();
-                        }}
-                      />
-                    );
-                  })}
-                </div>
+      {/* ================================================================= */}
+      {/* VIEW 3A: FULL-SCREEN LUDO BOARD STAGE (ONLY BOARD + 4 AVATARS/DICE) */}
+      {/* ================================================================= */}
+      {view === 'game' && selectedGame === 'ludo' && ludo && (() => {
+        const isWaitingForPlayers = Boolean(isOnlineMode && onlineMatch?.status === 'waiting');
+        const myTurnSeat = isOnlineMode ? mySeatIdx : 0;
 
-                {/* Classic 15x15 Ludo Board */}
-                <div className="ludo-board-grid rounded-sm" role="grid" aria-label="Ludo Board">
+        const renderPod = (
+          seatIdx: number,
+          align: 'left' | 'right',
+          position: 'top' | 'bottom'
+        ) => {
+          const p = ludo.players[seatIdx];
+          const isInactiveSeat = seatIdx >= activeSeatCount;
+          const pUid =
+            isOnlineMode && !isInactiveSeat
+              ? onlineMatch?.participantUids[seatIdx] || null
+              : null;
+          const isMine = !isInactiveSeat && (isOnlineMode ? seatIdx === mySeatIdx : seatIdx === 0);
+          const isTurn =
+            !isInactiveSeat &&
+            !isWaitingForPlayers &&
+            seatIdx === ludo.turnIdx &&
+            !ludo.gameOver;
+          const canRoll =
+            isTurn &&
+            seatIdx === myTurnSeat &&
+            !ludo.diceRolled &&
+            !ludo.rollingAnim;
+          const peerPhoto =
+            !isMine && pUid
+              ? mmDirectoryPlayers.find((u) => u.uid === pUid)?.photoURL || null
+              : null;
+
+          return (
+            <LudoHudPod
+              key={seatIdx}
+              player={p}
+              seatIdx={seatIdx}
+              isTurn={isTurn}
+              isMine={isMine}
+              isInactive={isInactiveSeat}
+              align={align}
+              position={position}
+              diceValue={ludo.diceValue}
+              rollingAnim={ludo.rollingAnim}
+              canRoll={canRoll}
+              avatarUrl={isMine ? user?.photoURL : peerPhoto}
+              peerUid={pUid}
+              isAudioJoined={ludoAudio.isJoined}
+              isMicMuted={ludoAudio.isMicMuted}
+              isPeerMuted={Boolean(pUid && ludoAudio.mutedPeerUids[pUid])}
+              isSpeaking={Boolean(pUid && ludoAudio.speakingUids[pUid])}
+              onToggleSelfMic={handleToggleSelfMic}
+              onTogglePeerMute={handleTogglePeerMute}
+              onRollDice={() => {
+                if (isInactiveSeat || isWaitingForPlayers) return;
+                if (ludo.turnIdx !== myTurnSeat) {
+                  onShowToast(`Wait for ${ludo.players[ludo.turnIdx]?.username}'s turn`);
+                  return;
+                }
+                rollLudoDice();
+              }}
+            />
+          );
+        };
+
+        return (
+          <div
+            className="fixed inset-0 z-[80] bg-[#120B07] flex flex-col items-center justify-center overflow-hidden select-none px-2.5 sm:px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle at 50% 50%, #2A1A10 0%, #140C07 68%, #0B0604 100%)',
+            }}
+          >
+            <div className="w-full max-w-[min(100%,560px)] flex flex-col items-center justify-center gap-3 min-h-0">
+              {/* Top 2 Corner Avatars + Dice with minimal center exit icon */}
+              <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 w-full shrink-0">
+                {renderPod(0, 'left', 'top')}
+                <button
+                  type="button"
+                  onClick={() => setShowExitModal(true)}
+                  aria-label="Exit Ludo match"
+                  className="w-8 h-8 rounded-full bg-[#1B120C]/85 border border-[#E5B96B]/30 text-[#E5B96B] hover:border-[#F5D680]/70 flex items-center justify-center active:scale-95 transition-all cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                {renderPod(1, 'right', 'top')}
+              </div>
+
+              {/* Full-Screen Centered 15x15 Ludo Board */}
+              <div className="w-full max-w-[min(100%,calc(100dvh-204px))] aspect-square mx-auto shrink-0">
+                <div className="ludo-board-grid rounded-md border-2 border-[#E5B96B]/60 shadow-[0_14px_40px_rgba(0,0,0,0.65)]" role="grid" aria-label="Ludo Board">
                   {Array.from({ length: 225 }, (_, i) => {
                     const r = Math.floor(i / 15);
                     const c = i % 15;
@@ -3065,15 +3229,17 @@ export const MeeiGamesHub: React.FC<{
                     <polygon points="0,100 100,100 50,50" fill="#E12026" stroke="#0F172A" strokeWidth="1.8" />
                   </svg>
 
-                  {/* Tokens Layer (Glossy Teardrop Pins) */}
+                  {/* Tokens Layer */}
                   {(() => {
                     const movableSet = new Set(getMovableTokens(ludo, ludo.turnIdx));
                     const myControlSeat = isOnlineMode ? mySeatIdx : 0;
                     return ludo.players.flatMap((p, pIdx) => {
+                      if (pIdx >= activeSeatCount) return [];
                       const cfg = LUDO_COLORS[p.colorIdx];
                       return p.tokens.map((prog, tIdx) => {
                         const [gr, gc] = getLudoTokenCoords(p.colorIdx, tIdx, prog);
                         const isMovable =
+                          !isWaitingForPlayers &&
                           pIdx === ludo.turnIdx &&
                           pIdx === myControlSeat &&
                           movableSet.has(tIdx);
@@ -3082,6 +3248,7 @@ export const MeeiGamesHub: React.FC<{
                             key={`${cfg.id}_${tIdx}`}
                             type="button"
                             onClick={() => {
+                              if (isWaitingForPlayers) return;
                               if (pIdx !== ludo.turnIdx) {
                                 onShowToast(`Wait for ${ludo.players[ludo.turnIdx]?.username}'s turn`);
                                 return;
@@ -3119,76 +3286,122 @@ export const MeeiGamesHub: React.FC<{
                     });
                   })()}
                 </div>
-
-                {/* Bottom 2 Corner HUD Pods: Red (BL = seat 3) & Blue (BR = seat 2) */}
-                <div className="grid grid-cols-2 gap-2 items-start pt-0.5">
-                  {[3, 2].map((seatIdx) => {
-                    const p = ludo.players[seatIdx];
-                    const isTurn = seatIdx === ludo.turnIdx && !ludo.gameOver;
-                    const isMine = isOnlineMode ? seatIdx === mySeatIdx : seatIdx === 0;
-                    const myTurnSeat = isOnlineMode ? mySeatIdx : 0;
-                    const canRoll = isTurn && seatIdx === myTurnSeat && !ludo.diceRolled && !ludo.rollingAnim;
-                    return (
-                      <LudoHudPod
-                        key={seatIdx}
-                        player={p}
-                        seatIdx={seatIdx}
-                        isTurn={isTurn}
-                        isMine={isMine}
-                        align={seatIdx === 3 ? 'left' : 'right'}
-                        position="bottom"
-                        diceValue={ludo.diceValue}
-                        rollingAnim={ludo.rollingAnim}
-                        canRoll={canRoll}
-                        avatarUrl={user?.photoURL}
-                        onShowChat={
-                          seatIdx === 3
-                            ? () => chatSectionRef.current?.scrollIntoView({ behavior: 'smooth' })
-                            : undefined
-                        }
-                        onRollDice={() => {
-                          if (ludo.turnIdx !== myTurnSeat) {
-                            onShowToast(`Wait for ${ludo.players[ludo.turnIdx]?.username}'s turn`);
-                            return;
-                          }
-                          rollLudoDice();
-                        }}
-                      />
-                    );
-                  })}
-                </div>
               </div>
 
-              {/* Compact Instruction & Quick Roll Bar */}
-              <div
-                style={{
-                  backgroundColor: theme.cardBg,
-                  borderColor: theme.borderSubtle,
-                  borderRadius: `${theme.radius}px`,
-                }}
-                className="border px-3 py-2 flex items-center gap-2.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => {
-                    const myTurnSeat = isOnlineMode ? mySeatIdx : 0;
-                    if (ludo.turnIdx !== myTurnSeat) {
-                      onShowToast(`Wait for ${ludo.players[ludo.turnIdx]?.username}'s turn`);
-                      return;
-                    }
-                    rollLudoDice();
-                  }}
-                  disabled={ludo.rollingAnim || ludo.gameOver}
-                  className="px-3 py-1.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[11px] font-extrabold shrink-0 active:scale-95 transition-transform"
-                >
-                  {ludo.rollingAnim ? 'Rolling…' : ludo.diceValue ? `Rolled ${ludo.diceValue}` : 'Roll Dice'}
-                </button>
-                <p className="text-[11px] leading-snug flex-1 min-w-0" style={{ color: theme.textMuted }}>
-                  {ludo.instruction}
-                </p>
+              {/* Bottom 2 Corner Avatars + Dice */}
+              <div className="grid grid-cols-2 items-center gap-2 w-full shrink-0">
+                {renderPod(3, 'left', 'bottom')}
+                {renderPod(2, 'right', 'bottom')}
               </div>
             </div>
-          )}
+          </div>
+        );
+      })()}
+
+      {/* ================================================================= */}
+      {/* VIEW 3B: ACTIVE CHESS STAGE                                       */}
+      {/* ================================================================= */}
+      {view === 'game' && selectedGame === 'chess' && (
+        <div className="px-3 mt-3 space-y-3">
+          {/* Status Banner */}
+          <div
+            style={{
+              backgroundColor: theme.cardBg,
+              borderColor: theme.borderSubtle,
+              borderRadius: `${theme.radius}px`,
+            }}
+            className="border p-2.5 flex items-center justify-between gap-2"
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold">
+                <span style={{ color: theme.textPrimary }}>CHESS (2P)</span>
+                <span className="font-mono text-[10px]" style={{ color: theme.textMuted }}>
+                  {isOnlineMode ? activeMatchId : 'Offline Practice'}
+                </span>
+              </div>
+              <p className="text-[11px] font-semibold text-emerald-400 truncate">
+                {chess
+                  ? chess.gameOver
+                    ? chess.resultText
+                    : `Turn: ${chess.turn === 'w' ? 'White' : 'Black'}${
+                        isInCheck(chess.board, chess.turn) ? ' (CHECK!)' : ''
+                      }`
+                  : ''}
+              </p>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              {!isOnlineMode && (
+                <button
+                  type="button"
+                  onClick={() => startOnlineMatchmaking(selectedGame)}
+                  className="px-2.5 py-1 rounded-full text-[10px] font-extrabold golden-shine-btn text-[#1A0E07]"
+                >
+                  Play Online
+                </button>
+              )}
+              {isOnlineMode && activeMatchId && (
+                <button
+                  type="button"
+                  onClick={handleCopyRoomCode}
+                  className="px-2 py-1 rounded-full text-[10px] font-bold bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35"
+                >
+                  {copiedCode ? 'Copied' : 'Code'}
+                </button>
+              )}
+              <span
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-[10px] font-bold border shrink-0 ${
+                  simDisconnected
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-400/30'
+                    : 'bg-emerald-500/15 text-emerald-400 border-emerald-400/30'
+                }`}
+              >
+                {simDisconnected ? (
+                  <WifiOff className="w-3 h-3" />
+                ) : (
+                  <Wifi className="w-3 h-3" />
+                )}
+                <span>{simDisconnected ? 'Paused' : isOnlineMode ? 'Online' : 'Local'}</span>
+              </span>
+            </div>
+          </div>
+
+          {isOnlineMode && onlineMatch && onOpenStrangerChat && (() => {
+            const realPeers = (onlineMatch.participantUids || [])
+              .map((uid: string, idx: number) => ({
+                uid,
+                displayName: onlineMatch.playerNames[idx] || `Player ${idx + 1}`,
+                isBot: Boolean(onlineMatch.playerIsBot?.[idx]),
+              }))
+              .filter((p) => p.uid && !p.isBot && p.uid !== activeUid && !p.uid.startsWith('bot_'));
+            if (realPeers.length === 0) return null;
+            return (
+              <div
+                style={{
+                  backgroundColor: theme.elevBg,
+                  borderColor: theme.borderSubtle,
+                }}
+                className="rounded-xl border px-3 py-2 flex items-center justify-between gap-2 flex-wrap"
+              >
+                <span className="text-[10.5px] font-bold" style={{ color: theme.textMuted }}>
+                  Opponent IM (Request Box):
+                </span>
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  {realPeers.map((peer) => (
+                    <button
+                      key={peer.uid}
+                      type="button"
+                      onClick={() => onOpenStrangerChat({ uid: peer.uid, displayName: peer.displayName })}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-200 text-[10px] font-bold"
+                    >
+                      <MessageSquare className="w-3 h-3" />
+                      <span>Msg {peer.displayName}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
 
           {/* CHESS STAGE */}
           {selectedGame === 'chess' && chess && (() => {
@@ -3218,27 +3431,10 @@ export const MeeiGamesHub: React.FC<{
                       ? `${onlineMatch?.playerNames[1] || 'Opponent'} (Black)${
                           mySeatIdx === 1 ? ' · You' : ''
                         }`
-                      : chessBotEnabled
-                      ? 'MEEi Bot (Black)'
                       : 'Player 2 (Black)'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 shrink-0">
-                  {!isOnlineMode && (
-                    <button
-                      type="button"
-                      onClick={() => setChessBotEnabled((b) => !b)}
-                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-semibold shrink-0"
-                      style={{
-                        backgroundColor: theme.elevBg,
-                        borderColor: theme.borderSubtle,
-                        color: chessBotEnabled ? theme.accentColor : theme.textMuted,
-                      }}
-                    >
-                      <Bot className="w-3 h-3" />
-                      <span>{chessBotEnabled ? 'Bot' : '2P'}</span>
-                    </button>
-                  )}
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg font-mono text-xs font-extrabold tabular-nums ${
                       chess.turn === 'b' && !chess.gameOver
@@ -3422,13 +3618,12 @@ export const MeeiGamesHub: React.FC<{
                 type="button"
                 onClick={() => {
                   if (!selectedGame) return;
-                  if (isOnlineMode) startOnlineMatchmaking(selectedGame);
-                  else launchLocalMatch(selectedGame);
+                  void startOnlineMatchmaking(selectedGame);
                 }}
                 style={{ backgroundColor: theme.elevBg, color: theme.textPrimary }}
-                className="py-2 px-2.5 rounded-xl text-[11px] font-semibold min-h-[36px]"
+                className="py-2 px-2.5 rounded-xl text-[11px] font-semibold min-h-[36px] cursor-pointer"
               >
-                {isOnlineMode ? 'New Match' : 'Rematch'}
+                New Match
               </button>
               <button
                 type="button"
@@ -3451,7 +3646,7 @@ export const MeeiGamesHub: React.FC<{
               <button
                 type="button"
                 onClick={() => {
-                  if (selectedGame === 'chess' && chess && !chess.gameOver) {
+                  if (chess && !chess.gameOver) {
                     const resultText = 'Draw by Mutual Agreement';
                     setChess({
                       ...chess,
@@ -3473,33 +3668,11 @@ export const MeeiGamesHub: React.FC<{
                         summary: 'Both players agreed to a draw.',
                       });
                     }
-                  } else if (selectedGame === 'ludo' && ludo && !ludo.gameOver) {
-                    if (isOnlineMode && ludo.turnIdx !== mySeatIdx) {
-                      onShowToast('Only the active player can pass turn');
-                      return;
-                    }
-                    const nextTurn = (ludo.turnIdx + 1) % 4;
-                    const nextInstruction = `${ludo.players[nextTurn].username}'s turn to roll.`;
-                    setLudo({
-                      ...ludo,
-                      turnIdx: nextTurn,
-                      diceRolled: false,
-                      diceValue: null,
-                      instruction: nextInstruction,
-                    });
-                    if (isOnlineMode && activeMatchId) {
-                      updateGameMatchState(activeMatchId, {
-                        turnIdx: nextTurn,
-                        diceRolled: false,
-                        diceValue: 0,
-                        instruction: nextInstruction,
-                      }).catch(() => {});
-                    }
                   }
                 }}
                 className="py-2 px-2.5 rounded-xl bg-[#281910] text-[#F4C96B] border border-[#E6B84C]/35 text-[11px] font-semibold min-h-[36px]"
               >
-                {selectedGame === 'chess' ? 'Claim Draw' : 'Pass Turn'}
+                Claim Draw
               </button>
               <button
                 type="button"
@@ -3511,7 +3684,7 @@ export const MeeiGamesHub: React.FC<{
             </div>
           </div>
 
-          {/* MATCH & PUBLIC CHAT */}
+          {/* IN-MATCH CHAT ONLY (Public Chat removed) */}
           <div
             ref={chatSectionRef}
             style={{
@@ -3522,166 +3695,71 @@ export const MeeiGamesHub: React.FC<{
             className="border p-2.5 space-y-2"
           >
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setGameChatTab('match')}
-                  style={{
-                    backgroundColor:
-                      gameChatTab === 'match' ? theme.elevBg : 'transparent',
-                    color:
-                      gameChatTab === 'match' ? theme.textPrimary : theme.textMuted,
-                  }}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors"
-                >
-                  {isOnlineMode ? 'Match Chat' : 'Local Chat'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setGameChatTab('public')}
-                  style={{
-                    backgroundColor:
-                      gameChatTab === 'public' ? theme.elevBg : 'transparent',
-                    color:
-                      gameChatTab === 'public' ? theme.textPrimary : theme.textMuted,
-                  }}
-                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors inline-flex items-center gap-1"
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                  <span>Public Chat</span>
-                </button>
-              </div>
+              <span className="px-1 text-[11px] font-bold" style={{ color: theme.textPrimary }}>
+                {isOnlineMode ? 'Match Chat' : 'Local Chat'}
+              </span>
               <span className="text-[10px] font-mono" style={{ color: theme.textMuted }}>
-                {gameChatTab === 'public' ? 'All Players' : `#${activeMatchId?.slice(-6)}`}
+                #{activeMatchId?.slice(-6)}
               </span>
             </div>
 
-            {gameChatTab === 'match' ? (
-              <>
-                <div className="h-24 overflow-y-auto no-scrollbar space-y-1.5">
-                  {currentMessages.map((m) =>
-                    m.system ? (
-                      <div
-                        key={m.id}
-                        className="text-[10.5px] text-amber-300 px-2 py-1 rounded-lg bg-amber-500/10"
-                      >
-                        {m.text} ({m.time})
-                      </div>
-                    ) : (
-                      <div
-                        key={m.id}
-                        style={{ backgroundColor: theme.elevBg }}
-                        className="text-[13.5px] font-semibold px-3 py-2 rounded-xl"
-                      >
-                        <span className="font-extrabold" style={{ color: theme.accentColor }}>
-                          {m.sender}:{' '}
-                        </span>
-                        <span className="font-semibold" style={{ color: theme.textPrimary }}>
-                          {m.text}
-                        </span>
-                      </div>
-                    )
-                  )}
-                  <div ref={chatEndRef} />
-                </div>
-
-                <form onSubmit={handleSendChat} className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    maxLength={160}
-                    value={chatInput}
-                    onChange={(e) => setChatInput(e.target.value)}
-                    onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-                    placeholder="Type a match message..."
-                    style={{
-                      backgroundColor: theme.canvasBg,
-                      borderColor: theme.borderSubtle,
-                      color: theme.textPrimary,
-                    }}
-                    className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-xs outline-none"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Send chat"
-                    className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
+            <div className="h-24 overflow-y-auto no-scrollbar space-y-1.5">
+              {currentMessages.map((m) =>
+                m.system ? (
+                  <div
+                    key={m.id}
+                    className="text-[10.5px] text-amber-300 px-2 py-1 rounded-lg bg-amber-500/10"
                   >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                </form>
-              </>
-            ) : !activeUid ? (
-              <div
-                style={{ backgroundColor: theme.elevBg }}
-                className="rounded-xl p-3 text-center space-y-2"
+                    {m.text} ({m.time})
+                  </div>
+                ) : (
+                  <div
+                    key={m.id}
+                    style={{ backgroundColor: theme.elevBg }}
+                    className="text-[13.5px] font-semibold px-3 py-2 rounded-xl"
+                  >
+                    <span className="font-extrabold" style={{ color: theme.accentColor }}>
+                      {m.sender}:{' '}
+                    </span>
+                    <span className="font-semibold" style={{ color: theme.textPrimary }}>
+                      {m.text}
+                    </span>
+                  </div>
+                )
+              )}
+              <div ref={chatEndRef} />
+            </div>
+
+            <form onSubmit={handleSendChat} className="flex items-center gap-1.5">
+              <input
+                type="text"
+                maxLength={160}
+                value={chatInput}
+                onChange={(e) => setChatInput(e.target.value)}
+                onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
+                placeholder="Type a match message..."
+                style={{
+                  backgroundColor: theme.canvasBg,
+                  borderColor: theme.borderSubtle,
+                  color: theme.textPrimary,
+                }}
+                className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-xs outline-none"
+              />
+              <button
+                type="submit"
+                aria-label="Send chat"
+                className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
               >
-                <p className="text-[11px]" style={{ color: theme.textMuted }}>
-                  Sign in with Gmail to chat in the Public Games Lobby.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => ensureSignedInUser()}
-                  className="px-3 py-1.5 rounded-xl golden-shine-btn text-[#1A0E07] text-[11px] font-bold"
-                >
-                  Sign In to Public Chat
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="h-24 overflow-y-auto no-scrollbar space-y-1.5">
-                  {publicMessages.length === 0 ? (
-                    <p className="text-[11px] text-center py-6" style={{ color: theme.textMuted }}>
-                      No public messages yet — say hi!
-                    </p>
-                  ) : (
-                    publicMessages.map((m) => (
-                      <div
-                        key={m.id}
-                        style={{ backgroundColor: theme.elevBg }}
-                        className="text-[11px] px-2.5 py-1.5 rounded-xl"
-                      >
-                        <span className="font-bold" style={{ color: theme.textPrimary }}>
-                          {m.senderName}
-                          {m.senderUid === activeUid ? ' (You)' : ''}:{' '}
-                        </span>
-                        <span style={{ color: theme.textSecondary }}>{m.text}</span>
-                      </div>
-                    ))
-                  )}
-                  <div ref={publicChatEndRef} />
-                </div>
-
-                <form onSubmit={handleSendPublicChat} className="flex items-center gap-1.5">
-                  <input
-                    type="text"
-                    maxLength={160}
-                    value={publicChatInput}
-                    onChange={(e) => setPublicChatInput(e.target.value)}
-                    onFocus={(e) => e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' })}
-                    placeholder="Chat with everyone on MEEi Games..."
-                    style={{
-                      backgroundColor: theme.canvasBg,
-                      borderColor: theme.borderSubtle,
-                      color: theme.textPrimary,
-                    }}
-                    className="flex-1 min-w-0 h-9 px-3 rounded-xl border text-xs outline-none"
-                  />
-                  <button
-                    type="submit"
-                    aria-label="Send public chat"
-                    className="h-9 px-3 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-bold flex items-center justify-center shrink-0"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                  </button>
-                </form>
-              </>
-            )}
+                <Send className="w-3.5 h-3.5" />
+              </button>
+            </form>
           </div>
         </div>
       )}
 
       {/* EXIT MODAL */}
       {showExitModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div
             style={{
               backgroundColor: theme.cardBg,
@@ -3727,7 +3805,7 @@ export const MeeiGamesHub: React.FC<{
 
       {/* WINNER / RESULT MODAL */}
       {resultModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 backdrop-blur-xs p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
           <div
             style={{
               backgroundColor: theme.cardBg,
@@ -3747,12 +3825,11 @@ export const MeeiGamesHub: React.FC<{
                 type="button"
                 onClick={() => {
                   if (!selectedGame) return;
-                  if (isOnlineMode) startOnlineMatchmaking(selectedGame);
-                  else launchLocalMatch(selectedGame);
+                  void startOnlineMatchmaking(selectedGame);
                 }}
-                className="py-2 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold"
+                className="py-2 rounded-xl golden-shine-btn text-[#1A0E07] text-xs font-extrabold cursor-pointer"
               >
-                {isOnlineMode ? 'Play Again' : 'Rematch'}
+                Play Again
               </button>
               <button
                 type="button"

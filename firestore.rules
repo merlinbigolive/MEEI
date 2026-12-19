@@ -364,6 +364,7 @@ service cloud.firestore {
           'whiteTimeMs',
           'blackTimeMs',
           'lastMoveAtMs',
+          'isPrivate',
           'createdAt',
           'updatedAt'
         ])
@@ -374,6 +375,7 @@ service cloud.firestore {
         && data.hostUid is string
         && isValidId(data.hostUid)
         && data.maxPlayers in [2, 4]
+        && (!('isPrivate' in data) || data.isPrivate is bool)
         && data.participantUids is list
         && data.participantUids.size() >= 1
         && data.participantUids.size() <= 4
@@ -419,6 +421,24 @@ service cloud.firestore {
         && data.text is string
         && data.text.size() >= 1
         && data.text.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidGameAudioSignal(data, signalId) {
+      return data.keys().hasAll(['signalId', 'fromUid', 'toUid', 'kind', 'createdAtMs', 'createdAt'])
+        && data.keys().hasOnly(['signalId', 'fromUid', 'toUid', 'kind', 'sdpType', 'sdp', 'candidate', 'sdpMid', 'sdpMLineIndex', 'createdAtMs', 'createdAt'])
+        && isValidId(data.signalId)
+        && data.signalId == signalId
+        && isValidId(data.fromUid)
+        && data.fromUid == request.auth.uid
+        && isValidId(data.toUid)
+        && data.kind in ['offer', 'answer', 'ice', 'hangup']
+        && (!('sdpType' in data) || (data.sdpType is string && data.sdpType.size() <= 16))
+        && (!('sdp' in data) || (data.sdp is string && data.sdp.size() <= 24000))
+        && (!('candidate' in data) || (data.candidate is string && data.candidate.size() <= 2000))
+        && (!('sdpMid' in data) || (data.sdpMid is string && data.sdpMid.size() <= 64))
+        && (!('sdpMLineIndex' in data) || (data.sdpMLineIndex is int && data.sdpMLineIndex >= -1 && data.sdpMLineIndex <= 32))
+        && data.createdAtMs is int
         && data.createdAt is timestamp;
     }
 
@@ -533,6 +553,35 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/gameMatches/$(matchId)).data.participantUids;
 
         allow update, delete: if false;
+      }
+
+      match /audioSignals/{signalId} {
+        allow get: if isValidId(matchId)
+          && isValidId(signalId)
+          && isSignedIn()
+          && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid)
+          && request.auth.uid in get(/databases/$(database)/documents/gameMatches/$(matchId)).data.participantUids;
+
+        allow list: if isValidId(matchId)
+          && isSignedIn()
+          && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid)
+          && request.auth.uid in get(/databases/$(database)/documents/gameMatches/$(matchId)).data.participantUids;
+
+        allow create: if isValidId(matchId)
+          && isValidId(signalId)
+          && isVerified()
+          && isValidGameAudioSignal(incoming(), signalId)
+          && incoming().createdAt == request.time
+          && get(/databases/$(database)/documents/gameMatches/$(matchId)).data.status in ['waiting', 'playing']
+          && request.auth.uid in get(/databases/$(database)/documents/gameMatches/$(matchId)).data.participantUids
+          && incoming().toUid in get(/databases/$(database)/documents/gameMatches/$(matchId)).data.participantUids;
+
+        allow update: if false;
+
+        allow delete: if isValidId(matchId)
+          && isValidId(signalId)
+          && isVerified()
+          && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
       }
     }
 

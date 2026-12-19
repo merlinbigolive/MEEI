@@ -1194,3 +1194,93 @@
   will-change: transform, opacity;
 }
 
+/* Ludo Game Screen — Animated Medium-Big Emoji Reactions */
+@keyframes ludoEmojiIdle {
+  0%, 100% {
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.08);
+  }
+}
+
+@keyframes ludoEmojiPopFloat {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 10px) scale(0.4) rotate(-10deg);
+  }
+  18% {
+    opacity: 1;
+    transform: translate(-50%, -6px) scale(1.22) rotate(6deg);
+  }
+  36% {
+    opacity: 1;
+    transform: translate(-50%, -14px) scale(1.05) rotate(-4deg);
+  }
+  72% {
+    opacity: 1;
+    transform: translate(-50%, -26px) scale(1.08) rotate(2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -52px) scale(0.92) rotate(0deg);
+  }
+}
+
+.ludo-emoji-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  animation: ludoEmojiIdle 2.4s ease-in-out infinite;
+  transition: transform 0.14s ease, filter 0.14s ease;
+  will-change: transform;
+}
+
+.ludo-emoji-btn:hover,
+.ludo-emoji-btn:active {
+  animation: none;
+  transform: scale(1.28);
+  filter: drop-shadow(0 4px 10px rgba(245, 214, 128, 0.55));
+}
+
+.ludo-emoji-pop {
+  pointer-events: none;
+  animation: ludoEmojiPopFloat 2.4s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.55));
+  will-change: transform, opacity;
+}
+
+/* Full-Page VS Matchmaking Arena */
+@keyframes vsEmblemPulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 22px rgba(245, 214, 128, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+  50% {
+    transform: scale(1.08);
+    box-shadow: 0 0 38px rgba(245, 214, 128, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+}
+
+@keyframes vsRadarSpin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+@keyframes vsReelFlash {
+  0% { transform: translateY(-6px) scale(0.92); opacity: 0.55; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.vs-emblem-pulse {
+  animation: vsEmblemPulse 1.3s ease-in-out infinite;
+}
+
+.vs-radar-ring {
+  animation: vsRadarSpin 1.1s linear infinite;
+}
+
+.vs-reel-flash {
+  animation: vsReelFlash 0.09s ease-out both;
+}
+

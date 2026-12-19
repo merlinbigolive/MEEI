@@ -487,6 +487,7 @@ export interface OnlineGameMatchRecord {
   status: OnlineMatchStatus;
   hostUid: string;
   maxPlayers: number;
+  isPrivate?: boolean;
   participantUids: string[];
   playerNames: string[];
   playerIsBot: boolean[];
@@ -557,6 +558,7 @@ function mapDocToGameMatch(
         : 'waiting',
     hostUid: String(data.hostUid || ''),
     maxPlayers: Number(data.maxPlayers || (data.gameType === 'chess' ? 2 : 4)),
+    isPrivate: Boolean(data.isPrivate),
     participantUids: Array.isArray(data.participantUids)
       ? data.participantUids.map((v) => String(v))
       : [],
@@ -703,11 +705,13 @@ export async function findOrCreateOnlineMatch(params: {
   uid: string;
   displayName: string;
   gameType: OnlineGameType;
+  maxPlayers?: 2 | 4;
   timeControlSec?: number;
 }): Promise<OnlineGameMatchRecord> {
   const { uid, displayName, gameType } = params;
   const cleanName = (displayName.trim() || 'Player').slice(0, 40);
-  const maxPlayers = gameType === 'ludo' ? 4 : 2;
+  const maxPlayers: 2 | 4 =
+    gameType === 'chess' ? 2 : params.maxPlayers === 2 ? 2 : 4;
   const targetTcSec = Math.max(60, Math.min(3600, Math.trunc(params.timeControlSec || 300)));
 
   try {
@@ -721,6 +725,11 @@ export async function findOrCreateOnlineMatch(params: {
 
     for (const candidate of snap.docs) {
       const data = candidate.data() as Record<string, unknown>;
+      // Never auto-match strangers into private Friends rooms
+      if (data.isPrivate === true || candidate.id.startsWith('FR_')) continue;
+      // Only match rooms with the exact requested player count (2P vs 4P Ludo)
+      const candMax = Number(data.maxPlayers || (gameType === 'chess' ? 2 : 4));
+      if (candMax !== maxPlayers) continue;
       if (gameType === 'chess') {
         const candTc = typeof data.timeControlSec === 'number' ? data.timeControlSec : 300;
         if (candTc !== targetTcSec) continue;
@@ -754,10 +763,75 @@ export async function findOrCreateOnlineMatch(params: {
       status: 'waiting' as const,
       hostUid: uid,
       maxPlayers,
+      isPrivate: false,
       participantUids: [uid],
       playerNames: [cleanName],
       playerIsBot: [false],
       instruction: `Waiting for players (1/${maxPlayers})...`,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+
+    const fullPayload =
+      gameType === 'ludo'
+        ? {
+            ...basePayload,
+            turnIdx: 0,
+            diceValue: 0,
+            diceRolled: false,
+            ludoTokens: [...INITIAL_LUDO_TOKENS_FLAT],
+          }
+        : {
+            ...basePayload,
+            board: [...INITIAL_CHESS_BOARD_FLAT],
+            turn: 'w' as const,
+            castling: { wK: true, wQ: true, bK: true, bQ: true },
+            enPassantRow: -1,
+            enPassantCol: -1,
+            halfMoveClock: 0,
+            history: [] as string[],
+            timeControlSec: targetTcSec,
+            whiteTimeMs: clockMs,
+            blackTimeMs: clockMs,
+            lastMoveAtMs: Date.now(),
+          };
+
+    await setDoc(ref, fullPayload);
+    return mapDocToGameMatch(newMatchId, fullPayload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function createPrivateFriendMatch(params: {
+  uid: string;
+  displayName: string;
+  gameType: OnlineGameType;
+  maxPlayers?: 2 | 4;
+  timeControlSec?: number;
+}): Promise<OnlineGameMatchRecord> {
+  const { uid, displayName, gameType } = params;
+  const cleanName = (displayName.trim() || 'Player').slice(0, 40);
+  const maxPlayers: 2 | 4 =
+    gameType === 'chess' ? 2 : params.maxPlayers === 4 ? 4 : 2;
+  const targetTcSec = Math.max(60, Math.min(3600, Math.trunc(params.timeControlSec || 300)));
+  const clockMs = targetTcSec * 1000;
+  const newMatchId = `FR_${generateRoomId(gameType)}`;
+  const path = `gameMatches/${newMatchId}`;
+
+  try {
+    const ref = doc(db, 'gameMatches', newMatchId);
+    const basePayload = {
+      matchId: newMatchId,
+      gameType,
+      status: 'waiting' as const,
+      hostUid: uid,
+      maxPlayers,
+      isPrivate: true,
+      participantUids: [uid],
+      playerNames: [cleanName],
+      playerIsBot: [false],
+      instruction: `Invite friends! Waiting (1/${maxPlayers})...`,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -1001,6 +1075,130 @@ export async function sendMatchMessage(params: {
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export interface GameAudioSignalRecord {
+  signalId: string;
+  fromUid: string;
+  toUid: string;
+  kind: 'offer' | 'answer' | 'ice' | 'hangup';
+  sdpType?: string;
+  sdp?: string;
+  candidate?: string;
+  sdpMid?: string;
+  sdpMLineIndex?: number;
+  createdAtMs: number;
+}
+
+export async function sendGameAudioSignal(params: {
+  matchId: string;
+  fromUid: string;
+  toUid: string;
+  kind: 'offer' | 'answer' | 'ice' | 'hangup';
+  sdpType?: string | null;
+  sdp?: string | null;
+  candidate?: string | null;
+  sdpMid?: string | null;
+  sdpMLineIndex?: number | null;
+}): Promise<void> {
+  const signalId = `sig_${params.fromUid.slice(0, 6)}_${Date.now()}_${Math.random()
+    .toString(36)
+    .slice(2, 7)}`;
+  const path = `gameMatches/${params.matchId}/audioSignals/${signalId}`;
+  const payload: Record<string, unknown> = {
+    signalId,
+    fromUid: params.fromUid,
+    toUid: params.toUid,
+    kind: params.kind,
+    createdAtMs: Date.now(),
+    createdAt: serverTimestamp(),
+  };
+  if (typeof params.sdpType === 'string' && params.sdpType.length > 0) {
+    payload.sdpType = params.sdpType.slice(0, 16);
+  }
+  if (typeof params.sdp === 'string' && params.sdp.length > 0) {
+    payload.sdp = params.sdp.slice(0, 24000);
+  }
+  if (typeof params.candidate === 'string' && params.candidate.length > 0) {
+    payload.candidate = params.candidate.slice(0, 2000);
+  }
+  if (typeof params.sdpMid === 'string' && params.sdpMid.length > 0) {
+    payload.sdpMid = params.sdpMid.slice(0, 64);
+  }
+  if (
+    typeof params.sdpMLineIndex === 'number' &&
+    params.sdpMLineIndex >= -1 &&
+    params.sdpMLineIndex <= 32
+  ) {
+    payload.sdpMLineIndex = Math.trunc(params.sdpMLineIndex);
+  }
+
+  try {
+    await setDoc(doc(db, 'gameMatches', params.matchId, 'audioSignals', signalId), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export function subscribeToIncomingGameAudioSignals(
+  matchId: string,
+  myUid: string,
+  onSignals: (signals: GameAudioSignalRecord[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const path = `gameMatches/${matchId}/audioSignals`;
+  const q = query(
+    collection(db, 'gameMatches', matchId, 'audioSignals'),
+    where('toUid', '==', myUid),
+    limit(80)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const records: GameAudioSignalRecord[] = snap.docs
+        .map((d) => {
+          const data = d.data() as Record<string, unknown>;
+          return {
+            signalId: String(data.signalId || d.id),
+            fromUid: String(data.fromUid || ''),
+            toUid: String(data.toUid || ''),
+            kind: (
+              data.kind === 'offer' ||
+              data.kind === 'answer' ||
+              data.kind === 'ice' ||
+              data.kind === 'hangup'
+                ? data.kind
+                : 'hangup'
+            ) as GameAudioSignalRecord['kind'],
+            sdpType: typeof data.sdpType === 'string' ? data.sdpType : undefined,
+            sdp: typeof data.sdp === 'string' ? data.sdp : undefined,
+            candidate: typeof data.candidate === 'string' ? data.candidate : undefined,
+            sdpMid: typeof data.sdpMid === 'string' ? data.sdpMid : undefined,
+            sdpMLineIndex:
+              typeof data.sdpMLineIndex === 'number' ? data.sdpMLineIndex : undefined,
+            createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
+          };
+        })
+        .sort((a, b) => a.createdAtMs - b.createdAtMs);
+      onSignals(records);
+    },
+    (err) => {
+      if (onError) onError(err);
+    }
+  );
+}
+
+export async function deleteGameAudioSignal(
+  matchId: string,
+  signalId: string
+): Promise<void> {
+  const path = `gameMatches/${matchId}/audioSignals/${signalId}`;
+  try {
+    await deleteDoc(doc(db, 'gameMatches', matchId, 'audioSignals', signalId));
+  } catch {
+    // Non-fatal cleanup
+    void path;
   }
 }
 
